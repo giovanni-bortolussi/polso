@@ -6,7 +6,7 @@
 #
 # The key lives outside the repository, in ~/polso-release-key (polso-release.jks and polso-lineage.bin), and its password
 # in the macOS Keychain (service "polso-release-key"). The APK is signed with key rotation: the old test key, then the
-# private key, with the lineage between them, so phones that had a test-key build update in place and keep their data,
+# private key, with the lineage between them (from Android 10 up, Polso's minimum), so phones that had a test-key build update in place and keep their data,
 # and builds signed only with the public test key are refused from then on.
 # RELEASE_REPO picks where releases go (default: this repository).
 set -euo pipefail
@@ -38,13 +38,16 @@ apk="$out_dir/Polso-${version:-dev}.apk"
 "$build_tools/apksigner" sign \
   --ks "$here/test-signing.jks" --ks-key-alias polsotest --ks-pass pass:polsotest \
   --next-signer --ks "$key_dir/polso-release.jks" --ks-key-alias polso --ks-pass env:POLSO_PW \
-  --lineage "$key_dir/polso-lineage.bin" \
+  --lineage "$key_dir/polso-lineage.bin" --rotation-min-sdk-version 29 \
   --in "$here/app/build/outputs/apk/release/app-release.apk" --out "$apk"
 "$build_tools/apksigner" verify --min-sdk-version 29 "$apk"
 echo "Signed: $apk"
 
 if [[ "$cmd" == install ]]; then
   "$sdk/platform-tools/adb" install -r "$apk"
+elif gh release view "v$version" --repo "$repo" >/dev/null 2>&1; then
+  # The release exists already: replace its APK.
+  gh release upload "v$version" "$apk" --repo "$repo" --clobber
 else
   gh release create "v$version" "$apk" --repo "$repo" --target main --title "Polso $version" --generate-notes
 fi

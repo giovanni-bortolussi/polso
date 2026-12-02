@@ -1,0 +1,23 @@
+name: Android build
+# Builds the Polso APK on every push to main, to check that it compiles.
+on:
+  push:
+    branches: [main]
+    paths: [android-test-app/**, .github/workflows/android-test-app.yml]
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - name: Build APK
+        env: { VERSION_CODE: '${{ github.run_number }}' }
+        run: gradle -p android-test-app :app:assembleRelease --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: polso-apk
+          path: android-test-app/app/build/outputs/apk/release/app-release.apk

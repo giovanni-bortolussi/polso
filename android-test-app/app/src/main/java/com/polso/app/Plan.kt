@@ -1,0 +1,238 @@
+package com.polso.app
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
+import java.util.UUID
+
+/* ---------------- the plan: what you or the coach put on a day ---------------- */
+
+enum class PlanKind { RUN, REST, GROUP, OTHER }
+enum class PlanStatus { PLANNED, DONE, SKIPPED }
+
+/** Who put it there: the coach, or you. */
+object PlanSource { const val COACH = "coach"; const val YOU = "you" }
+
+/**
+ * One thing on one day: "Easy run · 5 km", "Rest day", "Group run · 19:00".
+ * [hard] tells the coach to keep the next day easy. [origin] is the small line under it ("Suggested in Monday's note").
+ */
+data class PlanItem(
+    val id: String, val date: LocalDate, val title: String, val detail: String, val km: Double?, val kind: PlanKind,
+    val source: String, val hard: Boolean, val status: PlanStatus, val time: String?, val origin: String,
+    val created: LocalDateTime, val updated: LocalDateTime,
+)
+
+/** One change to a day the coach suggests: the new title, km and detail ("Rest day", 0, "after the group run"). */
+data class PlanChange(val date: LocalDate, val title: String, val km: Double?, val detail: String)
+
+/** A change the coach proposes. Nothing moves until you choose "Use new plan". */
+data class Proposal(val id: String, val question: String, val why: String, val changes: List<PlanChange>, val before: String, val status: String, val created: LocalDateTime)
+
+object PlanStore {
+    private const val ITEMS = "coach_plan"
+    private const val PROPOSALS = "coach_proposals"
+    private val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+
+    fun all(c: Context): List<PlanItem> = runCatching {
+        val a = JSONArray(Vault.get(c, ITEMS) ?: return emptyList())
+        (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+            PlanItem(
+                o.getString("id"), LocalDate.parse(o.getString("date")), o.getString("title"), o.optString("detail"),
+                o.optDouble("km").takeIf { !it.isNaN() }, runCatching { PlanKind.valueOf(o.getString("kind")) }.getOrDefault(PlanKind.OTHER),
+                o.optString("source", PlanSource.COACH), o.optBoolean("hard"),
+                runCatching { PlanStatus.valueOf(o.getString("status")) }.getOrDefault(PlanStatus.PLANNED),
+                o.optString("time").ifEmpty { null }, o.optString("origin"),
+                LocalDateTime.parse(o.getString("created")), LocalDateTime.parse(o.getString("updated")),
+            )
+        }.sortedWith(compareBy({ it.date }, { it.time ?: "99" }))
+    }.getOrDefault(emptyList())
+
+    fun on(c: Context, d: LocalDate) = all(c).filter { it.date == d }
+
+    private fun json(p: PlanItem) = JSONObject().put("id", p.id).put("date", p.date.toString()).put("title", p.title).put("detail", p.detail)
+        .apply { p.km?.let { put("km", it) } }.put("kind", p.kind.name).put("source", p.source).put("hard", p.hard)
+        .put("status", p.status.name).put("time", p.time ?: "").put("origin", p.origin)
+        .put("created", p.created.toString()).put("updated", p.updated.toString())
+
+    private fun save(c: Context, list: List<PlanItem>) {
+        // Keep the last 120 days and everything ahead.
+        val keep = LocalDate.now().minusDays(120)
+        Vault.put(c, ITEMS, JSONArray(list.filter { !it.date.isBefore(keep) }.map { json(it) }).toString())
+    }
+
+    fun put(c: Context, p: PlanItem) = save(c, all(c).filter { it.id != p.id } + p)
+    fun remove(c: Context, id: String) = save(c, all(c).filter { it.id != id })
+
+    /** Something you add yourself. */
+    fun addYours(c: Context, date: LocalDate, what: String, km: Double?, time: String?, hard: Boolean) {
+        val now = LocalDateTime.now()
+        put(c, PlanItem(UUID.randomUUID().toString(), date, what.trim().ifEmpty { "My session" }, "", km, kindOf(what, km), PlanSource.YOU, hard,
+            PlanStatus.PLANNED, time?.trim()?.ifEmpty { null }, "Added by you", now, now))
+    }
+
+    fun move(c: Context, p: PlanItem, to: LocalDate) =
+        put(c, p.copy(date = to, origin = "Moved from ${p.date.format(dayFmt)}", status = PlanStatus.PLANNED, updated = LocalDateTime.now()))
+
+    fun skip(c: Context, p: PlanItem) = put(c, p.copy(status = if (p.status == PlanStatus.SKIPPED) PlanStatus.PLANNED else PlanStatus.SKIPPED, updated = LocalDateTime.now()))
+
+    fun edit(c: Context, p: PlanItem, title: String, km: Double?, detail: String) = put(c, p.copy(title = title.trim().ifEmpty { p.title }, km = km,
+        detail = detail.trim(), kind = kindOf(title, km), origin = if (p.source == PlanSource.YOU) p.origin else "Edited by you", updated = LocalDateTime.now()))
+
+    fun kindOf(title: String, km: Double?): PlanKind {
+        val t = title.lowercase()
+        return when {
+            "rest" in t || "riposo" in t -> PlanKind.REST
+            "group" in t || "club" in t || "lesson" in t -> PlanKind.GROUP
+            (km ?: 0.0) > 0 || "run" in t || "jog" in t -> PlanKind.RUN
+            else -> PlanKind.OTHER
+        }
+    }
+
+    /* ---------- what the coach writes ---------- */
+
+    private val PLAN = Regex("""\[plan:\s*([^\]]+)]""")
+    private val PROPOSE = Regex("""\[propose:\s*([^\]]+)]""")
+
+    /** Removes the plan tags from the coach's words, so you only read the text. */
+    fun strip(raw: String) = raw.replace(PLAN, "").replace(PROPOSE, "").replace(Regex("\n{3,}"), "\n\n").trim()
+
+    private fun num(s: String) = s.trim().replace(',', '.').replace(Regex("[^0-9.]"), "").toDoubleOrNull()
+
+    /**
+     * Reads [plan: YYYY-MM-DD | title | km | detail] lines. Days the coach had not planned yet get the new item straight away
+     * (you asked for a plan). A day that already has a coach plan is never changed silently: the lines for it become a proposal.
+     * Returns the id of the proposal made this way, if any.
+     */
+    fun applyPlanTags(c: Context, raw: String, origin: String, today: LocalDate): String? {
+        val now = LocalDateTime.now()
+        val changes = PLAN.findAll(raw).mapNotNull { m ->
+            val f = m.groupValues[1].split('|').map { it.trim() }
+            val date = runCatching { LocalDate.parse(f.getOrNull(0)) }.getOrNull() ?: return@mapNotNull null
+            if (date.isBefore(today) || date.isAfter(today.plusDays(14))) return@mapNotNull null
+            PlanChange(date, f.getOrNull(1)?.ifEmpty { null } ?: return@mapNotNull null, f.getOrNull(2)?.let { num(it) }, f.getOrNull(3) ?: "")
+        }.toList()
+        if (changes.isEmpty()) return null
+        val items = all(c)
+        val (busy, free) = changes.partition { ch -> items.any { it.date == ch.date && it.source == PlanSource.COACH && it.status == PlanStatus.PLANNED } }
+        free.forEach { ch ->
+            put(c, PlanItem(UUID.randomUUID().toString(), ch.date, ch.title, ch.detail, ch.km?.takeIf { it > 0 }, kindOf(ch.title, ch.km), PlanSource.COACH,
+                false, PlanStatus.PLANNED, null, origin, now, now))
+        }
+        if (busy.isEmpty()) return null
+        return addProposal(c, "Change the plan for ${busy.joinToString(" and ") { it.date.format(dayFmt) }}?", "", busy)
+    }
+
+    /** Reads [propose: question | why | YYYY-MM-DD=title,km,detail ; …] and stores it. Returns its id. */
+    fun applyProposeTag(c: Context, raw: String): String? {
+        val m = PROPOSE.find(raw) ?: return null
+        val f = m.groupValues[1].split('|').map { it.trim() }
+        val changes = f.getOrNull(2)?.split(';')?.mapNotNull { part ->
+            val (d, rest) = part.split('=', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
+            val date = runCatching { LocalDate.parse(d.trim()) }.getOrNull() ?: return@mapNotNull null
+            val g = rest.split(',', limit = 3).map { it.trim() }
+            PlanChange(date, g.getOrNull(0)?.ifEmpty { null } ?: return@mapNotNull null, g.getOrNull(1)?.let { num(it) }, g.getOrNull(2) ?: "")
+        } ?: emptyList()
+        if (changes.isEmpty()) return null
+        return addProposal(c, f.getOrNull(0)?.ifEmpty { null } ?: "Change your plan?", f.getOrNull(1) ?: "", changes)
+    }
+
+    private fun summary(items: List<PlanItem>, dates: List<LocalDate>) = dates.distinct().joinToString("\n") { d ->
+        val t = items.filter { it.date == d && it.source == PlanSource.COACH && it.status == PlanStatus.PLANNED }.joinToString(", ") { it.title }
+        "${d.format(dayFmt)} · ${t.ifEmpty { "nothing" }}"
+    }
+
+    private fun addProposal(c: Context, q: String, why: String, changes: List<PlanChange>): String {
+        val p = Proposal(UUID.randomUUID().toString(), q, why, changes, summary(all(c), changes.map { it.date }), "pending", LocalDateTime.now())
+        saveProposals(c, proposals(c) + p)
+        return p.id
+    }
+
+    fun proposals(c: Context): List<Proposal> = runCatching {
+        val a = JSONArray(Vault.get(c, PROPOSALS) ?: return emptyList())
+        (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+            val ch = o.getJSONArray("changes").let { x -> (0 until x.length()).map { x.getJSONObject(it) } }.map {
+                PlanChange(LocalDate.parse(it.getString("date")), it.getString("title"), it.optDouble("km").takeIf { k -> !k.isNaN() }, it.optString("detail"))
+            }
+            Proposal(o.getString("id"), o.getString("question"), o.optString("why"), ch, o.optString("before"), o.optString("status", "pending"), LocalDateTime.parse(o.getString("created")))
+        }
+    }.getOrDefault(emptyList())
+
+    private fun saveProposals(c: Context, list: List<Proposal>) = Vault.put(c, PROPOSALS, JSONArray(list.takeLast(60).map { p ->
+        JSONObject().put("id", p.id).put("question", p.question).put("why", p.why).put("before", p.before).put("status", p.status).put("created", p.created.toString())
+            .put("changes", JSONArray(p.changes.map { JSONObject().put("date", it.date.toString()).put("title", it.title).apply { it.km?.let { k -> put("km", k) } }.put("detail", it.detail) }))
+    }).toString())
+
+    fun proposal(c: Context, id: String) = proposals(c).firstOrNull { it.id == id }
+
+    /** Days with a proposal still waiting for you. */
+    fun pendingDates(c: Context): Set<LocalDate> = proposals(c).filter { it.status == "pending" }.flatMap { p -> p.changes.map { it.date } }.toSet()
+
+    /** "Use new plan": the coach's items on those days are replaced. "Keep mine": nothing changes. */
+    fun decide(c: Context, id: String, use: Boolean) {
+        val p = proposal(c, id) ?: return
+        if (use) {
+            val now = LocalDateTime.now()
+            val dates = p.changes.map { it.date }.toSet()
+            val kept = all(c).filterNot { it.date in dates && it.source == PlanSource.COACH && it.status == PlanStatus.PLANNED }
+            val added = p.changes.map { ch ->
+                PlanItem(UUID.randomUUID().toString(), ch.date, ch.title, ch.detail, ch.km?.takeIf { it > 0 }, kindOf(ch.title, ch.km), PlanSource.COACH, false,
+                    PlanStatus.PLANNED, null, "Updated ${now.format(DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ENGLISH))}", now, now)
+            }
+            save(c, kept + added)
+        }
+        saveProposals(c, proposals(c).map { if (it.id == id) it.copy(status = if (use) "used" else "kept") else it })
+    }
+
+    /* ---------- planned vs done ---------- */
+
+    /** How a planned item went, from that day's Health Connect data. Null for today and the days ahead. */
+    fun outcome(p: PlanItem, day: Day?, today: LocalDate): String? {
+        if (!p.date.isBefore(today)) return null
+        val runs = day?.workouts?.filter { (it.km ?: 0.0) >= 1.0 } ?: emptyList()
+        return when {
+            p.status == PlanStatus.SKIPPED -> "Skipped"
+            p.kind == PlanKind.REST -> if (runs.isEmpty()) "Rested ✓" else "Ran instead"
+            runs.isNotEmpty() -> "Done ✓"
+            day?.workouts?.isNotEmpty() == true -> "Done ✓"
+            else -> "Skipped"
+        }
+    }
+
+    /* ---------- the week ---------- */
+
+    /** Km run this week so far, and km still planned for the rest of it (today included if not run yet). */
+    fun week(c: Context, days: List<Day>, today: LocalDate): Pair<Double, Double> {
+        val mon = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val done = days.filter { !it.date.isBefore(mon) && !it.date.isAfter(today) }.flatMap { it.workouts }.sumOf { it.km ?: 0.0 }
+        val ranToday = days.firstOrNull { it.date == today }?.workouts?.any { (it.km ?: 0.0) >= 1.0 } == true
+        val planned = all(c).filter { it.status == PlanStatus.PLANNED && !it.date.isAfter(mon.plusDays(6)) &&
+            (it.date.isAfter(today) || (it.date == today && !ranToday)) }.sumOf { it.km ?: 0.0 }
+        return done to planned
+    }
+
+    /** What the coach reads about the plan: the next days, and how the last week went against it. */
+    fun forCoach(c: Context, days: List<Day>, today: LocalDate): String = buildString {
+        val items = all(c)
+        val ahead = items.filter { !it.date.isBefore(today) && !it.date.isAfter(today.plusDays(7)) }
+        appendLine("The plan for the coming days (YOU = the person added it; never change those):")
+        if (ahead.isEmpty()) appendLine("- nothing planned yet")
+        ahead.forEach { p ->
+            appendLine("- ${p.date} (${p.date.format(dayFmt)}): ${p.title}${p.km?.let { " · ${kmText(it)}" } ?: ""}${p.time?.let { " at $it" } ?: ""}" +
+                (if (p.source == PlanSource.YOU) " [YOU]" else " [coach]") + (if (p.hard) " [hard]" else "") + (if (p.status == PlanStatus.SKIPPED) " [skipped]" else ""))
+        }
+        val past = items.filter { it.date.isBefore(today) && !it.date.isBefore(today.minusDays(7)) }
+        if (past.isNotEmpty()) {
+            appendLine("How the last days went against the plan:")
+            past.forEach { p -> appendLine("- ${p.date.format(dayFmt)}: ${p.title} → ${outcome(p, days.firstOrNull { it.date == p.date }, today)}") }
+        }
+        val pend = proposals(c).filter { it.status == "pending" }
+        if (pend.isNotEmpty()) appendLine("Proposals still waiting for the person's answer: " + pend.joinToString("; ") { it.question })
+    }.trim()
+}

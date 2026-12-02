@@ -3,7 +3,7 @@ name: Android build
 on:
   push:
     branches: [main]
-    paths: [android-test-app/**, .github/workflows/android-test-app.yml]
+    paths: [android/**, .github/workflows/android.yml]
   workflow_dispatch:
 jobs:
   apk:
@@ -16,8 +16,8 @@ jobs:
         with: { gradle-version: '8.11.1' }
       - name: Build APK
         env: { VERSION_CODE: '${{ github.run_number }}' }
-        run: gradle -p android-test-app :app:assembleRelease --stacktrace
+        run: gradle -p android :app:assembleRelease --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: polso-apk
-          path: android-test-app/app/build/outputs/apk/release/app-release.apk
+          path: android/app/build/outputs/apk/release/app-release.apk

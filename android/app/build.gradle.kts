@@ -17,7 +17,8 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = buildNumber
-        versionName = "0.1.$buildNumber"
+        // A release (./polso.sh release 0.16.0 sets RELEASE_VERSION=v0.16.0) shows that version; other builds show 0.1.<build>.
+        versionName = System.getenv("RELEASE_VERSION")?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "0.1.$buildNumber"
     }
 
     signingConfigs {

@@ -159,9 +159,9 @@ private val EmphasizedAccelerate = androidx.compose.animation.core.CubicBezierEa
 
 /** Opening a page: it slides in a little from the right and fades up, while the page below drifts left and fades (Material's shared X axis). */
 private fun openTransition(): androidx.compose.animation.ContentTransform {
-    val slide = tween<IntOffset>(450, easing = EmphasizedDecelerate)
-    return (slideInHorizontally(slide) { it / 5 } + fadeIn(tween(250, delayMillis = 60))) togetherWith
-        (slideOutHorizontally(slide) { -it / 12 } + fadeOut(tween(150, easing = EmphasizedAccelerate)))
+    val slide = tween<IntOffset>(300, easing = EmphasizedDecelerate)
+    return (slideInHorizontally(slide) { it / 5 } + fadeIn(tween(150, delayMillis = 30))) togetherWith
+        (slideOutHorizontally(slide) { -it / 12 } + fadeOut(tween(90, easing = EmphasizedAccelerate)))
 }
 
 /**
@@ -169,12 +169,12 @@ private fun openTransition(): androidx.compose.animation.ContentTransform {
  * The same movement follows the finger during a back swipe, so you can see where you are going before you let go.
  */
 private fun backTransition(): androidx.compose.animation.ContentTransform {
-    val t = tween<Float>(350, easing = LinearEasing)
+    val t = tween<Float>(250, easing = androidx.compose.animation.core.FastOutSlowInEasing)
     // The page you leave stays on top while it shrinks away.
     return androidx.compose.animation.ContentTransform(
-        slideInHorizontally(tween(350, easing = EmphasizedDecelerate)) { -it / 12 } + fadeIn(t, initialAlpha = 0.6f),
+        slideInHorizontally(tween(250, easing = EmphasizedDecelerate)) { -it / 12 } + fadeIn(t, initialAlpha = 0.6f),
         // It stays solid while it shrinks with the finger, and only fades at the very end.
-        scaleOut(t, targetScale = 0.9f) + slideOutHorizontally(tween(350, easing = LinearEasing)) { it / 10 } + fadeOut(tween(90, delayMillis = 260)),
+        scaleOut(t, targetScale = 0.9f) + slideOutHorizontally(tween(250, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 10 } + fadeOut(tween(70, delayMillis = 180)),
         targetContentZIndex = -1f,
     )
 }

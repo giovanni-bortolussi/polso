@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -202,10 +203,56 @@ internal fun PageTitle(title: String, onBack: () -> Unit, trailing: (@Composable
     }
 }
 
-/** Rows grouped on one rounded surface, like iOS Settings or Apple Health. */
+/** True inside a [ListGroup], where rows are separate tiles and [RowDivider] draws nothing. */
+private val LocalInGroup = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/**
+ * Rows grouped the way Android 16 and Pixel's Settings draw them: each row is its own tile, 2 dp apart, with large
+ * rounded corners on the outside of the group and small ones between rows.
+ */
 @Composable
 internal fun ListGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(CardColor), content = content)
+    val tile = CardColor
+    // Where the column put each row, recorded while it arranges them, so the tiles can be drawn behind exactly those rows.
+    val rows = androidx.compose.runtime.remember { TileRows() }
+    Column(
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).drawBehind {
+            val outer = 20.dp.toPx(); val inner = 4.dp.toPx()
+            val n = rows.tops.size
+            for (i in 0 until n) {
+                val top = if (i == 0) outer else inner
+                val bottom = if (i == n - 1) outer else inner
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    addRoundRect(androidx.compose.ui.geometry.RoundRect(
+                        0f, rows.tops[i].toFloat(), size.width, (rows.tops[i] + rows.heights[i]).toFloat(),
+                        topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(top), topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(top),
+                        bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(bottom), bottomRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(bottom),
+                    ))
+                }
+                drawPath(path, tile)
+            }
+        },
+        verticalArrangement = rows.arrangement(2.dp),
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalInGroup provides true) { content() }
+    }
+}
+
+/** Remembers the rows' places from the column's arrangement (rows of zero height are skipped). */
+private class TileRows {
+    var tops: List<Int> = emptyList(); var heights: List<Int> = emptyList()
+    fun arrangement(gap: Dp) = object : androidx.compose.foundation.layout.Arrangement.Vertical {
+        override val spacing = gap
+        override fun androidx.compose.ui.unit.Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+            val g = gap.roundToPx(); var y = 0
+            val t = mutableListOf<Int>(); val h = mutableListOf<Int>()
+            sizes.forEachIndexed { i, size ->
+                outPositions[i] = y
+                if (size > 0) { t += y; h += size; y += size + g }
+            }
+            tops = t; heights = h
+        }
+    }
 }
 
 @Composable
@@ -215,6 +262,8 @@ internal fun GroupLabel(text: String) {
 
 @Composable
 internal fun RowDivider() {
+    // Inside a ListGroup the rows are separate tiles; the gap between them is the divider.
+    if (LocalInGroup.current) return
     HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 

@@ -113,11 +113,16 @@ object WidgetData {
         return WidgetSnapshot(head, chips, nextLabel, next, done, if (Coach.plansOn(c)) planned else 0.0, goal)
     }
 
-    fun save(c: Context, s: WidgetSnapshot) {
+    /** Stores the snapshot; returns false when it is the same as the one already stored. */
+    fun save(c: Context, s: WidgetSnapshot): Boolean {
         val o = JSONObject().put("done", s.done).put("planned", s.planned)
         s.head?.let { o.put("head", it) }; s.nextLabel?.let { o.put("nextLabel", it) }; s.next?.let { o.put("next", it) }; s.goal?.let { o.put("goal", it) }
         o.put("chips", JSONArray(s.chips.map { JSONObject().put("k", it.kind).put("t", it.text).put("tone", it.tone) }))
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("snap4", o.toString()).apply()
+        val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val json = o.toString()
+        if (prefs.getString("snap4", null) == json) return false
+        prefs.edit().putString("snap4", json).apply()
+        return true
     }
 
     fun load(c: Context): WidgetSnapshot? {
@@ -130,10 +135,13 @@ object WidgetData {
         }.getOrNull()
     }
 
-    /** Saves the snapshot and redraws every Polso widget on the home screen. */
-    suspend fun refresh(c: Context, days: List<Day>, today: LocalDate) {
-        save(c, build(c, days, today))
-        runCatching { PolsoWidget().updateAll(c) }
+    /**
+     * Saves the snapshot and redraws every Polso widget on the home screen, but only when something on it changed.
+     * Polso refreshes every time it comes back to the screen; redrawing an unchanged widget then made it blink
+     * while the launcher was animating the app back into it.
+     */
+    suspend fun refresh(c: Context, days: List<Day>, today: LocalDate, force: Boolean = false) {
+        if (save(c, build(c, days, today)) || force) runCatching { PolsoWidget().updateAll(c) }
     }
 
     /**

@@ -11,9 +11,7 @@ ui() { python3 android/smoke/ui.py "$@"; }
 shot() {
   adb exec-out screencap -p > "$out/$1.png"
   # A small copy printed into the log, so the run can be looked at without downloading anything.
-  if command -v convert >/dev/null; then
-    convert "$out/$1.png" -resize 380x -quality 45 "$out/$1.jpg" && { echo "SCREEN-BEGIN $1"; base64 -w 0 "$out/$1.jpg"; echo; echo "SCREEN-END $1"; }
-  fi
+  python3 android/smoke/small.py "$out/$1.png" "$out/$1.jpg" 2>/dev/null && { echo "SCREEN-BEGIN $1"; base64 -w 0 "$out/$1.jpg"; echo; echo "SCREEN-END $1"; }
 }
 # Looks for words in what was on screen at one step (the saved lists of everything shown, before and after scrolling).
 seen() { if grep -qiF -- "$2" "$out"/$1*.txt 2>/dev/null; then echo "OK: step $1 showed: $2"; else echo "MISSING at step $1: $2"; fail=1; fi; }
@@ -90,8 +88,12 @@ ui dump > "$out/7a.txt"
 seen 7 "WHAT DATA EXISTS"
 
 adb logcat -d > "$out/logcat.txt"
+echo "---- crashes, if any ----"
+grep -A 45 "FATAL EXCEPTION" "$out/logcat.txt" | head -200
 echo "---- the app's own log lines ----"
-grep -E "PolsoDemo|FATAL EXCEPTION|AndroidRuntime|com.polso.app" "$out/logcat.txt" | grep -v "ActivityTaskManager\|WindowManager\|InputDispatcher" | tail -150
+grep -E "PolsoDemo| E AndroidRuntime" "$out/logcat.txt" | tail -80
+echo "---- what was on screen at each step ----"
+for f in "$out"/*.txt; do [ "$f" = "$out/logcat.txt" ] && continue; echo "== $f"; head -70 "$f" | cut -c1-260; done
 if grep -q "FATAL EXCEPTION" "$out/logcat.txt"; then echo "The app crashed"; fail=1; fi
 if grep -q "LOOKUP FAILED" "$out/logcat.txt"; then echo "A lookup failed"; fail=1; fi
 [ "$fail" = 0 ] && echo "SMOKE TEST PASSED ($kind)" || echo "SMOKE TEST FAILED ($kind)"

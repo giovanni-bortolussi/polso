@@ -273,3 +273,14 @@ internal fun ModelBy(model: String?, modifier: Modifier = Modifier, at: java.tim
         modifier = modifier.padding(start = if (end) 0.dp else 6.dp, end = if (end) 6.dp else 0.dp, top = 4.dp))
 }
 
+/**
+ * A Material 3 progress bar as Pixel apps draw it: rounded, with a small gap between the filled part and the track,
+ * and the stop dot at the end of the track that marks 100%.
+ */
+@Composable
+internal fun PolsoProgress(share: Double, color: Color, modifier: Modifier = Modifier) {
+    androidx.compose.material3.LinearProgressIndicator(
+        progress = { share.toFloat().coerceIn(0f, 1f) }, modifier = modifier.fillMaxWidth().height(6.dp),
+        color = color, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    )
+}

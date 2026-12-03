@@ -97,7 +97,7 @@ import java.util.Locale
 
 /* ---------------- icons ---------------- */
 
-private fun icon(name: String, path: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+internal fun icon(name: String, path: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
     .addPath(addPathNodes(path), fill = SolidColor(Color.Black)).build()
 
 val SparkleIcon = icon("Sparkle", "M19,9l1.25,-2.75L23,5l-2.75,-1.25L19,1l-1.25,2.75L15,5l2.75,1.25L19,9zM11.5,9.5L9,4 6.5,9.5 1,12l5.5,2.5L9,20l2.5,-5.5L17,12l-5.5,-2.5zM19,15l-1.25,2.75L15,19l2.75,1.25L19,23l1.25,-2.75L23,19l-2.75,-1.25L19,15z")
@@ -707,8 +707,7 @@ private fun GoalTrend(days: List<Day>, today: LocalDate, goal: GoalStatus?, capt
                 Text(p.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)); Text(p.value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             }
             p.share?.let {
-                LinearProgressIndicator(progress = { it.toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(6.dp).clip(CircleShape),
-                    color = keyColor(), trackColor = MaterialTheme.colorScheme.surfaceContainerHigh, drawStopIndicator = {})
+                PolsoProgress(it, keyColor(), Modifier.padding(top = 6.dp))
             }
         }
         Caption(caption)

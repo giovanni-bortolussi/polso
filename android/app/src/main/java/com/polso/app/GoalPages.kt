@@ -201,8 +201,7 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
                         Text(p.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)); Text(p.value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     }
                     p.share?.let {
-                        LinearProgressIndicator(progress = { it.toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(6.dp).clip(CircleShape),
-                            color = GoodColor, trackColor = MaterialTheme.colorScheme.surfaceContainerHigh, drawStopIndicator = {})
+                        PolsoProgress(it, GoodColor, Modifier.padding(top = 6.dp))
                     }
                 }
             }

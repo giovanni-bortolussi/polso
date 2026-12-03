@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -178,7 +179,8 @@ internal fun WeekBar(done: Double, planned: Double, goal: Double) {
             Text("This week, if you follow the plan", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("${kmText(done + planned)} of ${kmText(goal)}", style = MaterialTheme.typography.bodySmall)
         }
-        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(cs.outlineVariant)) {
+        // Two parts, which Material's single progress bar can't show: done, and what the plan adds on top. Same colours and ends as PolsoProgress.
+        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(cs.surfaceContainerHighest)) {
             Box(Modifier.fillMaxWidth(((done + planned) / goal).toFloat().coerceIn(0f, 1f)).height(8.dp).clip(CircleShape).background(GoodColor.copy(alpha = 0.35f)))
             Box(Modifier.fillMaxWidth((done / goal).toFloat().coerceIn(0f, 1f)).height(8.dp).clip(CircleShape).background(GoodColor))
         }
@@ -285,7 +287,9 @@ internal fun AddSessionSheet(date: LocalDate, onDismiss: () -> Unit, onAdd: (Str
     var what by remember { mutableStateOf("") }
     var km by remember { mutableStateOf("") }
     var time by remember { mutableStateOf("") }
+    var picking by remember { mutableStateOf(false) }
     var hard by remember { mutableStateOf(false) }
+    if (picking) SessionTimePicker(time, onDismiss = { picking = false }, onPick = { time = it; picking = false })
     val cs = MaterialTheme.colorScheme
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = cs.background) {
         Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -295,8 +299,14 @@ internal fun AddSessionSheet(date: LocalDate, onDismiss: () -> Unit, onAdd: (Str
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(km, { km = it }, label = { Text("Distance (km)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium)
-                OutlinedTextField(time, { time = it }, label = { Text("Time") }, placeholder = { Text("09:30") }, singleLine = true,
-                    modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium)
+                // Tapping the field opens Material's time picker (clock face, or keyboard entry from its toggle). No typing "9.30" by hand.
+                val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                androidx.compose.runtime.LaunchedEffect(press) {
+                    press.interactions.collect { if (it is androidx.compose.foundation.interaction.PressInteraction.Release) picking = true }
+                }
+                OutlinedTextField(time, {}, readOnly = true, label = { Text("Time") }, placeholder = { Text("Any time") }, singleLine = true,
+                    interactionSource = press, modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium,
+                    trailingIcon = if (time.isNotEmpty()) { { androidx.compose.material3.IconButton(onClick = { time = "" }) { Icon(androidx.compose.material.icons.Icons.Filled.Clear, contentDescription = "Clear the time") } } } else null)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Hard session (the coach keeps the day after easy)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -351,3 +361,29 @@ internal fun EditPlanDialog(p: PlanItem, onDismiss: () -> Unit, onSave: (String,
 
 internal fun dayWord(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH))
 internal fun dayFull(d: LocalDate): String = d.format(dayName)
+
+/** Material's time picker in its dialog, for a session's start time. Follows the phone's 12 or 24 hour setting; keeps "HH:mm". */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SessionTimePicker(current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val start = runCatching { java.time.LocalTime.parse(current) }.getOrNull() ?: java.time.LocalTime.of(9, 0)
+    val state = androidx.compose.material3.rememberTimePickerState(start.hour, start.minute, android.text.format.DateFormat.is24HourFormat(context))
+    var typing by remember { mutableStateOf(false) }
+    androidx.compose.material3.TimePickerDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (typing) "Type a time" else "Pick a time") },
+        confirmButton = { TextButton(onClick = { onPick("%02d:%02d".format(Locale.ENGLISH, state.hour, state.minute)) }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        modeToggleButton = {
+            androidx.compose.material3.IconButton(onClick = { typing = !typing }) {
+                Icon(if (typing) ClockIcon else KeyboardIcon, contentDescription = if (typing) "Use the clock" else "Type the time")
+            }
+        },
+    ) {
+        if (typing) androidx.compose.material3.TimeInput(state) else androidx.compose.material3.TimePicker(state)
+    }
+}
+
+private val ClockIcon = icon("Clock", "M11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12S17.52,2 11.99,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8 8,3.58 8,8 -3.58,8 -8,8zM12.5,7H11v6l5.25,3.15 0.75,-1.23 -4.5,-2.67z")
+private val KeyboardIcon = icon("Keyboard", "M20,5H4c-1.1,0 -1.99,0.9 -1.99,2L2,17c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V7c0,-1.1 -0.9,-2 -2,-2zM11,8h2v2h-2V8zM11,11h2v2h-2v-2zM8,8h2v2H8V8zM8,11h2v2H8v-2zM7,13H5v-2h2v2zM7,10H5V8h2v2zM16,17H8v-2h8v2zM16,13h-2v-2h2v2zM16,10h-2V8h2v2zM19,13h-2v-2h2v2zM19,10h-2V8h2v2z")

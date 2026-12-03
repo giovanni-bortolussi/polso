@@ -135,9 +135,7 @@ fun CoachAiScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onChang
                     })
                     if (downloading) {
                         val p = prog
-                        if (p != null && p.second > 0) LinearProgressIndicator(progress = { (p.first.toFloat() / p.second).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp).height(6.dp).clip(CircleShape),
-                            color = GoodColor, trackColor = MaterialTheme.colorScheme.surfaceContainerHigh, drawStopIndicator = {})
+                        if (p != null && p.second > 0) PolsoProgress(p.first.toDouble() / p.second, GoodColor, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
                         else LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp).height(6.dp).clip(CircleShape),
                             color = GoodColor, trackColor = MaterialTheme.colorScheme.surfaceContainerHigh)
                     }

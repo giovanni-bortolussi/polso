@@ -26,11 +26,13 @@ Everything stays on your phone, and nothing is sent anywhere unless the coach is
     <td width="50%" valign="top">
       <b>A coach note every day</b><br>
       Every morning, a short note: what to do today and why, based on how you slept and how your week is going.
-      It arrives by itself as soon as your watch sends last night's sleep (between 7 and 10), with a notification.
+      It arrives by itself as soon as your watch sends last night's sleep (between 7 and 10), with a notification
+      on the lock screen. A small line under each note says which AI wrote it.
     </td>
     <td width="50%" valign="top">
       <b>Chat with the coach</b><br>
-      Ask about the day's note ("can I run 12 km today?") and get an answer that takes your data into account.
+      Ask about the day's note ("can I do the 17 km today?") and get an answer that takes your data into account.
+      Each message shows the time it was sent, and answers can include a small chart.
     </td>
   </tr>
   <tr>
@@ -40,11 +42,13 @@ Everything stays on your phone, and nothing is sent anywhere unless the coach is
   <tr>
     <td width="50%" valign="top">
       <b>Trends</b><br>
-      The last 8 weeks in clear charts, showing only what is changing.
+      One point a day over the last 14 days, in clear charts. Green when a line gets better, red when it gets worse,
+      grey when nothing is changing.
     </td>
     <td width="50%" valign="top">
       <b>Weekly plan</b><br>
-      The coach plans your days around your goal (for example 25 km a week). You can add your own sessions too.
+      The coach plans your coming days around your goal (for example 25 km a week) and only proposes changes:
+      you decide. You can add your own sessions too.
     </td>
   </tr>
   <tr>
@@ -53,17 +57,28 @@ Everything stays on your phone, and nothing is sent anywhere unless the coach is
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <b>Home screen widget</b><br>
-      A 4×2 widget with today's advice, your key numbers and your km this week.
-    </td>
-    <td width="50%" valign="top">
       <b>Swipe between days</b><br>
       Swipe left and right to read past days again or look at the days ahead.
+      A small dot under a day means there is something there, orange when the coach wants you to look.
+    </td>
+    <td width="50%" valign="top">
+      <b>Simple settings</b><br>
+      Pick your coach (Claude or Gemini Nano), turn the morning note on or off, and see exactly what the AI sees.
+      Export or delete everything in one place.
     </td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="docs/images/widget.png" width="240" alt="Polso widget"></td>
     <td align="center"><img src="docs/images/coach-swipe.gif" width="160" alt="Swiping between days on the Coach screen"></td>
+    <td align="center"><img src="docs/images/settings.png" width="160" alt="Settings screen"></td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <b>Home screen widget</b><br>
+      Today's advice, your key numbers and your km this week, in the colours of your wallpaper. Tap it to open today's note.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/images/widget.png" width="300" alt="Polso widget"></td>
   </tr>
 </table>
 
@@ -74,7 +89,7 @@ Everything stays on your phone, and nothing is sent anywhere unless the coach is
 - **Everything stays on your phone.** Polso has no server and no account to create.
 - **Everything is encrypted.** Notes, chats and your API key are protected by the phone's safe (Android Keystore).
 - **Nothing leaves without you.** With Claude, data leaves the phone only for the coach: when you ask something, and for the
-  morning note if you leave it on (Settings → Morning note).
+  morning note if you leave it on (Settings → Morning note). Settings → Privacy shows what the AI sees and your recent requests.
 - **You choose the coach:**
   - **Claude**, with your own Anthropic API key: your data goes only to Anthropic, never to anyone else.
   - **Gemini Nano**, which runs entirely on the phone: your data never leaves it.

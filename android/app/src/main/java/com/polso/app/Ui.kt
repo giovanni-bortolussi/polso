@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -60,6 +62,53 @@ val PolsoType = Typography().let { t ->
     )
 }
 
+/** Polso's corners, from small to large, used by every Material component and card. */
+val PolsoShapes = androidx.compose.material3.Shapes(
+    extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(28.dp),
+)
+
+/**
+ * Polso's pill button: a Material 3 Expressive button (it squeezes a little when pressed, has a 48 dp touch area and reads as a button
+ * to TalkBack) in Polso's colours: near-black with light text, or [soft] on the page's own background.
+ */
+@Composable
+internal fun PolsoButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, soft: Boolean = false, small: Boolean = false, softColor: Color? = null) {
+    val cs = MaterialTheme.colorScheme
+    androidx.compose.material3.Button(
+        onClick = onClick, modifier = if (small) modifier.heightIn(min = 32.dp) else modifier.heightIn(min = 44.dp),
+        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+            containerColor = if (soft) softColor ?: cs.background else cs.onSurface, contentColor = if (soft) cs.onSurface else cs.surface,
+        ),
+        contentPadding = if (small) PaddingValues(horizontal = 12.dp, vertical = 4.dp) else PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+    ) {
+        Text(text, fontSize = if (small) 12.5.sp else 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** The outlined version, for a secondary action like "+ Add your own session". */
+@Composable
+internal fun PolsoOutlinedButton(text: String, onClick: () -> Unit, line: Color, modifier: Modifier = Modifier) {
+    androidx.compose.material3.OutlinedButton(
+        onClick = onClick, modifier = modifier, shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+        border = androidx.compose.foundation.BorderStroke(1.5.dp, line),
+        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+    ) { Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+}
+
+/** A round icon button on the page's header, in a soft tint; it squeezes into a rounded square when pressed. */
+@Composable
+internal fun HeaderIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    androidx.compose.material3.FilledTonalIconButton(
+        onClick = onClick, modifier = modifier, shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
+        colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = CardColor.copy(alpha = 0.6f), contentColor = MaterialTheme.colorScheme.onBackground,
+        ),
+        content = content,
+    )
+}
+
 @Composable
 internal fun isDark() = MaterialTheme.colorScheme.background.red < 0.5f
 
@@ -102,13 +151,13 @@ internal fun BigTitle(title: String, over: String?, onSettings: (() -> Unit)?, o
         }
         // Trends sits just left of the gear, in the same round style.
         onTrends?.let {
-            IconButton(onClick = it, modifier = Modifier.padding(bottom = 2.dp, end = 8.dp).clip(CircleShape).background(CardColor.copy(alpha = 0.6f))) {
-                Icon(TrendIcon, contentDescription = "Trends", tint = MaterialTheme.colorScheme.onBackground)
+            HeaderIconButton(onClick = it, modifier = Modifier.padding(bottom = 2.dp, end = 8.dp)) {
+                Icon(TrendIcon, contentDescription = "Trends")
             }
         }
         onSettings?.let {
-            IconButton(onClick = it, modifier = Modifier.padding(bottom = 2.dp).clip(CircleShape).background(CardColor.copy(alpha = 0.6f))) {
-                Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = MaterialTheme.colorScheme.onBackground)
+            HeaderIconButton(onClick = it, modifier = Modifier.padding(bottom = 2.dp)) {
+                Icon(Icons.Outlined.Settings, contentDescription = "Settings")
             }
         }
     }
@@ -129,7 +178,7 @@ internal fun PageTitle(title: String, onBack: () -> Unit, trailing: (@Composable
 /** Rows grouped on one rounded surface, like iOS Settings or Apple Health. */
 @Composable
 internal fun ListGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardColor), content = content)
+    Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(CardColor), content = content)
 }
 
 @Composable

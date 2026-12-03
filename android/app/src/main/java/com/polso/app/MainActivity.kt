@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -111,7 +110,11 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark
                 }
             }
-            MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, typography = PolsoType) { PolsoApp() }
+            // Material 3 Expressive: springy motion and Polso's shape scale for every Material component.
+            androidx.compose.material3.MaterialExpressiveTheme(
+                colorScheme = if (dark) DarkColors else LightColors, typography = PolsoType, shapes = PolsoShapes,
+                motionScheme = androidx.compose.material3.MotionScheme.expressive(),
+            ) { PolsoApp() }
         }
     }
 }
@@ -277,7 +280,7 @@ private fun PolsoApp() {
                     else "Polso reads your data from Health Connect, and this phone doesn't have it.",
                 )
                 allowed == false -> ConnectScreen(onConnect = ::askAccess)
-                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.LoadingIndicator() }
             }
         } else rememberTransition(seek).AnimatedContent(
             transitionSpec = { (if (goingBack) backTransition() else openTransition()) using SizeTransform(clip = false) },

@@ -62,8 +62,8 @@ import java.util.Locale
 private fun WriterChoice(title: String, sub: String, chosen: Boolean, onClick: () -> Unit) {
     val line = if (chosen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardColor)
-            .border(1.5.dp, line, RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(CardColor)
+            .border(1.5.dp, line, MaterialTheme.shapes.large).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.Top,
     ) {
         RadioButton(selected = chosen, onClick = null, modifier = Modifier.size(22.dp),
@@ -173,7 +173,7 @@ fun CoachAiScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onChang
                             fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
                         Spacer(Modifier.height(10.dp))
                         OutlinedTextField(keyText, { keyText = it }, singleLine = true, placeholder = { Text("sk-ant-…") }, modifier = Modifier.fillMaxWidth(),
-                            visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(14.dp))
+                            visualTransformation = PasswordVisualTransformation(), shape = MaterialTheme.shapes.medium)
                         Spacer(Modifier.height(10.dp))
                         Button(onClick = { ClaudeSettings.setKey(context, keyText); keyText = ""; hasKey = ClaudeSettings.hasKey(context); onChanged() },
                             enabled = keyText.trim().length > 20) { Text("Save key") }
@@ -183,7 +183,7 @@ fun CoachAiScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onChang
                         ListRow("Model", value = model.title, onClick = { menu = true }) {
                             Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Choose a model", tint = MaterialTheme.colorScheme.outline)
                         }
-                        DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp), containerColor = CardColor) {
+                        DropdownMenu(menu, { menu = false }, shape = MaterialTheme.shapes.medium, containerColor = CardColor) {
                             Model.entries.reversed().forEach { m ->
                                 DropdownMenuItem(
                                     text = { Column { Text("Claude ${m.title}", fontWeight = FontWeight.Medium); Text(m.cost.replaceFirstChar { it.uppercase() }, fontSize = 12.5.sp, color = Muted) } },
@@ -245,7 +245,7 @@ fun CoachAdvancedScreen(onBack: () -> Unit) {
                         Spacer(Modifier.height(8.dp))
                         Row {
                             OutlinedTextField(ws, { ws = it; saved = false }, singleLine = true, placeholder = { Text("wrkspc_…") },
-                                modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp))
+                                modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium)
                             TextButton(onClick = { ClaudeSettings.setWorkspace(context, ws); saved = true }, modifier = Modifier.padding(start = 4.dp, top = 6.dp)) {
                                 Text(if (saved) "Saved" else "Save")
                             }

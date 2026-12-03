@@ -233,7 +233,7 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
             // Gemini Nano changed on the phone: say so once, until you close it.
             nanoNews?.let { news ->
                 item(key = "nano-news") {
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.tertiaryContainer)
+                    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.tertiaryContainer)
                         .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(SparkleIcon, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -269,7 +269,7 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
                             fontSize = 15.sp, lineHeight = 22.sp, color = Muted)
                         Spacer(Modifier.height(14.dp))
                         if (noteBusy) Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Text("  Reading your data…")
+                            androidx.compose.material3.LoadingIndicator(Modifier.size(28.dp)); Text("  Reading your data…")
                         } else Button(onClick = ::getNote) { Text("Get today's note") }
                         noteError?.let { Text(it, color = WarnText, fontSize = 13.5.sp, modifier = Modifier.padding(top = 8.dp)) }
                     }
@@ -370,12 +370,13 @@ private fun AskField(input: String, onInput: (String) -> Unit, enabled: Boolean,
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier.size(40.dp).clip(CircleShape).background(if (canSend) cs.primary else cs.surfaceContainerHigh)
-                    .clickable(enabled = canSend, onClick = onSend),
-                contentAlignment = Alignment.Center,
+            androidx.compose.material3.FilledIconButton(
+                onClick = onSend, enabled = canSend, shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
+                colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
+                    containerColor = cs.primary, contentColor = cs.onPrimary, disabledContainerColor = cs.surfaceContainerHigh, disabledContentColor = cs.outline,
+                ),
             ) {
-                Icon(ArrowUpIcon, contentDescription = "Send", tint = if (canSend) cs.onPrimary else cs.outline, modifier = Modifier.size(20.dp))
+                Icon(ArrowUpIcon, contentDescription = "Send", modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -420,7 +421,7 @@ private fun NoteCard(n: CoachNote, onWhy: (String) -> Unit, busy: Boolean, error
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.weight(1f))
-                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = ink)
+                    if (busy) androidx.compose.material3.LoadingIndicator(Modifier.size(26.dp), color = ink)
                     else onAgain?.let { TextButton(onClick = it) { Text("Write it again", color = ink, fontWeight = FontWeight.SemiBold) } }
                 }
             }
@@ -446,7 +447,7 @@ private fun Bubble(m: ChatMsg, days: List<Day>, today: LocalDate, state: String,
             Text(m.text, fontSize = if (small) 13.5.sp else 14.5.sp, lineHeight = if (small) 19.sp else 21.sp, color = if (me) cs.onPrimary else cs.onSurface)
             m.chart?.let { key ->
                 Spacer(Modifier.height(10.dp))
-                Column(Modifier.fillMaxWidth().background(CardColor.copy(alpha = 0.7f), RoundedCornerShape(14.dp)).padding(10.dp)) { MiniChart(key, days, today) }
+                Column(Modifier.fillMaxWidth().background(CardColor.copy(alpha = 0.7f), MaterialTheme.shapes.medium).padding(10.dp)) { MiniChart(key, days, today) }
             }
             // Inside the coach's bubble, at the bottom: anything it remembered.
             if (!me) m.noted?.let { Text("Saved to what the coach knows: $it", fontSize = 12.sp, lineHeight = 16.sp, color = cs.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(top = 8.dp)) }
@@ -495,7 +496,7 @@ private fun MiniChart(key: String, days: List<Day>, today: LocalDate) {
 private fun PastDay(d: CoachDay, days: List<Day>, today: LocalDate) {
     var open by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().animateContentSize().clip(RoundedCornerShape(20.dp)).background(CardColor)
+        Modifier.fillMaxWidth().animateContentSize().clip(MaterialTheme.shapes.large).background(CardColor)
             .clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -634,7 +635,7 @@ fun TrendsScreen(days: List<Day>, today: LocalDate, goal: GoalStatus?, focus: St
     }
 }
 
-private fun Modifier.highlight(on: Boolean, c: Color) = if (on) border(2.dp, c, RoundedCornerShape(20.dp)) else this
+private fun Modifier.highlight(on: Boolean, c: Color) = if (on) border(2.dp, c, PolsoShapes.large) else this
 
 @Composable
 private fun Caption(text: String?) {

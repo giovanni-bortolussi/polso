@@ -1,5 +1,8 @@
 package com.polso.app
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,7 +81,7 @@ private fun EditorPage(title: String, onBack: () -> Unit, save: String, canSave:
             content()
         }
         Button(
-            onClick = onSave, enabled = canSave, shape = RoundedCornerShape(18.dp),
+            onClick = onSave, enabled = canSave, shape = MaterialTheme.shapes.large,
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).height(54.dp),
         ) { Text(save, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
@@ -92,7 +95,7 @@ private fun Wheel(label: String, value: String, onUp: () -> Unit, onDown: () -> 
         Text(label, fontSize = 12.sp, color = Muted)
         IconButton(onClick = onUp) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "More $label") }
         Text(value, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-            modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 6.dp))
+            modifier = Modifier.clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 6.dp))
         IconButton(onClick = onDown) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Less $label") }
     }
 }
@@ -210,8 +213,8 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
                         pair.forEach { t ->
                             val on = t == type
                             Column(
-                                Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(CardColor)
-                                    .border(2.dp, if (on) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(18.dp))
+                                Modifier.weight(1f).clip(MaterialTheme.shapes.large).background(CardColor)
+                                    .border(2.dp, if (on) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, MaterialTheme.shapes.large)
                                     .clickable { type = t }.padding(14.dp),
                             ) {
                                 Icon(t.icon(), contentDescription = null, modifier = Modifier.size(22.dp), tint = if (on) MaterialTheme.colorScheme.primary else Muted)
@@ -261,7 +264,7 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
             item {
                 val pace = ((g.seconds ?: 0) / (g.km ?: 1.0)).toInt()
                 val wk = ((g.km ?: 0.0) * 1.2).coerceIn(15.0, 60.0).let { (it / 5).toInt() * 5 }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.tertiaryContainer).padding(14.dp)) {
+                Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.tertiaryContainer).padding(14.dp)) {
                     Icon(SparkleIcon, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(16.dp).padding(top = 2.dp))
                     Text("  Target pace ${paceText(pace)} · about $wk km a week", fontSize = 14.sp, color = MaterialTheme.colorScheme.onTertiaryContainer)
                 }
@@ -302,8 +305,13 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
 
 @Composable
 private fun StepButton(text: String, onClick: () -> Unit) {
-    Box(Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(text, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+    // A Material tonal icon button: 48 dp to tap, and it reads "Increase" or "Decrease" to TalkBack.
+    androidx.compose.material3.FilledTonalIconButton(
+        onClick = onClick, shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
+        colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface),
+        modifier = Modifier.semantics { contentDescription = if (text == "+") "Increase" else "Decrease" },
+    ) {
+        Text(text, fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clearAndSetSemantics {})
     }
 }
 
@@ -359,7 +367,7 @@ private fun BirthDialog(date: LocalDate?, month: YearMonth?, onDone: (LocalDate?
                     Wheel("month", Month.of(m).getDisplayName(TextStyle.SHORT, Locale.ENGLISH), { m = m % 12 + 1 }, { m = if (m == 1) 12 else m - 1 })
                     Wheel("year", "$y", { y = (y + 1).coerceAtMost(LocalDate.now().year - 10) }, { y = (y - 1).coerceAtLeast(1920) })
                 }
-                Box(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(14.dp))) {
+                Box(Modifier.padding(top = 8.dp).clip(MaterialTheme.shapes.medium)) {
                     ToggleRow("Add the day too", "Month and year are enough, and more private.", withDay) { withDay = it }
                 }
             }

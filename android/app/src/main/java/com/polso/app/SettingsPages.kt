@@ -268,7 +268,7 @@ fun AiSeesScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit) {
                 SelectionContainer {
                     Text(text, fontSize = 12.5.sp, lineHeight = 18.sp, fontFamily = FontFamily.Monospace,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)).padding(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.small).padding(12.dp))
                 }
             }
         }
@@ -327,7 +327,7 @@ fun KnowsScreen(onBack: () -> Unit) {
             ListGroup {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                     OutlinedTextField(newFact, { newFact = it }, placeholder = { Text("Add a fact, e.g. Knee hurts downhill") }, singleLine = true,
-                        modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp))
+                        modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium)
                     Spacer(Modifier.width(8.dp))
                     FilledTonalButton(onClick = { Facts.add(context, newFact, FactSource.YOU); newFact = ""; version++ }, enabled = newFact.isNotBlank()) { Text("Add") }
                 }
@@ -335,7 +335,7 @@ fun KnowsScreen(onBack: () -> Unit) {
         }
         if (facts.size > 5) item {
             OutlinedTextField(query, { query = it }, placeholder = { Text("Search ${facts.size} facts") }, singleLine = true,
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
         }
         if (facts.isEmpty()) item { ListGroup { ListRow("Nothing yet", "When you tell the coach something lasting, Claude can write it down here. You can add facts yourself too.") } }
         else if (shown.isEmpty()) item { Hint("No fact matches \"$query\".") }
@@ -385,7 +385,7 @@ fun KnowsScreen(onBack: () -> Unit) {
             title = { Text("Edit fact") },
             text = {
                 Column {
-                    OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                    OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
                     Text(listOfNotNull(f.added?.format(whenFmt), Facts.sourceText(f)).joinToString(" · "), fontSize = 12.5.sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
                 }
             },

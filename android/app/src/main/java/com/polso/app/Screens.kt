@@ -83,7 +83,7 @@ internal fun Section(text: String, right: String? = null) {
 @Composable
 internal fun Box14(modifier: Modifier = Modifier, color: Color = CardColor, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(color)
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(color)
             .let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(20.dp),
         content = content,
     )

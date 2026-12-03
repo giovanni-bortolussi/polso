@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -103,7 +104,7 @@ internal fun WeekStrip(shown: LocalDate, today: LocalDate, first: LocalDate, las
             val number by androidx.compose.animation.animateColorAsState(
                 when { on -> cs.background; isToday -> GoodColor; d.isAfter(today) -> Muted; else -> cs.onBackground }, label = "number")
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(enabled = inRange) { onPick(d) }.padding(top = 4.dp, bottom = 6.dp),
+                Modifier.weight(1f).clip(MaterialTheme.shapes.medium).clickable(enabled = inRange) { onPick(d) }.padding(top = 4.dp, bottom = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(d.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, Locale.ENGLISH), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
@@ -127,10 +128,10 @@ internal fun PlanCard(p: PlanItem, day: Day?, today: LocalDate, pending: Boolean
     val yours = p.source == PlanSource.YOU
     val border = when { past -> Color.Transparent; yours -> youColor().copy(alpha = 0.45f); else -> planLine() }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardColor).border(1.5.dp, border, RoundedCornerShape(20.dp)).padding(14.dp),
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(CardColor).border(1.5.dp, border, MaterialTheme.shapes.large).padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(cs.background), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).clip(MaterialTheme.shapes.small).background(cs.background), contentAlignment = Alignment.Center) {
             Icon(when (p.kind) { PlanKind.REST -> RestIcon; PlanKind.GROUP -> GroupIcon; PlanKind.RUN -> RunIcon; else -> SparkleIcon }, contentDescription = null,
                 tint = cs.onSurface, modifier = Modifier.size(20.dp))
         }
@@ -164,15 +165,14 @@ internal fun PlanCard(p: PlanItem, day: Day?, today: LocalDate, pending: Boolean
 
 @Composable
 private fun SmallAction(text: String, onClick: () -> Unit) {
-    Text(text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.background).clickable(onClick = onClick).padding(horizontal = 11.dp, vertical = 6.dp))
+    PolsoButton(text, onClick, soft = true, small = true)
 }
 
 /** "This week, if you follow the plan: 18 of 25 km", with what is done and what is still planned. */
 @Composable
 internal fun WeekBar(done: Double, planned: Double, goal: Double) {
     val cs = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardColor).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(CardColor).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row {
             Text("This week, if you follow the plan", fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("${kmText(done + planned)} of ${kmText(goal)}", fontSize = 13.sp)
@@ -189,13 +189,12 @@ internal fun WeekBar(done: Double, planned: Double, goal: Double) {
 @Composable
 internal fun EmptyDay(title: String, text: String, action: String?, onAction: () -> Unit, soft: Boolean = false) {
     val cs = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardColor).padding(horizontal = 18.dp, vertical = 22.dp),
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(CardColor).padding(horizontal = 18.dp, vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         Text(text, fontSize = 13.sp, lineHeight = 19.sp, color = Muted, textAlign = TextAlign.Center)
         action?.let {
-            Text(it, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = if (soft) cs.onSurface else cs.surface,
-                modifier = Modifier.clip(CircleShape).background(if (soft) cs.background else cs.onSurface).clickable(onClick = onAction).padding(horizontal = 16.dp, vertical = 10.dp))
+            PolsoButton(it, onAction, soft = soft)
         }
     }
 }
@@ -211,22 +210,20 @@ internal fun ProposalCard(id: String) {
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         return
     }
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(20.dp)).background(CardColor).border(1.5.dp, Warn.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(MaterialTheme.shapes.large).background(CardColor).border(1.5.dp, Warn.copy(alpha = 0.55f), MaterialTheme.shapes.large)
         .padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(p.question, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         if (p.why.isNotBlank()) Text(p.why, fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(p.before, fontSize = 13.sp, lineHeight = 18.sp, color = Muted, textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(cs.background).padding(10.dp))
+                modifier = Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(cs.background).padding(10.dp))
             Text("→", color = Muted)
             Text(p.changes.joinToString("\n") { "${it.date.format(shortDay)} · ${it.title}${it.km?.takeIf { k -> k > 0 }?.let { k -> " ${kmText(k)}" } ?: ""}" },
-                fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(cs.background).padding(10.dp))
+                fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(cs.background).padding(10.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Keep mine", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f).clip(CircleShape).background(cs.background).clickable { PlanStore.decide(context, id, false); CoachJobs.version.value++ }.padding(vertical = 11.dp))
-            Text("Use new plan", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, color = cs.surface,
-                modifier = Modifier.weight(1f).clip(CircleShape).background(cs.onSurface).clickable { PlanStore.decide(context, id, true); CoachJobs.version.value++ }.padding(vertical = 11.dp))
+            PolsoButton("Keep mine", { PlanStore.decide(context, id, false); CoachJobs.version.value++ }, Modifier.weight(1f), soft = true)
+            PolsoButton("Use new plan", { PlanStore.decide(context, id, true); CoachJobs.version.value++ }, Modifier.weight(1f))
         }
     }
 }
@@ -274,8 +271,7 @@ internal fun FuturePage(date: LocalDate, items: List<PlanItem>, today: LocalDate
             item(key = "week") { WeekBar(week.first, week.second, goalKm) }
         item(key = "add") {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("+ Add your own session", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(CircleShape).border(1.5.dp, planLine(), CircleShape).clickable(onClick = onAdd).padding(horizontal = 14.dp, vertical = 9.dp))
+                PolsoOutlinedButton("+ Add your own session", onAdd, planLine())
             }
         }
     }
@@ -294,12 +290,12 @@ internal fun AddSessionSheet(date: LocalDate, onDismiss: () -> Unit, onAdd: (Str
         Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Add to ${date.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH))}", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             OutlinedTextField(what, { what = it }, label = { Text("What") }, placeholder = { Text("Long run with friends") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(km, { km = it }, label = { Text("Distance (km)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp))
+                    modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium)
                 OutlinedTextField(time, { time = it }, label = { Text("Time") }, placeholder = { Text("09:30") }, singleLine = true,
-                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp))
+                    modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Hard session (the coach keeps the day after easy)", fontSize = 14.sp, modifier = Modifier.weight(1f))
@@ -307,11 +303,8 @@ internal fun AddSessionSheet(date: LocalDate, onDismiss: () -> Unit, onAdd: (Str
                 Switch(hard, { hard = it }, colors = SwitchDefaults.colors(checkedTrackColor = cs.primary, checkedThumbColor = cs.onPrimary, checkedBorderColor = cs.primary))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Cancel", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f).clip(CircleShape).background(CardColor).clickable(onClick = onDismiss).padding(vertical = 13.dp))
-                Text("Add", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, color = cs.surface,
-                    modifier = Modifier.weight(1f).clip(CircleShape).background(cs.onSurface)
-                        .clickable { onAdd(what, km.replace(',', '.').toDoubleOrNull(), time, hard) }.padding(vertical = 13.dp))
+                PolsoButton("Cancel", onDismiss, Modifier.weight(1f).heightIn(min = 48.dp), soft = true, softColor = CardColor)
+                PolsoButton("Add", { onAdd(what, km.replace(',', '.').toDoubleOrNull(), time, hard) }, Modifier.weight(1f).heightIn(min = 48.dp))
             }
         }
     }
@@ -325,7 +318,7 @@ internal fun MoveDialog(p: PlanItem, today: LocalDate, onDismiss: () -> Unit, on
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 (0..7).map { today.plusDays(it.toLong()) }.filter { it != p.date }.forEach { d ->
-                    Text(d.format(dayName), fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    Text(d.format(dayName), fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
                         .clickable { onMove(d) }.padding(horizontal = 10.dp, vertical = 10.dp))
                 }
             }
@@ -344,9 +337,9 @@ internal fun EditPlanDialog(p: PlanItem, onDismiss: () -> Unit, onSave: (String,
         onDismissRequest = onDismiss, title = { Text("Edit") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("What") }, singleLine = true, shape = RoundedCornerShape(14.dp))
-                OutlinedTextField(km, { km = it }, label = { Text("Distance (km)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = RoundedCornerShape(14.dp))
-                OutlinedTextField(detail, { detail = it }, label = { Text("How") }, shape = RoundedCornerShape(14.dp))
+                OutlinedTextField(title, { title = it }, label = { Text("What") }, singleLine = true, shape = MaterialTheme.shapes.medium)
+                OutlinedTextField(km, { km = it }, label = { Text("Distance (km)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = MaterialTheme.shapes.medium)
+                OutlinedTextField(detail, { detail = it }, label = { Text("How") }, shape = MaterialTheme.shapes.medium)
                 TextButton(onClick = onDelete) { Text("Remove from the plan", color = BadColor) }
             }
         },

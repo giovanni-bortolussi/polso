@@ -1,5 +1,9 @@
 package com.polso.app
 
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -185,12 +189,25 @@ fun DetailScreen(m: Series, days: List<Day>, today: LocalDate, onBack: () -> Uni
 
         // Period pills.
         item {
-            Row(Modifier.fillMaxWidth().clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(4.dp)) {
-                Period.entries.forEach { p ->
+            // Material 3 Expressive connected buttons: the chosen one fills and rounds fully, the others stay squarer.
+            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(androidx.compose.material3.ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                val cs = MaterialTheme.colorScheme
+                Period.entries.forEachIndexed { i, p ->
                     val on = p == period
-                    Box(Modifier.weight(1f).clip(CircleShape).background(if (on) CardColor else Color.Transparent).clickable { period = p }.padding(vertical = 9.dp),
-                        contentAlignment = Alignment.Center) {
-                        Text(p.label, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = if (on) MaterialTheme.colorScheme.onSurface else Muted)
+                    androidx.compose.material3.ToggleButton(
+                        checked = on, onCheckedChange = { period = p },
+                        modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                        shapes = when (i) {
+                            0 -> androidx.compose.material3.ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            Period.entries.lastIndex -> androidx.compose.material3.ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        },
+                        colors = androidx.compose.material3.ToggleButtonDefaults.colors(
+                            
+                            containerColor = cs.surfaceContainerHigh, contentColor = Muted, checkedContainerColor = cs.onSurface, checkedContentColor = cs.surface,
+                        ),
+                    ) {
+                        Text(p.label, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
                     }
                 }
             }
@@ -236,7 +253,7 @@ fun DetailScreen(m: Series, days: List<Day>, today: LocalDate, onBack: () -> Uni
         // What the coach said about it today.
         caption?.let { c ->
             item {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.tertiaryContainer).padding(16.dp)) {
+                Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.tertiaryContainer).padding(16.dp)) {
                     Icon(SparkleIcon, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp).padding(top = 2.dp))
                     Column(Modifier.padding(start = 10.dp)) {
                         Text("What the coach says", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f))
@@ -265,7 +282,7 @@ fun DetailScreen(m: Series, days: List<Day>, today: LocalDate, onBack: () -> Uni
 
 @Composable
 private fun Tile(label: String, value: String, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(18.dp)).background(CardColor).padding(horizontal = 12.dp, vertical = 12.dp)) {
+    Column(modifier.clip(MaterialTheme.shapes.large).background(CardColor).padding(horizontal = 12.dp, vertical = 12.dp)) {
         Text(label, fontSize = 12.sp, color = Muted, maxLines = 1)
         Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 19.sp, modifier = Modifier.padding(top = 2.dp))
     }

@@ -18,6 +18,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlin.math.roundToInt
 
 /* ---------------- a small safe on this phone ---------------- */
 
@@ -190,15 +191,7 @@ object ClaudeData {
         for (d in recent) {
             val parts = shown.map { m -> "${m.title} " + (m.of(d)?.let { m.format(it) } ?: "–") } +
                 listOfNotNull(d.strain?.let { "Day strain %.1f".format(java.util.Locale.ENGLISH, it) })
-            val w = d.workouts.joinToString("; ") { wk ->
-                listOfNotNull(wk.name, wk.km?.let { "%.1f km".format(java.util.Locale.ENGLISH, it) }, "${wk.minutes} min",
-                    wk.paceSec?.let { "${it / 60}:${"%02d".format(it % 60)} /km" },
-                    wk.strain?.let { "strain %.1f".format(java.util.Locale.ENGLISH, it) }, wk.avgHr?.let { "avg HR $it" },
-                    wk.maxHr?.let { "max HR $it" }, wk.hardMin?.let { "$it min in HR zones 4-5" },
-                    wk.cadence?.let { "cadence $it" }, wk.climbM?.let { "climb $it m" },
-                    wk.effect?.let { "training effect %.1f".format(java.util.Locale.ENGLISH, it) + (wk.effectLabel?.let { l -> " ($l)" } ?: "") },
-                    wk.vo2max?.let { "VO2max %.0f".format(java.util.Locale.ENGLISH, it) }).joinToString(" ")
-            }
+            val w = d.workouts.joinToString("; ") { workout(it) }
             appendLine("- ${d.date.format(dayFmt)}: ${parts.joinToString(", ")}" + if (w.isNotEmpty()) ". Workouts: $w" else "")
         }
         val weekWorkouts = recent.filter { it.date.isAfter(today.minusDays(7)) }.flatMap { it.workouts }
@@ -206,6 +199,47 @@ object ClaudeData {
         appendLine("Last 7 days: ${weekWorkouts.size} workouts, ${weekWorkouts.sumOf { it.minutes }} min, " +
             "%.1f km.".format(java.util.Locale.ENGLISH, weekWorkouts.sumOf { it.km ?: 0.0 }))
     }.trim()
+
+    /** One workout in words, e.g. "Run 10.2 km 52 min 5:05 /km avg HR 148 …". [short] leaves out the finer details for older days. */
+    private fun workout(wk: Workout, short: Boolean = false): String {
+        val en = java.util.Locale.ENGLISH
+        return listOfNotNull(wk.name, wk.km?.let { "%.1f km".format(en, it) }, "${wk.minutes} min",
+            wk.paceSec?.let { "${it / 60}:${"%02d".format(it % 60)} /km" },
+            wk.strain?.let { "strain %.1f".format(en, it) }, wk.avgHr?.let { "avg HR $it" },
+            wk.maxHr?.takeIf { !short }?.let { "max HR $it" }, wk.hardMin?.takeIf { !short }?.let { "$it min in HR zones 4-5" },
+            wk.cadence?.takeIf { !short }?.let { "cadence $it" }, wk.climbM?.let { "climb $it m" },
+            if (short) wk.effectLabel?.let { "($it)" }
+            else wk.effect?.let { "training effect %.1f".format(en, it) + (wk.effectLabel?.let { l -> " ($l)" } ?: "") },
+            wk.vo2max?.takeIf { !short }?.let { "VO2max %.0f".format(en, it) }).joinToString(" ")
+    }
+
+    /**
+     * The days before the last [back] days, back to [oldest] days ago, one short line each: so the coach can answer about
+     * an older run or night ("how did my run at the end of September go?"). Kept short to keep the cost low:
+     * the night's main numbers without units, and each workout without the finer details.
+     */
+    fun older(days: List<Day>, today: LocalDate, back: Int = 14, oldest: Int = 100): String = buildString {
+        val shown = Metric.entries.filter { m -> days.any { m.of(it) != null } }
+        val old = days.filter { !it.date.isAfter(today.minusDays(back.toLong())) && it.date.isAfter(today.minusDays(oldest.toLong())) }
+            .filter { d -> d.workouts.isNotEmpty() || shown.any { it.of(d) != null } || d.strain != null }
+        if (old.isEmpty()) return@buildString
+        val cols = shown.map { it.title } + listOfNotNull("Day strain".takeIf { old.any { it.strain != null } })
+        appendLine("Older days, short form, oldest first (${old.first().date.format(dayFmt)} to ${old.last().date.format(dayFmt)}).")
+        appendLine("Each line: date, then ${cols.joinToString(", ")} (– = no data; sleep as hours:minutes), then workouts:")
+        for (d in old) {
+            val strain = if ("Day strain" in cols) listOf(d.strain?.let { "%.1f".format(java.util.Locale.ENGLISH, it) } ?: "–") else emptyList()
+            val nums = shown.map { m -> m.of(d)?.let { short(m, it) } ?: "–" } + strain
+            val w = d.workouts.joinToString("; ") { workout(it, short = true) }
+            appendLine("- ${d.date.format(dayFmt)}: ${nums.joinToString(" ")}" + if (w.isNotEmpty()) ". $w" else "")
+        }
+    }.trim()
+
+    /** A number without its unit: 7:10 for sleep, 52 for heart rate, 14.8 for breathing. */
+    private fun short(m: Metric, v: Double): String = when (m) {
+        Metric.SLEEP, Metric.DEEP_SLEEP, Metric.REM_SLEEP -> { val x = v.roundToInt(); "${x / 60}:${"%02d".format(x % 60)}" }
+        Metric.BREATHING, Metric.OXYGEN -> "%.1f".format(java.util.Locale.ENGLISH, v)
+        else -> v.roundToInt().toString()
+    }
 }
 
 /* ---------------- asking Claude ---------------- */

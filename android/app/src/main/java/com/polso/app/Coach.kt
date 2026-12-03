@@ -111,6 +111,7 @@ Rest comes first when sleep, heart rate, HRV or breathing are outside the person
 Deep sleep, REM sleep, HRV, recovery and strain come from WHOOP. Compare them with the person's own normal, not with other people.
 Strain is WHOOP's 0-21 load for a day or a workout. Recovery is WHOOP's 0-100% readiness: use it to judge, but say what it means in words rather than quoting the score.
 You are not a doctor. Do not diagnose. If something looks worrying, suggest a doctor.
+You get the last two weeks in full and older days (up to about three months) in a short form further down: use both when asked about the past.
 Use only the data you get. If something is missing, say so briefly."""
 
     private val NOTE_ASK = """Write today's note as JSON only, no other text, in this shape:
@@ -154,8 +155,13 @@ The person decides; nothing changes until they accept. Never plan or change a da
     /** All the context Claude gets: data, weekly trends, goal, what it knows, its recent notes. Shown in "See what Claude gets". */
     fun context(c: Context, days: List<Day>, today: LocalDate, nano: Boolean = ClaudeSettings.nano(c)): String = buildString {
         // Gemini Nano reads under ~4000 tokens, so it gets one week of days instead of two.
-        appendLine(ClaudeData.summaries(c, days, today, if (nano) 7 else 14))
+        val back = if (nano) 7 else 14
+        appendLine(ClaudeData.summaries(c, days, today, back))
         appendLine()
+        // Older days in short form, so the coach can answer about a run or a night weeks ago. Not for Nano: it would overflow.
+        val older = if (nano) "" else ClaudeData.older(days, today, back)
+        if (older.isNotEmpty()) { appendLine(older); appendLine() }
+        else if (nano) { appendLine("Older days are not included here (Gemini Nano reads only a short text). For older runs or nights, the person can switch the coach to Claude."); appendLine() }
         appendLine(Trends.forClaude(days, today))
         appendLine()
         appendLine(PlanStore.forCoach(c, days, today))

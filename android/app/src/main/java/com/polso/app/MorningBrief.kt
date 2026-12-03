@@ -163,7 +163,7 @@ object MorningBrief {
             tapToGet(c, "Your morning note is waiting", "Tap and the coach writes today's note.")
             setDone(c, today); return
         }
-        val days = WhoopMerge.apply(HealthData.load(client!!), WhoopStore.load(c))
+        val days = WhoopMerge.apply(GarminMerge.apply(HealthData.load(client!!), GarminStore.load(c)), WhoopStore.load(c))
         val hint = if (slept) null else "Last night's sleep has not arrived from the watch yet (it is ${now.format(DateTimeFormatter.ofPattern("HH:mm"))}). " +
             "Say so briefly in \"today\", and give advice from the other data."
 

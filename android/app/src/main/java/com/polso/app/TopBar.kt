@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -48,7 +51,12 @@ internal fun CollapsingPage(
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val cs = MaterialTheme.colorScheme
+    // Filled once content scrolls under the bar. The colour spans the screen; the bar itself lines up with the content column.
+    val filled by androidx.compose.animation.animateColorAsState(
+        if (scroll.state.overlappedFraction > 0.01f) cs.surfaceContainer else cs.surfaceContainer.copy(alpha = 0f), label = "bar",
+    )
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().background(filled), contentAlignment = Alignment.TopCenter) {
         LargeFlexibleTopAppBar(
             title = {
                 Text(title, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -59,12 +67,14 @@ internal fun CollapsingPage(
             actions = actions,
             windowInsets = WindowInsets.statusBars,
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = androidx.compose.ui.graphics.Color.Transparent, scrolledContainerColor = cs.surfaceContainer,
+                containerColor = androidx.compose.ui.graphics.Color.Transparent, scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
                 titleContentColor = cs.onBackground, subtitleContentColor = cs.onSurfaceVariant,
                 navigationIconContentColor = cs.onBackground, actionIconContentColor = cs.onBackground,
             ),
             scrollBehavior = scroll,
+            modifier = Modifier.widthIn(max = MaxContentWidth),
         )
+        }
         // imePadding: the list ends above the keyboard, so a focused field (like the Claude key) scrolls into view.
         content(Modifier.weight(1f).widthIn(max = MaxContentWidth).imePadding().nestedScroll(scroll.nestedScrollConnection))
     }

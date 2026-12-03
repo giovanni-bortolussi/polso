@@ -211,7 +211,9 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
     val sky = skyColor(java.time.LocalTime.now().hour)
     val bg = MaterialTheme.colorScheme.background
     // The sky starts behind the status bar, at the very top of the screen.
-    Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to sky, 0.42f to bg, 1f to bg)).statusBarsPadding()) {
+    // On a tablet or an open foldable the sky fills the screen, and the day sits in a column in the middle.
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to sky, 0.42f to bg, 1f to bg)), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = MaxContentWidth).fillMaxSize().statusBarsPadding()) {
         val title = when { shown == today -> "Coach"; shown.isBefore(today) -> "Diary"; else -> "Plan" }
         // No model name up here: it sits in small grey under each note and answer, and in Settings > Coach AI.
         BigTitle(title, shown.format(dayLong), onSettings, overColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f), onTrends = onTrends)
@@ -337,6 +339,7 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
             }
         }
         }
+    }
     }
 
     adding?.let { d -> AddSessionSheet(d, onDismiss = { adding = null }, onAdd = { what, km, time, hard -> PlanStore.addYours(context, d, what, km, time, hard); adding = null; changed() }) }

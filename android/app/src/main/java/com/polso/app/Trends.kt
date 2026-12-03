@@ -84,7 +84,8 @@ data class Trend(
     /** Higher = more worth showing first. */
     val score: Double,
 ) {
-    val last: Double? get() = weeks.lastOrNull()
+    /** The latest point with a value: a run-pace chart on a day without a run still shows the last run. */
+    val last: Double? get() = weeks.lastOrNull { it != null }
     /** Moved in the good direction. */
     val good: Boolean get() = up != series.lowerIsBetter
 }

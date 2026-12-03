@@ -10,6 +10,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import java.util.Locale
 
 /**
  * Garmin activities on this phone, in one encrypted file (key in the Keystore, like the rest of Polso).
@@ -123,5 +124,66 @@ object GarminSync {
             p(c).edit().putString("sync_error", why).apply()
             why
         }
+    }
+}
+
+/**
+ * The "best source" step for Garmin: puts Garmin's own activities into Polso's days, before [WhoopMerge].
+ * An activity Health Connect also has (same time) is replaced by Garmin's fuller version; the rest are added.
+ * Every activity counts as training, runs or not (a group session of drills is still a workout).
+ */
+object GarminMerge {
+    fun apply(days: List<Day>, list: List<JSONObject>): List<Day> {
+        if (list.isEmpty()) return days
+        val zone = java.time.ZoneId.systemDefault()
+        val byDate = days.associateBy { it.date }.toMutableMap()
+        list.forEach { a ->
+            val w = workout(a) ?: return@forEach
+            val d = w.start.atZone(zone).toLocalDate()
+            val day = byDate[d] ?: Day(d)
+            val i = day.workouts.indexOfFirst { !it.viaApi && it.app != SOURCE_WHOOP && overlap(it.start, it.end, w.start, w.end) }
+            val ws = if (i >= 0) day.workouts.toMutableList().also { it[i] = w } else day.workouts + w
+            byDate[d] = day.copy(workouts = ws.sortedBy { it.start })
+        }
+        return byDate.values.sortedBy { it.date }
+    }
+
+    /** One Garmin activity as a Polso workout. */
+    internal fun workout(a: JSONObject): Workout? {
+        val start = GarminStore.start(a) ?: return null
+        val secs = a.optDouble("elapsedDuration").takeIf { !it.isNaN() && it > 0 } ?: a.optDouble("duration").takeIf { !it.isNaN() && it > 0 } ?: return null
+        fun num(k: String) = a.optDouble(k).takeIf { !it.isNaN() && it > 0 }
+        val type = a.optJSONObject("activityType")?.optString("typeKey").orEmpty()
+        val km = num("distance")?.takeIf { it > 100 }?.div(1000)
+        val hard = listOf("hrTimeInZone_4", "hrTimeInZone_5").mapNotNull { num(it) }.takeIf { it.isNotEmpty() }?.sum()?.div(60)?.toInt()
+        val cadence = (num("averageRunningCadenceInStepsPerMinute") ?: num("averageBikingCadenceInRevPerMinute"))?.toInt()
+        return Workout(
+            start = start, end = start.plusMillis((secs * 1000).toLong()), name = name(type), km = km, app = SOURCE_GARMIN,
+            avgHr = num("averageHR")?.toInt(), hardMin = hard, maxHr = num("maxHR")?.toInt(), cadence = cadence,
+            effect = num("aerobicTrainingEffect"), effectLabel = a.optString("trainingEffectLabel").takeIf { it.isNotEmpty() && it != "null" }?.let(::label),
+            vo2max = num("vO2MaxValue"), climbM = num("elevationGain")?.toInt(), movingSec = num("movingDuration")?.toLong(), viaApi = true,
+        )
+    }
+
+    /** "TEMPO" or "AEROBIC_BASE" as "Tempo", "Aerobic base". */
+    private fun label(s: String) = s.lowercase(Locale.ENGLISH).replace('_', ' ').replaceFirstChar { it.uppercase() }
+
+    private fun name(type: String) = when {
+        "running" in type -> "Run"
+        "cycling" in type || "biking" in type -> "Ride"
+        "walking" in type -> "Walk"
+        "hiking" in type -> "Hike"
+        "swimming" in type -> "Swim"
+        "strength" in type -> "Strength"
+        "yoga" in type -> "Yoga"
+        type.isEmpty() -> "Workout"
+        else -> label(type)
+    }
+
+    /** Same activity if they overlap for at least half of the shorter one. */
+    private fun overlap(a1: Instant, a2: Instant, b1: Instant, b2: Instant): Boolean {
+        val shared = Duration.between(maxOf(a1, b1), minOf(a2, b2)).seconds
+        val shorter = minOf(Duration.between(a1, a2).seconds, Duration.between(b1, b2).seconds).coerceAtLeast(1)
+        return shared >= shorter / 2
     }
 }

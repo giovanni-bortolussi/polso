@@ -234,7 +234,7 @@ private fun PolsoApp(launch: Intent?) {
         allowed = HealthData.permissions.any { it in granted }
         if (allowed == true) {
             loading = true
-            days = try { WhoopMerge.apply(HealthData.load(c), WhoopStore.load(context)) } catch (e: Exception) { days ?: emptyList() }
+            days = try { WhoopMerge.apply(GarminMerge.apply(HealthData.load(c), GarminStore.load(context)), WhoopStore.load(context)) } catch (e: Exception) { days ?: emptyList() }
             updated = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
             loading = false
             days?.let { WidgetData.refresh(context, it, LocalDate.now()) }

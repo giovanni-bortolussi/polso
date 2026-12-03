@@ -122,9 +122,7 @@ object Garmin {
         if (acts.isEmpty()) return Test(true, lines + ("Activities" to "None found."), "")
         lines += "Activities" to "Found ${acts.size} recent ones."
         acts.firstOrNull()?.let { a -> lines += "Latest" to describe(a) }
-        // Field names only (no values), so we can see what Garmin really sends before building the sync.
-        val fields = acts.first().keys().asSequence().sorted().joinToString(", ")
-        return Test(true, lines, fields)
+        return Test(true, lines, "")
     }
 
     /** "Running, 2 Dec: 10.2 km in 52m, heart 148 avg / 171 max, cadence 172." from whatever fields are there. */

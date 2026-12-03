@@ -17,6 +17,8 @@ enum class Series(val title: String, val lowerIsBetter: Boolean, val source: Str
     DEEP_SLEEP("Deep sleep", false, "WHOOP"),
     HRV("HRV", false, "WHOOP"),
     PACE("Run pace", true, "Garmin"),
+    EFFICIENCY("Run efficiency", false, "Garmin"),
+    VO2MAX("VO2max", false, "Garmin"),
     WEIGHT("Weight", false, "Feelfit");
 
     val metric: Metric? get() = when (this) {
@@ -27,6 +29,8 @@ enum class Series(val title: String, val lowerIsBetter: Boolean, val source: Str
     /** The value for one day (pace = average of that day's runs, in seconds per km). */
     fun of(d: Day): Double? = metric?.of(d) ?: when (this) {
         PACE -> d.workouts.filter { (it.km ?: 0.0) >= 1.0 }.mapNotNull { it.paceSec }.takeIf { it.isNotEmpty() }?.average()
+        EFFICIENCY -> d.workouts.mapNotNull { it.metresPerBeat }.takeIf { it.isNotEmpty() }?.average()
+        VO2MAX -> d.workouts.mapNotNull { it.vo2max }.maxOrNull()
         WEIGHT -> d.weightKg
         else -> null
     }
@@ -34,12 +38,16 @@ enum class Series(val title: String, val lowerIsBetter: Boolean, val source: Str
     fun format(v: Double): String = metric?.format(v) ?: when (this) {
         PACE -> v.roundToInt().let { "${it / 60}:${"%02d".format(it % 60)} /km" }
         WEIGHT -> "%.1f kg".format(Locale.ENGLISH, v)
+        EFFICIENCY -> "%.2f m/beat".format(Locale.ENGLISH, v)
+        VO2MAX -> "%.0f".format(Locale.ENGLISH, v)
         else -> "%.1f".format(Locale.ENGLISH, v)
     }
 
     /** What the number is, in plain words. */
     val means: String get() = metric?.means ?: when (this) {
         PACE -> "The average pace of that day's runs, in minutes per km. A lower number is faster."
+        EFFICIENCY -> "How many metres you run for each heartbeat, from pace and average heart rate. It goes up as you get fitter: the same pace at a lower heart rate."
+        VO2MAX -> "Garmin's estimate of how much oxygen your body can use when running hard. It moves slowly; a rise of 1 or 2 is real progress."
         WEIGHT -> "Your weight from your scale, averaged over the day."
         else -> ""
     }
@@ -47,7 +55,8 @@ enum class Series(val title: String, val lowerIsBetter: Boolean, val source: Str
     /** Where one day's value came from: WHOOP's API or Health Connect. */
     fun sourceOf(d: Day): String? = metric?.sourceOf(d) ?: when (this) {
         PACE -> d.workouts.filter { (it.km ?: 0.0) >= 1.0 && it.paceSec != null }.takeIf { it.isNotEmpty() }
-            ?.let { l -> if (l.all { it.app == SOURCE_WHOOP }) SOURCE_WHOOP else SOURCE_HC }
+            ?.let { l -> if (l.all { it.app == SOURCE_WHOOP }) SOURCE_WHOOP else if (l.any { it.viaApi }) SOURCE_GARMIN else SOURCE_HC }
+        EFFICIENCY, VO2MAX -> of(d)?.let { SOURCE_GARMIN }
         WEIGHT -> d.weightKg?.let { SOURCE_HC }
         else -> null
     }
@@ -74,7 +83,7 @@ enum class Series(val title: String, val lowerIsBetter: Boolean, val source: Str
     }
 
     private val minSpread: Double get() = when (this) {
-        SLEEP -> 20.0; RESTING_HR -> 1.5; BREATHING -> 0.3; OXYGEN -> 0.5; PACE -> 10.0; WEIGHT -> 0.5; DEEP_SLEEP -> 10.0; HRV -> 3.0
+        SLEEP -> 20.0; RESTING_HR -> 1.5; BREATHING -> 0.3; OXYGEN -> 0.5; PACE -> 10.0; EFFICIENCY -> 0.03; VO2MAX -> 1.0; WEIGHT -> 0.5; DEEP_SLEEP -> 10.0; HRV -> 3.0
     }
 
     /** Your normal: average ± one spread over up to 30 earlier days with data (not today). */

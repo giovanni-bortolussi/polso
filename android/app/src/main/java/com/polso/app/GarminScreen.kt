@@ -1,7 +1,5 @@
 package com.polso.app
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Column
@@ -37,7 +35,6 @@ fun GarminScreen(onBack: () -> Unit) {
     var key by remember { mutableStateOf("") }
     var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Garmin.Test?>(null) }
-    var copied by remember { mutableStateOf(false) }
     var syncing by remember { mutableStateOf(false) }
 
     fun runTest() {
@@ -93,17 +90,6 @@ fun GarminScreen(onBack: () -> Unit) {
                                 color = if (result?.ok == false && title == result?.lines?.last()?.first) BadColor else MaterialTheme.colorScheme.onSurface)
                         }
                     }
-                    result?.fields?.takeIf { it.isNotEmpty() }?.let { f ->
-                        RowDivider()
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                            Text("What Garmin sends for each activity (names only, no values)", style = MaterialTheme.typography.labelMedium, color = Muted)
-                            Text(f, style = MaterialTheme.typography.bodySmall, lineHeight = 17.sp)
-                            TextButton(onClick = {
-                                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Garmin fields", f))
-                                copied = true
-                            }, contentPadding = PaddingValues(0.dp)) { Text(if (copied) "Copied" else "Copy the list") }
-                        }
-                    }
                 }
             }
             item { GroupLabel("3. Saved on this phone") }
@@ -114,7 +100,8 @@ fun GarminScreen(onBack: () -> Unit) {
                 val err = remember(version) { GarminSync.lastError(context) }
                 ListGroup {
                     Column(Modifier.padding(16.dp)) {
-                        Text("${runs.size} runs" + (if (all.size > runs.size) " and ${all.size - runs.size} other activities" else "") + ", encrypted on this phone. " +
+                        val other = all.size - runs.size
+                        Text("${runs.size} run${if (runs.size == 1) "" else "s"}" + (if (other > 0) " and $other other workout${if (other == 1) "" else "s"}" else "") + ", encrypted on this phone. " +
                             "Your name and where you ran are left out.", style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
                         Text(when {
                             syncing || testing -> "Updating from Garmin…"
@@ -129,7 +116,7 @@ fun GarminScreen(onBack: () -> Unit) {
                             scope.launch { GarminSync.maybe(context, force = true); syncing = false; version++ }
                         }, enabled = !syncing && !testing, modifier = Modifier.padding(top = 8.dp)) { Text(if (syncing) "Updating…" else "Update now") }
                     }
-                    runs.take(3).forEach { a ->
+                    all.take(3).forEach { a ->
                         RowDivider()
                         Text(Garmin.describe(a), style = MaterialTheme.typography.bodyLarge, lineHeight = 21.sp,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp))

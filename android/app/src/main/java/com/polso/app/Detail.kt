@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
@@ -152,7 +153,7 @@ fun DetailScreen(m: Series, days: List<Day>, today: LocalDate, onBack: () -> Uni
     val caption = remember(days) { CoachStore.day(context, today).note?.captions?.get(m.name) }
     var meansOpen by rememberSaveable { mutableStateOf(false) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, endPadding(32.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { PageTitle(m.title, onBack) { SourceChip(m.source) } }
 
         // The hero: today's number on the day's colour.
@@ -315,7 +316,8 @@ private fun ScrubChart(pts: List<Point>, n: Normal?, m: Series, period: Period) 
     val guides = (ceil(lo / step).toInt()..floor(hi / step).toInt()).map { it * step }.takeLast(3)
 
     Canvas(
-        Modifier.fillMaxWidth().height(236.dp)
+        // TalkBack reads the chart as a list of days: "26 Nov · 6h 41m · normal, 27 Nov · …".
+        Modifier.fillMaxWidth().height(236.dp).semantics { contentDescription = "${m.title}, chart. " + words.joinToString(". ") }
             .pointerInput(pts) { detectTapGestures { o -> val w = size.width - 40.dp.toPx(); val i = (o.x / (w / pts.size)).toInt().coerceIn(0, pts.size - 1); sel = if (sel == i) null else i } }
             .pointerInput(pts) {
                 val w = size.width - 40.dp.toPx()

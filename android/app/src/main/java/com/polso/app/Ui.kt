@@ -12,6 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
@@ -109,6 +114,10 @@ internal fun HeaderIconButton(onClick: () -> Unit, modifier: Modifier = Modifier
     )
 }
 
+/** Space at the end of a list: [extra] plus the gesture bar's height, so the last row can scroll clear of it. */
+@Composable
+internal fun endPadding(extra: Dp) = extra + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
 @Composable
 internal fun isDark() = MaterialTheme.colorScheme.background.red < 0.5f
 
@@ -118,7 +127,8 @@ internal val CardColor @Composable get() = if (isDark()) MaterialTheme.colorSche
 /** Green when a number moves the good way, red the bad way. */
 internal val GoodColor @Composable get() = if (isDark()) Color(0xFF6FD69A) else Color(0xFF1E9457)
 internal val BadColor @Composable get() = if (isDark()) Color(0xFFFF8A9B) else Color(0xFFC4314B)
-internal val FlatColor @Composable get() = MaterialTheme.colorScheme.outline
+/** Steady: a quiet grey that still reads as text (4.5:1 or better). */
+internal val FlatColor @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 
 @Composable
 internal fun toneColor(t: Tone) = when (t) { Tone.GOOD -> GoodColor; Tone.BAD -> BadColor; Tone.FLAT -> FlatColor }
@@ -145,7 +155,7 @@ internal fun BigTitle(title: String, over: String?, onSettings: (() -> Unit)?, o
             }
             // The pill sits next to the big title, where there is always room, and never wraps.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp, color = MaterialTheme.colorScheme.onBackground)
+                Text(title, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.semantics { heading() })
                 pill?.let { Spacer(Modifier.width(10.dp)); it() }
             }
         }
@@ -170,7 +180,7 @@ internal fun PageTitle(title: String, onBack: () -> Unit, trailing: (@Composable
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground) }
         // One line: long titles like "What the coach knows" fit, and only cut off with "…" as a last resort.
         Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
         trailing?.let { Spacer(Modifier.width(10.dp)); it() }
     }
 }
@@ -183,7 +193,7 @@ internal fun ListGroup(modifier: Modifier = Modifier, content: @Composable Colum
 
 @Composable
 internal fun GroupLabel(text: String) {
-    Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Muted, modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp))
+    Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Muted, modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp).semantics { heading() })
 }
 
 @Composable
@@ -195,7 +205,7 @@ internal fun RowDivider() {
 @Composable
 internal fun ListRow(title: String, sub: String? = null, value: String? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }.padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

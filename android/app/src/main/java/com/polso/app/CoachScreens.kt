@@ -1,5 +1,7 @@
 package com.polso.app
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
@@ -413,7 +415,7 @@ private fun NoteCard(n: CoachNote, onWhy: (String) -> Unit, busy: Boolean, error
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     n.why.forEach { w ->
                         Text(w.label, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.clip(CircleShape).background(chip).clickable { w.key?.let(onWhy) }.padding(horizontal = 11.dp, vertical = 7.dp))
+                            modifier = Modifier.minimumInteractiveComponentSize().clip(CircleShape).background(chip).clickable(role = Role.Button, onClickLabel = "Open") { w.key?.let(onWhy) }.padding(horizontal = 11.dp, vertical = 7.dp))
                     }
                 }
             }
@@ -609,7 +611,7 @@ fun TrendsScreen(days: List<Day>, today: LocalDate, goal: GoalStatus?, focus: St
     Column(Modifier.fillMaxSize()) {
     // A page opened from Coach, with the same header as Coach so the gear sits in exactly the same place; Back returns to Coach.
     BigTitle("Trends", Trends.RANGE, onSettings, onBack = onBack)
-    LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, endPadding(24.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items(rows, key = { it }) { r ->
             when {
                 r == "h-moving" -> TrendHeading("What's moving", moving.size, "Out of your normal, or changing for 3 weeks")

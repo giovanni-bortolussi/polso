@@ -38,6 +38,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -180,7 +184,8 @@ private fun backTransition(): androidx.compose.animation.ContentTransform {
 private fun PolsoApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val launch = (context as? android.app.Activity)?.intent
+    // LocalActivity, not LocalContext: newer Compose wraps the context, so it is no longer the Activity itself.
+    val launch = androidx.activity.compose.LocalActivity.current?.intent
     /** Sample-data mode for screenshots: started with the "demo" extra, never by a normal tap. */
     val demo = remember { launch?.getBooleanExtra("demo", false) == true }
     /** Opened from the widget's "Ask your coach": Coach tab with the keyboard up. */
@@ -298,8 +303,15 @@ private fun PolsoApp() {
                 // Every page is opaque, so the one sliding over never shows through. Coach draws its sky behind the status bar itself.
                 // While it leaves by going back, the page's corners round like a card being put away, as on Pixel.
                 val corner by transition.animateDp(label = "corner") { if (it == EnterExitState.PostExit && goingBack) 32.dp else 0.dp }
+                // Edge to edge: lists scroll behind the transparent gesture bar (they add its height at their end).
+                // Only the pages with a Save button pinned at the bottom keep clear of it.
+                val pinned = key == "goal" || key == "profile"
                 Box(Modifier.fillMaxSize().clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.background)
-                    .then(if (key == "coach") Modifier else Modifier.systemBarsPadding())) {
+                    .then(when {
+                        key == "coach" -> Modifier
+                        pinned -> Modifier.systemBarsPadding()
+                        else -> Modifier.statusBarsPadding().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
+                    })) {
                     Page(
                         key, days!!, today, claudeOn, askFocus, autoNote, goal, profile, focus, trendsList, updated, loading, exportNote, exportFile != null,
                         open = ::open, back = ::back, swapTop = ::swapTop,

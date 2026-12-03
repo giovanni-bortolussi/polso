@@ -180,7 +180,7 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
     // Any change to the plan, a note or the chat redraws the home screen widget.
     LaunchedEffect(version) { WidgetData.refresh(context, days, today) }
     // Back on another day returns to today, before leaving the app.
-    androidx.activity.compose.BackHandler(enabled = shown != today) { go(today) }
+    androidx.activity.compose.BackHandler(enabled = LocalPageOnTop.current && shown != today) { go(today) }
 
     var adding by remember { mutableStateOf<LocalDate?>(null) }
     var moving by remember { mutableStateOf<PlanItem?>(null) }

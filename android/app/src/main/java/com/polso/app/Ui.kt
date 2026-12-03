@@ -80,6 +80,9 @@ val PolsoType = Typography(
     labelSmall = role(11f, 16f, tracking = 0.3f),      // the smallest labels
 )
 
+/** False for a page kept ready under the one on screen: it must not react to Back or grab focus. */
+val LocalPageOnTop = androidx.compose.runtime.compositionLocalOf { true }
+
 /** Polso's corners, from small to large, used by every Material component and card. */
 val PolsoShapes = androidx.compose.material3.Shapes(
     extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp),

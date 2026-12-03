@@ -8,29 +8,18 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.core.animateDp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.SeekableTransitionState
-import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.key
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -157,27 +146,8 @@ private fun startStack(launch: Intent?): List<String> = buildList {
 private val EmphasizedDecelerate = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 private val EmphasizedAccelerate = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
-/** Opening a page: it slides in a little from the right and fades up, while the page below drifts left and fades (Material's shared X axis). */
-private fun openTransition(): androidx.compose.animation.ContentTransform {
-    val slide = tween<IntOffset>(300, easing = EmphasizedDecelerate)
-    return (slideInHorizontally(slide) { it / 5 } + fadeIn(tween(150, delayMillis = 30))) togetherWith
-        (slideOutHorizontally(slide) { -it / 12 } + fadeOut(tween(90, easing = EmphasizedAccelerate)))
-}
-
-/**
- * Going back, by button or by swipe: the page shrinks a little toward the edge and fades, and the page below slides back into place.
- * The same movement follows the finger during a back swipe, so you can see where you are going before you let go.
- */
-private fun backTransition(): androidx.compose.animation.ContentTransform {
-    val t = tween<Float>(250, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-    // The page you leave stays on top while it shrinks away.
-    return androidx.compose.animation.ContentTransform(
-        slideInHorizontally(tween(250, easing = EmphasizedDecelerate)) { -it / 12 } + fadeIn(t, initialAlpha = 0.6f),
-        // It stays solid while it shrinks with the finger, and only fades at the very end.
-        scaleOut(t, targetScale = 0.9f) + slideOutHorizontally(tween(250, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 10 } + fadeOut(tween(70, delayMillis = 180)),
-        targetContentZIndex = -1f,
-    )
-}
+/** Which move is playing between the top two pages. */
+private enum class Move { NONE, OPEN, BACK }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -248,31 +218,57 @@ private fun PolsoApp() {
     }
     fun askAccess() { client?.let { ask.launch(HealthExport.permissions(it) + HealthData.permissions) } }
 
-    /* The stack, and the animation between its top two pages. */
+    /*
+     * The stack, and the move between its top two pages. Both stay composed, so going back only slides a page that is
+     * already drawn into view (by button or by swipe), and nothing has to be built while the animation plays.
+     * The moves are drawn with graphics layers only, so a frame of animation never recomposes a page.
+     */
     val pages = rememberSaveableStateHolder()
-    var goingBack by remember { mutableStateOf(false) }
-    fun open(vararg keys: String) { goingBack = false; stack.addAll(keys) }
+    var move by remember { mutableStateOf(Move.NONE) }
+    val progress = remember { Animatable(1f) }
+    var moving by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    /** Ends the move that is playing, if any, at its last frame. */
+    fun settle() {
+        moving?.cancel(); moving = null
+        if (move == Move.BACK && stack.size > 1) pages.removeState(stack.removeAt(stack.lastIndex))
+        move = Move.NONE
+    }
+    fun open(vararg keys: String) {
+        settle()
+        stack.addAll(keys); move = Move.OPEN
+        moving = scope.launch {
+            progress.snapTo(0f)
+            // Let the new page be built and laid out first (still invisible), so the slide starts on a ready page and never skips frames.
+            androidx.compose.runtime.withFrameNanos { }; androidx.compose.runtime.withFrameNanos { }
+            progress.animateTo(1f, tween(300, easing = EmphasizedDecelerate))
+            move = Move.NONE
+        }
+    }
     fun back() {
         if (stack.size < 2) return
-        goingBack = true
-        // A page you leave starts fresh next time, as before; the pages below keep their scroll and fields.
-        pages.removeState(stack.removeAt(stack.lastIndex))
+        settle()
+        move = Move.BACK
+        moving = scope.launch {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(250, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            // A page you leave starts fresh next time, as before; the pages below keep their scroll and fields.
+            pages.removeState(stack.removeAt(stack.lastIndex)); move = Move.NONE
+        }
     }
     /** Swaps the top page for another one, like Morning note's "Coach AI" button. */
-    fun swapTop(key: String) { goingBack = false; pages.removeState(stack.removeAt(stack.lastIndex)); stack.add(key) }
+    fun swapTop(key: String) { settle(); pages.removeState(stack.removeAt(stack.lastIndex)); open(key) }
 
-    val top = stack.last()
-    val seek = remember { SeekableTransitionState(top) }
-    LaunchedEffect(top) { if (seek.currentState != top || seek.targetState != top) seek.animateTo(top) }
     // Predictive back: while the finger moves, the page follows it; letting go finishes the move, cancelling puts the page back.
-    PredictiveBackHandler(enabled = stack.size > 1 && allowed == true && days != null) { progress ->
-        val below = stack[stack.lastIndex - 1]
-        goingBack = true
+    PredictiveBackHandler(enabled = stack.size > 1 && allowed == true && days != null) { events ->
+        settle()
+        move = Move.BACK
+        progress.snapTo(0f)
         try {
-            progress.collect { e -> seek.seekTo(e.progress, targetState = below) }
-            if (stack.last() == top) back()
+            events.collect { e -> progress.snapTo(e.progress) }
+            progress.animateTo(1f, tween(((1f - progress.value) * 250).toInt().coerceAtLeast(60), easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+            pages.removeState(stack.removeAt(stack.lastIndex)); move = Move.NONE
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-            scope.launch { seek.animateTo(stack.last()) }
+            scope.launch { progress.animateTo(0f, tween(200)); move = Move.NONE }
             throw e
         }
     }
@@ -295,23 +291,45 @@ private fun PolsoApp() {
                 allowed == false -> ConnectScreen(onConnect = ::askAccess)
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.LoadingIndicator() }
             }
-        } else rememberTransition(seek).AnimatedContent(
-            transitionSpec = { (if (goingBack) backTransition() else openTransition()) using SizeTransform(clip = false) },
-            contentKey = { it },
-        ) { key ->
-            pages.SaveableStateProvider(key) {
-                // Every page is opaque, so the one sliding over never shows through. Coach draws its sky behind the status bar itself.
-                // While it leaves by going back, the page's corners round like a card being put away, as on Pixel.
-                val corner by transition.animateDp(label = "corner") { if (it == EnterExitState.PostExit && goingBack) 32.dp else 0.dp }
-                // Edge to edge: lists scroll behind the transparent gesture bar (they add its height at their end).
-                // Only the pages with a Save button pinned at the bottom keep clear of it.
-                val pinned = key == "goal" || key == "profile"
-                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.background)
-                    .then(when {
-                        key == "coach" -> Modifier
-                        pinned -> Modifier.systemBarsPadding()
-                        else -> Modifier.statusBarsPadding().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
-                    })) {
+        } else Box(Modifier.fillMaxSize()) {
+            val layers = stack.takeLast(2)
+            layers.forEachIndexed { i, key ->
+                val isTop = i == layers.lastIndex
+                key(key) {
+                // The page below stays composed, so its own back handling (like Coach's "back to today") is switched off meanwhile.
+                androidx.compose.runtime.CompositionLocalProvider(LocalPageOnTop provides isTop) {
+                pages.SaveableStateProvider(key) {
+                    // Edge to edge: lists scroll behind the transparent gesture bar (they add its height at their end).
+                    // Only the pages with a Save button pinned at the bottom keep clear of it.
+                    val pinned = key == "goal" || key == "profile"
+                    Box(Modifier.fillMaxSize()
+                        // The page below is kept ready but not placed (so not drawn or touchable) until a move needs it.
+                        .layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { if (isTop || move != Move.NONE) p.place(0, 0) } }
+                        .graphicsLayer {
+                            val p = progress.value
+                            when {
+                                // Opening (Material's shared X axis): the new page slides in from the right and fades up; the one below drifts left.
+                                move == Move.OPEN && isTop -> { translationX = (1f - p) * size.width / 5f; alpha = (p * 2.5f).coerceAtMost(1f) }
+                                move == Move.OPEN -> { translationX = -p * size.width / 12f }
+                                // Going back: the page shrinks toward the edge with rounded corners, staying solid until the very end;
+                                // the page below slides back into place.
+                                move == Move.BACK && isTop -> {
+                                    val s = 1f - 0.1f * p; scaleX = s; scaleY = s
+                                    translationX = p * size.width / 10f
+                                    alpha = if (p < 0.8f) 1f else ((1f - p) / 0.2f)
+                                    shape = RoundedCornerShape((32f * (p * 4f).coerceAtMost(1f)).dp); clip = true
+                                }
+                                move == Move.BACK -> { translationX = -(1f - p) * size.width / 12f }
+                                else -> {}
+                            }
+                        }
+                        // Every page is opaque, so the one sliding over never shows through. Coach draws its sky behind the status bar itself.
+                        .background(MaterialTheme.colorScheme.background)
+                        .then(when {
+                            key == "coach" -> Modifier
+                            pinned -> Modifier.systemBarsPadding()
+                            else -> Modifier.statusBarsPadding().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
+                        })) {
                     Page(
                         key, days!!, today, claudeOn, askFocus, autoNote, goal, profile, focus, trendsList, updated, loading, exportNote, exportFile != null,
                         open = ::open, back = ::back, swapTop = ::swapTop,
@@ -348,6 +366,9 @@ private fun PolsoApp() {
                             }
                         },
                     )
+                }
+            }
+            }
                 }
             }
         }

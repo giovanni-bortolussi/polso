@@ -5,6 +5,7 @@
   ui.py wait TEXT SECS    wait until something on screen contains TEXT
   ui.py tap TEXT          tap the first thing whose text contains TEXT
   ui.py tapdesc TEXT      tap the first thing whose description contains TEXT
+  ui.py tapfield          tap the first text field on screen
 """
 import re, subprocess, sys, time, xml.etree.ElementTree as ET
 
@@ -50,6 +51,13 @@ def main():
                 return 0
             time.sleep(2)
         print(f"waited {args[1]}s, never saw: {args[0]}")
+        return 1
+    if cmd == "tapfield":
+        for n in nodes():
+            if n.get("class", "").endswith("EditText"):
+                tap(n)
+                return 0
+        print("no text field on screen")
         return 1
     if cmd in ("tap", "tapdesc"):
         n = find(args[0], "content-desc" if cmd == "tapdesc" else "text")

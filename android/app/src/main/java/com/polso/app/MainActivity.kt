@@ -171,7 +171,8 @@ private fun PolsoApp(launch: Intent?) {
     // Opened again from the widget or a notification while Polso is open: go where that intent asks (a plain launcher tap keeps your place).
     androidx.compose.runtime.LaunchedEffect(launch) {
         if (launch !== first && launch != null && (launch.hasExtra("tab") || launch.hasExtra("page") || launch.hasExtra("ask") || launch.hasExtra("brief") || Whoop.isCallback(launch.data))) {
-            stack.clear(); stack.addAll(startStack(launch))
+            val want = startStack(launch)
+            if (stack.toList() != want) { stack.clear(); stack.addAll(want) }
         }
         // Finish the WHOOP sign-in once, then forget the link so turning the phone doesn't try it again.
         launch?.data?.takeIf { Whoop.isCallback(it) }?.let { uri ->
@@ -257,7 +258,10 @@ private fun PolsoApp(launch: Intent?) {
     }
     fun open(vararg keys: String) {
         settle()
-        stack.addAll(keys); move = Move.OPEN
+        // A page is on the stack once only: a quick second tap on the same button must not open it twice.
+        val fresh = keys.filter { it !in stack }
+        if (fresh.isEmpty()) return
+        stack.addAll(fresh); move = Move.OPEN
         moving = scope.launch {
             progress.snapTo(0f)
             // Let the new page be built and laid out first (still invisible), so the slide starts on a ready page and never skips frames.

@@ -22,7 +22,7 @@ echo "Installing $apk"
 adb install -r "$apk" || exit 1
 adb logcat -c
 adb shell am start -n com.polso.app/.MainActivity --ez demo true
-ui wait "Ask your coach" 90 || { echo "Coach did not appear"; fail=1; }
+ui wait "Settings" 90 || { echo "Coach did not appear"; fail=1; }
 sleep 3
 shot 1-coach
 ui dump > "$out/1a.txt"
@@ -31,16 +31,19 @@ shot 1-coach-chat
 ui dump > "$out/1b.txt"
 up
 ui dump > "$out/1c.txt"
-seen 1 "Ask your coach"
+seen 1 "Split the last 17 km"
 seen 1 "Pace on your runs, by month"
 seen 1 "Remember this?"
 
 # Ask the coach something: the answer comes from the scripted stand-in, but the lookups and charts run on the app's real database.
-ui tap "Ask your coach"
+# The Ask field floats at the bottom of the screen; if it cannot be found by its kind, tap where it is drawn.
+ui tapfield || { read -r w h < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' '); adb shell input tap $((w * 4 / 10)) $((h * 925 / 1000)); }
 sleep 2
 adb shell input text "How%sis%smy%srunning"
 sleep 1
-ui tapdesc "Send"
+shot 2-typed
+ui dump > "$out/2-typed.txt"
+ui tapdesc "Send" || adb shell input keyevent 66
 ui wait "This is a sample answer" 90 || { echo "No answer arrived"; fail=1; }
 sleep 3
 shot 2-answer

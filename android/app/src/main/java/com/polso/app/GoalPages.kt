@@ -75,9 +75,9 @@ private val longDate = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH
 /** A page with rows that scroll and one dark Save button pinned at the bottom. */
 @Composable
 private fun EditorPage(title: String, onBack: () -> Unit, save: String, canSave: Boolean, onSave: () -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    Column(Modifier.fillMaxSize()) {
+    CollapsingPage(title, onBack) { m ->
+    Column(m) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { PageTitle(title, onBack) }
             content()
         }
         Button(
@@ -85,6 +85,7 @@ private fun EditorPage(title: String, onBack: () -> Unit, save: String, canSave:
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).height(54.dp),
         ) { Text(save, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
+    }
     }
 }
 

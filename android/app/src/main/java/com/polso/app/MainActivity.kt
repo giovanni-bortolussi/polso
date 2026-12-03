@@ -347,8 +347,9 @@ private fun PolsoApp(launch: Intent?) {
                         .background(MaterialTheme.colorScheme.background)
                         .then(when {
                             key == "coach" -> Modifier
-                            pinned -> Modifier.systemBarsPadding()
-                            else -> Modifier.statusBarsPadding().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
+                            // The other pages draw Material's top bar behind the status bar themselves, so its colour reaches the top edge.
+                            pinned -> Modifier.navigationBarsPadding().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
+                            else -> Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
                         })) {
                     Page(
                         key, days!!, today, claudeOn, askFocus, autoNote, goal, profile, focus, trendsList, updated, loading, exportNote, exportFile != null,

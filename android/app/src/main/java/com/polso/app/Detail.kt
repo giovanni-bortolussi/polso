@@ -153,8 +153,8 @@ fun DetailScreen(m: Series, days: List<Day>, today: LocalDate, onBack: () -> Uni
     val caption = remember(days) { CoachStore.day(context, today).note?.captions?.get(m.name) }
     var meansOpen by rememberSaveable { mutableStateOf(false) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, endPadding(32.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { PageTitle(m.title, onBack) { SourceChip(m.source) } }
+    CollapsingPage(m.title, onBack, actions = { SourceChip(m.source); androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp)) }) { mod ->
+    LazyColumn(mod.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, endPadding(32.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
         // The hero: today's number on the day's colour.
         item {
@@ -278,6 +278,7 @@ fun DetailScreen(m: Series, days: List<Day>, today: LocalDate, onBack: () -> Uni
                 }
             }
         }
+    }
     }
 }
 

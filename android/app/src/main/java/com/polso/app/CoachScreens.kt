@@ -610,11 +610,11 @@ fun TrendsScreen(days: List<Day>, today: LocalDate, goal: GoalStatus?, focus: St
         val i = focus?.let { f -> rows.indexOfFirst { it == "t-$f" || (it == "steady" && steady.any { s -> s.series.name == f }) || (f == "KM" && it == "h-goal") } } ?: -1
         if (i >= 0) list.animateScrollToItem(i)
     }
-    // The title sits outside the list, fixed like on Coach, so the gear stays in the same place on both tabs.
-    Column(Modifier.fillMaxSize()) {
-    // A page opened from Coach, with the same header as Coach so the gear sits in exactly the same place; Back returns to Coach.
-    BigTitle("Trends", Trends.RANGE, onSettings, onBack = onBack)
-    LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, endPadding(24.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Material's large top bar: the title shrinks as the list scrolls. Settings stays one tap away, top right.
+    CollapsingPage("Trends", onBack, subtitle = Trends.RANGE, actions = {
+        IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Settings") }
+    }) { mod ->
+    LazyColumn(mod, state = list, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, endPadding(24.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items(rows, key = { it }) { r ->
             when {
                 r == "h-moving" -> TrendHeading("What's moving", moving.size, "Out of your normal, or changing for 3 weeks")

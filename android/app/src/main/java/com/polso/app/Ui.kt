@@ -183,3 +183,10 @@ internal fun ModelPill(model: String, modifier: Modifier = Modifier) {
     Text(if (nano || model.startsWith("Claude")) model else "Claude $model", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false,
         modifier = modifier.clip(androidx.compose.foundation.shape.CircleShape).background(bg).padding(horizontal = 9.dp, vertical = 3.dp))
 }
+
+/** A quiet grey line under a note or answer saying which AI wrote it: "by Claude" or "by Gemini Nano". */
+@Composable
+internal fun ModelBy(model: String, modifier: Modifier = Modifier) {
+    Text("by " + (if (model == Nano.TITLE) model else "Claude"), fontSize = 11.5.sp, color = Muted, maxLines = 1,
+        modifier = modifier.padding(start = 6.dp, top = 4.dp))
+}

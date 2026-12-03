@@ -209,9 +209,8 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
     // The sky starts behind the status bar, at the very top of the screen.
     Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to sky, 0.42f to bg, 1f to bg)).statusBarsPadding()) {
         val title = when { shown == today -> "Coach"; shown.isBefore(today) -> "Diary"; else -> "Plan" }
-        BigTitle(title, shown.format(dayLong), onSettings, overColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f),
-            pill = if (claudeOn) { { ModelPill(ClaudeSettings.brainTitle(context), Modifier.clip(CircleShape).clickable(onClick = onClaude)) } } else null,
-            onTrends = onTrends)
+        // No model name up here: it sits in small grey under each note and answer, and in Settings > Coach AI.
+        BigTitle(title, shown.format(dayLong), onSettings, overColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f), onTrends = onTrends)
         WeekStrip(shown, today, first, last, ::hasChat, { d -> plans.any { it.date == d } }, pending, ::go)
         Spacer(Modifier.height(6.dp))
         // The Ask field and the down arrow float over the pages as one bar; each page keeps room at its end for it.
@@ -384,6 +383,7 @@ private fun NoteCard(n: CoachNote, onWhy: (String) -> Unit, busy: Boolean, error
     val ink = if (dark) Color(0xFFF1F4F3) else Color(0xFF0F1412)
     val chip = if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.75f)
     // The day's note is the coach's first message: a bubble with its tail at the bottom left, like the answers below it.
+    Column(Modifier.fillMaxWidth()) {
     Column(Modifier.fillMaxWidth().padding(end = 20.dp).clip(RoundedCornerShape(26.dp, 26.dp, 26.dp, 6.dp)).background(stateBrush(n.state)).padding(16.dp)) {
         CompositionLocalProvider(LocalContentColor provides ink) {
             if (ClaudeSettings.noCredit(context) && n.model != Nano.TITLE) NoCreditBanner()
@@ -410,14 +410,18 @@ private fun NoteCard(n: CoachNote, onWhy: (String) -> Unit, busy: Boolean, error
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { ModelPill(n.model) }
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = ink)
-                else onAgain?.let { TextButton(onClick = it) { Text("Write it again", color = ink, fontWeight = FontWeight.SemiBold) } }
+            if (busy || onAgain != null) {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.weight(1f))
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = ink)
+                    else onAgain?.let { TextButton(onClick = it) { Text("Write it again", color = ink, fontWeight = FontWeight.SemiBold) } }
+                }
             }
             error?.let { Text(it, color = WarnText, fontSize = 13.5.sp) }
         }
+    }
+    ModelBy(n.model)
     }
 }
 
@@ -438,11 +442,11 @@ private fun Bubble(m: ChatMsg, days: List<Day>, today: LocalDate, state: String,
                 Spacer(Modifier.height(10.dp))
                 Column(Modifier.fillMaxWidth().background(CardColor.copy(alpha = 0.7f), RoundedCornerShape(14.dp)).padding(10.dp)) { MiniChart(key, days, today) }
             }
-            // Inside the coach's bubble, at the bottom like on the note: anything it remembered, and which AI wrote it
-            // (saved with the message, so old chats keep the right name after a switch).
+            // Inside the coach's bubble, at the bottom: anything it remembered.
             if (!me) m.noted?.let { Text("Saved to what the coach knows: $it", fontSize = 12.sp, lineHeight = 16.sp, color = cs.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(top = 8.dp)) }
-            if (!me) m.model?.let { ModelPill(it, Modifier.padding(top = 10.dp)) }
         }
+        // Just under the bubble, in small grey: which AI wrote it (saved with the message, so old chats keep the right name after a switch).
+        if (!me) m.model?.let { ModelBy(it) }
         // A plan change the coach proposed with this answer: you choose.
         if (!me) m.proposal?.let { ProposalCard(it) }
     }

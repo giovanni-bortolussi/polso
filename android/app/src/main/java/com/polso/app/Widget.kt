@@ -192,7 +192,7 @@ class PolsoWidget : GlanceAppWidget() {
         // The system's widget background and corner radius, so Polso sits flush with the other widgets on the home screen.
         Box(
             GlanceModifier.fillMaxSize().appWidgetBackground().background(c.widgetBackground).cornerRadius(android.R.dimen.system_app_widget_background_radius)
-                .padding(horizontal = 16.dp, vertical = 14.dp).clickable(actionStartActivity<MainActivity>()),
+                .padding(horizontal = 16.dp, vertical = 14.dp).clickable(actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>("tab") to "COACH"))),
             contentAlignment = Alignment.Center,
         ) {
             when {

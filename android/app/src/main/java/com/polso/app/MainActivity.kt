@@ -91,8 +91,22 @@ val DarkColors = darkColorScheme(
 )
 
 class MainActivity : ComponentActivity() {
+    /**
+     * The intent that opened Polso, or the latest one: Polso runs as a single screen (launchMode singleTask), so a tap on the
+     * widget or a notification reaches this same screen instead of stacking another Coach on top (which made Back
+     * show Coach again before leaving the app).
+     */
+    private val opened = mutableStateOf<Intent?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        opened.value = intent
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        opened.value = intent
         enableEdgeToEdge()
         setContent {
             val dark = isSystemInDarkTheme()
@@ -114,7 +128,7 @@ class MainActivity : ComponentActivity() {
             androidx.compose.material3.MaterialExpressiveTheme(
                 colorScheme = scheme, typography = PolsoType, shapes = PolsoShapes,
                 motionScheme = androidx.compose.material3.MotionScheme.expressive(),
-            ) { PolsoApp() }
+            ) { PolsoApp(opened.value) }
         }
     }
 }
@@ -151,17 +165,17 @@ private enum class Move { NONE, OPEN, BACK }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun PolsoApp() {
+private fun PolsoApp(launch: Intent?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    // LocalActivity, not LocalContext: newer Compose wraps the context, so it is no longer the Activity itself.
-    val launch = androidx.activity.compose.LocalActivity.current?.intent
+    /** The intent Polso was first started with; later ones (widget, notifications) arrive as [launch]. */
+    val first = remember { launch }
     /** Sample-data mode for screenshots: started with the "demo" extra, never by a normal tap. */
-    val demo = remember { launch?.getBooleanExtra("demo", false) == true }
+    val demo = remember { first?.getBooleanExtra("demo", false) == true }
     /** Opened from the widget's "Ask your coach": Coach tab with the keyboard up. */
-    val askFocus = remember { launch?.getBooleanExtra("ask", false) == true }
+    val askFocus = remember(launch) { launch?.getBooleanExtra("ask", false) == true }
     /** Opened from a "your note is waiting" notification: write today's note straight away. */
-    val autoNote = remember { launch?.getBooleanExtra("brief", false) == true }
+    val autoNote = remember(launch) { launch?.getBooleanExtra("brief", false) == true }
     val sdk = remember { HealthConnectClient.getSdkStatus(context) }
     val client = remember { if (sdk == HealthConnectClient.SDK_AVAILABLE) HealthConnectClient.getOrCreate(context) else null }
 
@@ -170,6 +184,12 @@ private fun PolsoApp() {
     var loading by remember { mutableStateOf(false) }
     val stack = rememberSaveable(saver = listSaver<SnapshotStateList<String>, String>(save = { it.toList() }, restore = { it.toMutableStateList() })) {
         startStack(launch).toMutableStateList()
+    }
+    // Opened again from the widget or a notification while Polso is open: go where that intent asks (a plain launcher tap keeps your place).
+    androidx.compose.runtime.LaunchedEffect(launch) {
+        if (launch !== first && launch != null && (launch.hasExtra("tab") || launch.hasExtra("page") || launch.hasExtra("ask") || launch.hasExtra("brief"))) {
+            stack.clear(); stack.addAll(startStack(launch))
+        }
     }
     var focus by rememberSaveable { mutableStateOf(launch?.getStringExtra("focus")) }
     /** Kept here so Trends stays where you were after you open a chart and come back. */

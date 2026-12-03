@@ -125,6 +125,16 @@ object MorningBrief {
         return r.records.any { it.endTime.atZone(zone).toLocalDate() == today && Duration.between(it.startTime, it.endTime).toMinutes() >= 120 }
     }
 
+    /** Has WHOOP's own API sent a night of at least two hours that ended today? */
+    private fun whoopSleptLastNight(c: Context, today: LocalDate): Boolean = runCatching {
+        val zone = ZoneId.systemDefault()
+        WhoopStore.load(c).sleeps.any { s ->
+            if (s.optBoolean("nap")) return@any false
+            val start = Instant.parse(s.optString("start")); val end = Instant.parse(s.optString("end"))
+            end.atZone(zone).toLocalDate() == today && Duration.between(start, end).toMinutes() >= 120
+        }
+    }.getOrDefault(false)
+
     /** One look, from the background worker. */
     suspend fun check(c: Context) {
         if (!on(c) || !ClaudeSettings.coachOn(c)) return
@@ -137,10 +147,13 @@ object MorningBrief {
         // The app is writing a note right now.
         if (CoachJobs.noteBusy.value) return
 
+        // Fetch last night from WHOOP too: it has the sleep stages and HRV the note can use.
+        runCatching { WhoopSync.maybe(c) }
+
         val late = !now.isBefore(SAFETY)
         val client = if (HealthConnectClient.getSdkStatus(c) == HealthConnectClient.SDK_AVAILABLE) HealthConnectClient.getOrCreate(c) else null
         val canRead = client != null && backgroundAllowed(client)
-        val slept = canRead && runCatching { sleptLastNight(client!!, today) }.getOrDefault(false)
+        val slept = (canRead && runCatching { sleptLastNight(client!!, today) }.getOrDefault(false)) || whoopSleptLastNight(c, today)
         if (!slept && !late) return
 
         if (!canRead) {

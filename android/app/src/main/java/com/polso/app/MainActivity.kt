@@ -199,7 +199,13 @@ private fun PolsoApp(launch: Intent?) {
         launch?.data?.takeIf { Whoop.isCallback(it) }?.let { uri ->
             launch.data = null
             whoopNote.value = "Signing in…"
-            whoopNote.value = Whoop.finishSignIn(context, uri) ?: "Signed in. Tap \"Read from WHOOP\" to test it."
+            val err = Whoop.finishSignIn(context, uri)
+            if (err != null) whoopNote.value = err
+            else {
+                whoopNote.value = "Signed in. Saving your last 90 days from WHOOP…"
+                whoopNote.value = WhoopSync.maybe(context, force = true)?.let { "Signed in, but saving failed: $it" }
+                    ?: "Signed in. Saved ${WhoopStore.load(context).nights} nights from WHOOP."
+            }
         }
     }
     var focus by rememberSaveable { mutableStateOf(launch?.getStringExtra("focus")) }
@@ -240,6 +246,8 @@ private fun PolsoApp(launch: Intent?) {
             runCatching { WidgetData.publishPreview(context) }
             if (!demo) { MorningBrief.schedule(context); NanoWatch.load(context); NanoWatch.schedule(context); runCatching { NanoWatch.check(context, notify = false) } }
             reload()
+            // New nights, recoveries and workouts from WHOOP, at most every 15 minutes.
+            if (!demo) WhoopSync.maybe(context)
         }
         onPauseOrDispose { job.cancel() }
     }

@@ -51,6 +51,19 @@ object Vault {
         prefs.putString(name, Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
     }
 
+    /** Encrypts text for a file of its own (bigger things than fit nicely in settings). */
+    fun seal(value: String): ByteArray {
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
+        return c.iv + c.doFinal(value.toByteArray())
+    }
+
+    /** The text inside [seal]'s bytes, or null if they can't be opened on this phone. */
+    fun open(bytes: ByteArray): String? = try {
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
+        String(c.doFinal(bytes, 12, bytes.size - 12))
+    } catch (_: Exception) { null }
+
     fun get(context: Context, name: String): String? {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(name, null) ?: return null
         return try {

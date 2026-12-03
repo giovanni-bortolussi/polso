@@ -3,6 +3,7 @@ package com.polso.app
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -56,7 +57,7 @@ object Whoop {
     fun signOut(c: Context, app: Boolean = false) {
         Vault.put(c, "whoop_access", null); Vault.put(c, "whoop_refresh", null)
         p(c).edit().remove("expires").remove("state").apply()
-        if (app) { Vault.put(c, "whoop_secret", null); p(c).edit().remove("client_id").apply() }
+        if (app) { Vault.put(c, "whoop_secret", null); p(c).edit().remove("client_id").apply(); WhoopStore.clear(c) }
     }
 
     /* ---------- sign in ---------- */
@@ -85,10 +86,10 @@ object Whoop {
         p(c).edit().remove("state").apply()
         return lock.withLock {
             try {
-                saveTokens(c, post(TOKEN, mapOf(
+                withContext(NonCancellable) { saveTokens(c, post(TOKEN, mapOf(
                     "grant_type" to "authorization_code", "code" to code, "redirect_uri" to REDIRECT,
                     "client_id" to clientId(c), "client_secret" to (Vault.get(c, "whoop_secret") ?: ""),
-                )))
+                ))) }
                 null
             } catch (e: Exception) { e.message ?: "Sign-in failed." }
         }
@@ -107,10 +108,14 @@ object Whoop {
         Vault.get(c, "whoop_access")?.takeIf { now < p(c).getLong("expires", 0) }?.let { return@withLock it }
         val refresh = Vault.get(c, "whoop_refresh") ?: throw WhoopError("Not signed in to WHOOP.")
         try {
-            saveTokens(c, post(TOKEN, mapOf(
-                "grant_type" to "refresh_token", "refresh_token" to refresh, "scope" to "offline",
-                "client_id" to clientId(c), "client_secret" to (Vault.get(c, "whoop_secret") ?: ""),
-            )))
+            // NonCancellable: once WHOOP has swapped the keys the old refresh key is dead, so the new pair must be saved
+            // even if Polso leaves the screen halfway through. Otherwise you'd be signed out.
+            withContext(NonCancellable) {
+                saveTokens(c, post(TOKEN, mapOf(
+                    "grant_type" to "refresh_token", "refresh_token" to refresh, "scope" to "offline",
+                    "client_id" to clientId(c), "client_secret" to (Vault.get(c, "whoop_secret") ?: ""),
+                )))
+            }
         } catch (e: WhoopError) {
             // 400/401 here means WHOOP no longer accepts this sign-in (revoked, or the secret changed): sign in again.
             if (e.code == 400 || e.code == 401) signOut(c)
@@ -121,7 +126,7 @@ object Whoop {
 
     /* ---------- reading ---------- */
 
-    private suspend fun get(c: Context, path: String): JSONObject {
+    internal suspend fun get(c: Context, path: String): JSONObject {
         val key = accessKey(c)
         return withContext(Dispatchers.IO) {
             val conn = (URL(API + path).openConnection() as HttpURLConnection).apply {
@@ -131,44 +136,44 @@ object Whoop {
         }
     }
 
-    /** What one test read found, in words. */
+    /** One line about the newest saved record of a kind, in words. */
     data class Check(val title: String, val ok: Boolean, val text: String)
 
-    /**
-     * The sign-in test: reads the latest night, recovery, day and workout once, to see what WHOOP gives.
-     * Nothing is saved yet; that comes with the real sync.
-     */
-    suspend fun test(c: Context): List<Check> {
-        suspend fun one(title: String, path: String, say: (JSONObject) -> String): Check = try {
-            val j = get(c, path)
-            val rec = j.optJSONArray("records")?.optJSONObject(0)
-            if (j.has("records") && rec == null) Check(title, true, "Nothing yet.") else Check(title, true, say(rec ?: j))
-        } catch (e: Exception) { Check(title, false, e.message ?: "Failed.") }
-
+    /** The newest night, recovery, day and workout saved on this phone, in words. Reads nothing from WHOOP. */
+    fun latest(c: Context): List<Check> {
+        val d = WhoopStore.load(c)
+        fun one(title: String, list: List<JSONObject>, say: (JSONObject) -> String) =
+            Check(title, true, list.maxByOrNull { it.optString("start", it.optString("created_at")) }?.let(say) ?: "Nothing yet.")
         return listOf(
-            one("Last sleep", "/v2/activity/sleep?limit=1") { r ->
+            one("Last sleep", d.sleeps.filter { !it.optBoolean("nap") }) { r ->
                 val s = r.optJSONObject("score")?.optJSONObject("stage_summary") ?: return@one "Not scored yet."
                 val light = s.optLong("total_light_sleep_time_milli"); val deep = s.optLong("total_slow_wave_sleep_time_milli")
                 val rem = s.optLong("total_rem_sleep_time_milli")
-                "Asleep ${hm(light + deep + rem)}: deep ${hm(deep)}, REM ${hm(rem)}, light ${hm(light)}."
+                "${day(r.optString("end"))}: asleep ${hm(light + deep + rem)}, deep ${hm(deep)}, REM ${hm(rem)}, light ${hm(light)}."
             },
-            one("Last recovery", "/v2/recovery?limit=1") { r ->
-                val s = r.optJSONObject("score") ?: return@one "Not scored yet (${r.optString("score_state").lowercase(Locale.ENGLISH)})."
-                "HRV ${s.optDouble("hrv_rmssd_milli").let { "%.0f".format(Locale.ENGLISH, it) }} ms, resting heart ${s.optInt("resting_heart_rate")}, recovery ${s.optInt("recovery_score")}%."
-            },
-            one("Today", "/v2/cycle?limit=1") { r ->
+            one("Last recovery", d.recoveries) { r ->
                 val s = r.optJSONObject("score") ?: return@one "Not scored yet."
-                "Strain ${"%.1f".format(Locale.ENGLISH, s.optDouble("strain"))}."
+                "HRV ${"%.0f".format(Locale.ENGLISH, s.optDouble("hrv_rmssd_milli"))} ms, resting heart ${s.optInt("resting_heart_rate")}, recovery ${s.optInt("recovery_score")}%."
             },
-            one("Last workout", "/v2/activity/workout?limit=1") { r ->
+            one("Latest day", d.cycles) { r ->
+                val s = r.optJSONObject("score") ?: return@one "Not scored yet."
+                "${day(r.optString("start"))}: strain ${"%.1f".format(Locale.ENGLISH, s.optDouble("strain"))}."
+            },
+            one("Last workout", d.workouts) { r ->
                 val name = r.optString("sport_name").ifEmpty { "Workout" }.replaceFirstChar { it.uppercase() }
                 val s = r.optJSONObject("score") ?: return@one "$name, not scored yet."
                 val z = s.optJSONObject("zone_durations")
                 val hard = z?.let { it.optLong("zone_four_milli") + it.optLong("zone_five_milli") } ?: 0
-                "$name on ${r.optString("start").take(10)}: strain ${"%.1f".format(Locale.ENGLISH, s.optDouble("strain"))}, ${hm(hard)} in the hard zones."
+                "$name, ${day(r.optString("start"))}: strain ${"%.1f".format(Locale.ENGLISH, s.optDouble("strain"))}, ${hm(hard)} in the hard zones."
             },
         )
     }
+
+    /** "3 Dec" from a WHOOP time, in this phone's time zone. */
+    private fun day(iso: String) = runCatching {
+        java.time.Instant.parse(iso).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            .format(java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
+    }.getOrDefault(iso.take(10))
 
     private fun hm(ms: Long): String { val m = ms / 60_000; return if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m" }
 

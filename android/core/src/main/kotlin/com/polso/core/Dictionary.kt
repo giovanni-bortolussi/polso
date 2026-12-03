@@ -56,7 +56,7 @@ TABLE workout_km: one row per km (lap) of a workout. Source: Garmin. Only where 
 
 TABLE workout_sample: points along a workout, every few seconds. Source: Garmin. Only where workout.has_samples = 1.
 - workout_id, t_sec (seconds since the start), distance_km (so far), hr_bpm, speed_kmh, pace_sec_per_km, altitude_m, cadence_spm.
-- A run has up to 2000 rows here: never select them all. Group them (for example by CAST(distance_km AS INTEGER), or by t_sec / 300 for 5-minute blocks), or use the chart tool, which thins them by itself.
+- A run has up to 600 rows here: never select them all. Group them (for example by CAST(distance_km AS INTEGER), or by t_sec / 300 for 5-minute blocks), or use the chart tool, which thins them by itself.
 
 VIEW week: one row per week (week_start is its Monday). VIEW month: one row per month ('YYYY-MM').
 - days, workouts, runs, run_km, longest_run_km, run_min, run_pace_sec_per_km, run_hr_avg_bpm, hard_min (minutes in zones 4-5, all workouts),

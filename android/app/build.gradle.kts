@@ -49,6 +49,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    // The data layer (clean tables, summary, lookups, charts) is plain Kotlin kept in android/core, so it can be tested on any computer
+    // without a phone. The app compiles those same files as part of itself.
+    sourceSets { getByName("main") { java.srcDir("../core/src/main/kotlin") } }
     packaging {
         resources {
             excludes += setOf(
@@ -69,15 +72,12 @@ dependencies {
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
-    implementation("androidx.health.connect:connect-client:1.1.0")
     // Claude API (official Java SDK, works from Kotlin). Called straight from the phone with the user's own key.
     implementation("com.anthropic:anthropic-java:3.16.0")
     // Home screen widget.
-    // Gemini Nano on the phone (Google ML Kit Prompt API, beta).
-    implementation("com.google.mlkit:genai-prompt:1.0.0-beta5")
     implementation("androidx.glance:glance-appwidget:1.2.0")
     implementation("androidx.glance:glance-material3:1.2.0")
-    // A once-a-day check for Gemini Nano updates, even when Polso isn't open.
+    // The morning note: a check every 15 minutes between 7 and 10, even when Polso isn't open.
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     // Installs the Baseline Profile on phones whose app store did not.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")

@@ -6,7 +6,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-/* ---------------- trends: what is moving, worked out on this phone ---------------- */
+/* ---------------- the small numbers behind the widget and older chat charts, worked out on this phone ---------------- */
 
 /** Every line Polso can chart over weeks. The name is also the key Claude uses for charts and "why" chips. */
 enum class Series(val title: String, val lowerIsBetter: Boolean, val source: String) {
@@ -18,8 +18,7 @@ enum class Series(val title: String, val lowerIsBetter: Boolean, val source: Str
     HRV("HRV", false, "WHOOP"),
     PACE("Run pace", true, "Garmin"),
     EFFICIENCY("Run efficiency", false, "Garmin"),
-    VO2MAX("VO2max", false, "Garmin"),
-    WEIGHT("Weight", false, "Feelfit");
+    VO2MAX("VO2max", false, "Garmin");
 
     val metric: Metric? get() = when (this) {
         SLEEP -> Metric.SLEEP; RESTING_HR -> Metric.RESTING_HR; BREATHING -> Metric.BREATHING; OXYGEN -> Metric.OXYGEN
@@ -31,13 +30,11 @@ enum class Series(val title: String, val lowerIsBetter: Boolean, val source: Str
         PACE -> d.workouts.filter { (it.km ?: 0.0) >= 1.0 }.mapNotNull { it.paceSec }.takeIf { it.isNotEmpty() }?.average()
         EFFICIENCY -> d.workouts.mapNotNull { it.metresPerBeat }.takeIf { it.isNotEmpty() }?.average()
         VO2MAX -> d.workouts.mapNotNull { it.vo2max }.maxOrNull()
-        WEIGHT -> d.weightKg
         else -> null
     }
 
     fun format(v: Double): String = metric?.format(v) ?: when (this) {
         PACE -> v.roundToInt().let { "${it / 60}:${"%02d".format(it % 60)} /km" }
-        WEIGHT -> "%.1f kg".format(Locale.ENGLISH, v)
         EFFICIENCY -> "%.2f m/beat".format(Locale.ENGLISH, v)
         VO2MAX -> "%.0f".format(Locale.ENGLISH, v)
         else -> "%.1f".format(Locale.ENGLISH, v)
@@ -48,21 +45,8 @@ enum class Series(val title: String, val lowerIsBetter: Boolean, val source: Str
         PACE -> "The average pace of that day's runs, in minutes per km. A lower number is faster."
         EFFICIENCY -> "How many metres you run for each heartbeat, from pace and average heart rate. It goes up as you get fitter: the same pace at a lower heart rate."
         VO2MAX -> "Garmin's estimate of how much oxygen your body can use when running hard. It moves slowly; a rise of 1 or 2 is real progress."
-        WEIGHT -> "Your weight from your scale, averaged over the day."
         else -> ""
     }
-
-    /** Where one day's value came from: WHOOP's API or Health Connect. */
-    fun sourceOf(d: Day): String? = metric?.sourceOf(d) ?: when (this) {
-        PACE -> d.workouts.filter { (it.km ?: 0.0) >= 1.0 && it.paceSec != null }.takeIf { it.isNotEmpty() }
-            ?.let { l -> if (l.all { it.app == SOURCE_WHOOP }) SOURCE_WHOOP else if (l.any { it.viaApi }) SOURCE_GARMIN else SOURCE_HC }
-        EFFICIENCY, VO2MAX -> of(d)?.let { SOURCE_GARMIN }
-        WEIGHT -> d.weightKg?.let { SOURCE_HC }
-        else -> null
-    }
-
-    /** Every source among these days, newest first: one tag, or two when WHOOP's API and Health Connect both fed the chart. */
-    fun sources(days: List<Day>): List<String> = days.reversed().mapNotNull { sourceOf(it) }.distinct().ifEmpty { listOf(SOURCE_HC) }
 
     /** Shown in hours and minutes. */
     val isDuration: Boolean get() = this == SLEEP || this == DEEP_SLEEP
@@ -70,7 +54,7 @@ enum class Series(val title: String, val lowerIsBetter: Boolean, val source: Str
     /** Good, or worth watching, against your normal. */
     fun status(v: Double?, n: Normal?): Status {
         if (v == null || n == null) return Status.UNKNOWN
-        if (v in n.low..n.high || this == WEIGHT) return Status.GOOD
+        if (v in n.low..n.high) return Status.GOOD
         val better = if (lowerIsBetter) v < n.low else v > n.high
         return if (better) Status.GOOD else Status.WATCH
     }
@@ -83,7 +67,7 @@ enum class Series(val title: String, val lowerIsBetter: Boolean, val source: Str
     }
 
     private val minSpread: Double get() = when (this) {
-        SLEEP -> 20.0; RESTING_HR -> 1.5; BREATHING -> 0.3; OXYGEN -> 0.5; PACE -> 10.0; EFFICIENCY -> 0.03; VO2MAX -> 1.0; WEIGHT -> 0.5; DEEP_SLEEP -> 10.0; HRV -> 3.0
+        SLEEP -> 20.0; RESTING_HR -> 1.5; BREATHING -> 0.3; OXYGEN -> 0.5; PACE -> 10.0; EFFICIENCY -> 0.03; VO2MAX -> 1.0; DEEP_SLEEP -> 10.0; HRV -> 3.0
     }
 
     /** Your normal: average ± one spread over up to 30 earlier days with data (not today). */
@@ -120,7 +104,6 @@ data class Trend(
 enum class Tone { GOOD, FLAT, BAD }
 
 val Trend.tone: Tone get() {
-    if (series == Series.WEIGHT) return Tone.FLAT
     if (moving) return if (good) Tone.GOOD else Tone.BAD
     val width = normal?.let { it.high - it.low } ?: return Tone.FLAT
     val drift = Trends.drift(weeks) ?: return Tone.FLAT

@@ -36,19 +36,21 @@ fun GarminScreen(onBack: () -> Unit) {
     var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Garmin.Test?>(null) }
     var syncing by remember { mutableStateOf(false) }
+    var probing by remember { mutableStateOf(false) }
+    var probe by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
 
     fun runTest() {
         testing = true; result = null
         scope.launch {
             result = Garmin.test(context)
-            // It worked: save the last 90 days (or the newest ones) right away.
+            // It worked: save the last 9 months (or the newest ones) right away.
             if (result?.ok == true) GarminSync.maybe(context, force = true)
             testing = false; version++
         }
     }
 
     SubPage("Garmin", onBack) {
-        item { Hint("Reads your runs straight from Garmin, with heart rate, cadence and training effect, which Health Connect doesn't get. " +
+        item { Hint("Reads your runs and other workouts straight from Garmin, with heart rate, cadence and training effect: the last 9 months the first time, then what's new. " +
             "It uses your own Garmin Personal API key, so nothing goes through a Polso server.") }
 
         item { GroupLabel("1. Your key") }
@@ -123,8 +125,32 @@ fun GarminScreen(onBack: () -> Unit) {
                     }
                 }
             }
+            item { GroupLabel("4. Run detail") }
             item {
-                TextButton(onClick = { Garmin.remove(context); result = null; version++ }) { Text("Remove Garmin from Polso", color = BadColor) }
+                val have = remember(version, probe) { GarminDetailStore.count(context) }
+                val note = remember(version, probe) { GarminDetailSync.lastNote(context) }
+                ListGroup {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Km splits and heart rate along each run, so the coach can look inside a run. Saved for $have run${if (have == 1) "" else "s"} so far. " +
+                            "Polso fetches a few more each time you open it." + (note?.let { " $it" } ?: ""), style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
+                        Text("Garmin has not published this part of its Personal API, so it may not work with every key. The test asks for your newest run and says what came back.",
+                            style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.padding(top = 4.dp))
+                        FilledTonalButton(onClick = {
+                            probing = true
+                            scope.launch { probe = runCatching { GarminDetailSync.probe(context) }.getOrElse { listOf("Run detail" to (it.message ?: "It did not work.")) }; probing = false }
+                        }, enabled = !probing, modifier = Modifier.padding(top = 8.dp)) { Text(if (probing) "Asking Garmin…" else "Test run detail") }
+                    }
+                    probe?.forEach { (title, text) ->
+                        RowDivider()
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Text(title, style = MaterialTheme.typography.labelMedium, color = Muted)
+                            Text(text, style = MaterialTheme.typography.bodyLarge, lineHeight = 21.sp)
+                        }
+                    }
+                }
+            }
+            item {
+                TextButton(onClick = { Garmin.remove(context); result = null; probe = null; version++ }) { Text("Remove Garmin from Polso", color = BadColor) }
             }
         }
     }

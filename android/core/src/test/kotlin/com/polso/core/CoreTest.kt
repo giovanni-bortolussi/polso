@@ -72,8 +72,23 @@ class LoaderTest {
         assertEquals(listOf<Any?>(1L, 1L), one(db, "SELECT has_km, has_samples FROM workout"))
         assertEquals(10L, one(db, "SELECT count(*) FROM workout_km")[0])
         assertEquals(listOf<Any?>(3L, 1.0, 327L, 143L, 153L, 170L, 8L, 6L), one(db, "SELECT km, split_km, pace_sec_per_km, hr_avg_bpm, hr_max_bpm, cadence_spm, climb_m, descent_m FROM workout_km WHERE km = 3"))
-        assertEquals(661L, one(db, "SELECT count(*) FROM workout_sample")[0])
+        assertEquals(600L, one(db, "SELECT count(*) FROM workout_sample")[0])
         assertEquals(listOf<Any?>(1.0, 141L, 10.9, 330L, 170L), one(db, "SELECT distance_km, hr_bpm, speed_kmh, pace_sec_per_km, cadence_spm FROM workout_sample WHERE t_sec = 330"))
+    }
+
+    @Test fun `the small form kept on the phone gives the same tables as garmin's full answer`() {
+        val run = Fixtures.run(7, day.atTime(18, 15))
+        val full = Fixtures.detail(); val packed = JSONObject(GarminDetail.pack(full).toString())
+        assertFalse(GarminDetail.isEmpty(packed)); assertTrue(GarminDetail.isEmpty(GarminDetail.pack(JSONObject())))
+        assertFalse("directTimestamp" in packed.toString())
+        val a = Fixtures.db(Raw(garminActivities = listOf(run), garminDetails = mapOf("7" to full)))
+        val b = Fixtures.db(Raw(garminActivities = listOf(run), garminDetails = mapOf("7" to packed)))
+        listOf("SELECT * FROM workout_km ORDER BY km", "SELECT * FROM workout_sample ORDER BY t_sec", "SELECT has_km, has_samples FROM workout").forEach {
+            assertEquals(a.query(it).rows, b.query(it).rows, it)
+        }
+        // Without laps, the packed samples still give km splits.
+        val noLaps = JSONObject(GarminDetail.pack(Fixtures.detail(km = 5).also { it.remove("splits") }).toString())
+        assertEquals(5, GarminDetail.kmFromSamples(GarminDetail.samples(noLaps)).size)
     }
 
     @Test fun `without laps the km splits are worked out from the samples`() {

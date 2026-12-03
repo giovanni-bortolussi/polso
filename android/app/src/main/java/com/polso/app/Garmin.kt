@@ -38,7 +38,7 @@ object Garmin {
         Vault.put(c, "garmin_key", key.filterNot { it.isWhitespace() })
         dropPass(c)
     }
-    fun remove(c: Context) { Vault.put(c, "garmin_key", null); dropPass(c); p(c).edit().clear().apply(); GarminStore.clear(c); GarminSync.forget(c) }
+    fun remove(c: Context) { Vault.put(c, "garmin_key", null); dropPass(c); p(c).edit().clear().apply(); GarminStore.clear(c); GarminSync.forget(c); GarminDetailSync.forget(c) }
     private fun dropPass(c: Context) { Vault.put(c, "garmin_token", null); p(c).edit().remove("expires").apply() }
 
     /* ---------- the 24 hour pass ---------- */

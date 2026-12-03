@@ -326,7 +326,6 @@ fun ProfileScreen(days: List<Day>, onBack: () -> Unit, onSaved: () -> Unit) {
     var birthMonth by remember { mutableStateOf(old.birthMonth) }
     var height by remember { mutableStateOf(old.heightCm) }
     var dialog by remember { mutableStateOf<String?>(null) }
-    val weight = latestWeight(days)
     val profile = Profile(birthDate, if (birthDate == null) birthMonth else null, height)
 
     EditorPage("About you", onBack, "Save", true, { Profiles.save(context, profile); onSaved() }) {
@@ -337,9 +336,6 @@ fun ProfileScreen(days: List<Day>, onBack: () -> Unit, onSaved: () -> Unit) {
                     value = profile.birthText() ?: "Add", onClick = { dialog = "birth" })
                 RowDivider()
                 ListRow("Height", value = height?.let { "$it cm" } ?: "Add", onClick = { dialog = "height" })
-                RowDivider()
-                ListRow("Weight", weight?.let { "From ${it.app.ifBlank { "your scale" }}, ${it.date.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))} · read from Health Connect" }
-                    ?: "Read from your scale app through Health Connect", value = weight?.let { "%.1f kg".format(Locale.ENGLISH, it.kg) } ?: "None yet")
             }
         }
     }

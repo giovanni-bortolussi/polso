@@ -14,8 +14,8 @@ import java.util.Locale
 
 /**
  * Garmin activities on this phone, in one encrypted file (key in the Keystore, like the rest of Polso).
- * Kept as Garmin sent them, minus who you are and where you were (name, photo, start/end position), so later steps
- * (Coach, Trends) can use any field without syncing again.
+ * Kept as Garmin sent them, minus who you are and where you were (name, photo, start/end position), so the coach's
+ * data tables can be rebuilt from them at any time without syncing again.
  */
 object GarminStore {
     private const val FILE = "garmin.bin"
@@ -73,14 +73,16 @@ object GarminStore {
 }
 
 /**
- * Brings Garmin's activities to the phone. The first time it fetches the last 90 days; after that only the last
+ * Brings Garmin's activities to the phone. The first time it fetches the last 9 months; after that only the last
  * week (so an activity you edit on Garmin Connect is picked up again).
  *
  * Runs when Polso opens (at most every 15 minutes) and from the morning job. One sync at a time.
  */
 object GarminSync {
     private const val PREFS = "polso_garmin_sync"
-    private val FIRST = Duration.ofDays(90)
+    private val FIRST = Duration.ofDays(270)
+    /** Set once the 9 months are on the phone: phones that only had the older 90 days fetch the rest once. */
+    private const val FULL = "has_270_days"
     private val AGAIN = Duration.ofDays(7)
     private val QUIET = Duration.ofMinutes(15)
     private const val PAGE = 50
@@ -102,20 +104,20 @@ object GarminSync {
     }
 
     private suspend fun run(c: Context): String? = lock.withLock {
-        val first = GarminStore.load(c).isEmpty() && lastOk(c) == 0L
+        val first = !p(c).getBoolean(FULL, false)
         val from = Instant.now().minus(if (first) FIRST else AGAIN)
         try {
             // Garmin lists activities newest first: read page by page until one starts before [from].
             val got = mutableListOf<JSONObject>()
             var start = 0
-            while (start < 1000) {
+            while (start < 2000) {
                 val page = Garmin.activities(c, start, PAGE)
                 got += page.filter { (GarminStore.start(it) ?: Instant.now()).isAfter(from) }.map(GarminStore::clean)
                 if (page.size < PAGE || page.any { GarminStore.start(it)?.isBefore(from) == true }) break
                 start += PAGE
             }
             GarminStore.save(c, GarminStore.merge(GarminStore.load(c), got))
-            p(c).edit().putLong("synced", System.currentTimeMillis()).remove("sync_error").apply()
+            p(c).edit().putLong("synced", System.currentTimeMillis()).putBoolean(FULL, true).remove("sync_error").apply()
             null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -128,8 +130,7 @@ object GarminSync {
 }
 
 /**
- * The "best source" step for Garmin: puts Garmin's own activities into Polso's days, before [WhoopMerge].
- * An activity Health Connect also has (same time) is replaced by Garmin's fuller version; the rest are added.
+ * Puts Garmin's own activities into Polso's days, before [WhoopMerge].
  * Every activity counts as training, runs or not (a group session of drills is still a workout).
  */
 object GarminMerge {
@@ -141,9 +142,7 @@ object GarminMerge {
             val w = workout(a) ?: return@forEach
             val d = w.start.atZone(zone).toLocalDate()
             val day = byDate[d] ?: Day(d)
-            val i = day.workouts.indexOfFirst { !it.viaApi && it.app != SOURCE_WHOOP && overlap(it.start, it.end, w.start, w.end) }
-            val ws = if (i >= 0) day.workouts.toMutableList().also { it[i] = w } else day.workouts + w
-            byDate[d] = day.copy(workouts = ws.sortedBy { it.start })
+            byDate[d] = day.copy(workouts = (day.workouts + w).sortedBy { it.start })
         }
         return byDate.values.sortedBy { it.date }
     }
@@ -161,7 +160,7 @@ object GarminMerge {
             start = start, end = start.plusMillis((secs * 1000).toLong()), name = name(type), km = km, app = SOURCE_GARMIN,
             avgHr = num("averageHR")?.toInt(), hardMin = hard, maxHr = num("maxHR")?.toInt(), cadence = cadence,
             effect = num("aerobicTrainingEffect"), effectLabel = a.optString("trainingEffectLabel").takeIf { it.isNotEmpty() && it != "null" }?.let(::label),
-            vo2max = num("vO2MaxValue"), climbM = num("elevationGain")?.toInt(), movingSec = num("movingDuration")?.toLong(), viaApi = true,
+            vo2max = num("vO2MaxValue"), climbM = num("elevationGain")?.toInt(), movingSec = num("movingDuration")?.toLong(),
         )
     }
 
@@ -180,10 +179,4 @@ object GarminMerge {
         else -> label(type)
     }
 
-    /** Same activity if they overlap for at least half of the shorter one. */
-    private fun overlap(a1: Instant, a2: Instant, b1: Instant, b2: Instant): Boolean {
-        val shared = Duration.between(maxOf(a1, b1), minOf(a2, b2)).seconds
-        val shorter = minOf(Duration.between(a1, a2).seconds, Duration.between(b1, b2).seconds).coerceAtLeast(1)
-        return shared >= shorter / 2
-    }
 }

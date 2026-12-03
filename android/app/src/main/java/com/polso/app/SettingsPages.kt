@@ -36,6 +36,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,15 +85,13 @@ private fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n =
 fun SettingsScreen(
     days: List<Day>, today: LocalDate, goal: Goal?, profile: Profile,
     onBack: () -> Unit, onGoal: () -> Unit, onProfile: () -> Unit, onCoach: () -> Unit, onMorning: () -> Unit, onKnows: () -> Unit,
-    onApps: () -> Unit, onWhoop: () -> Unit, onGarmin: () -> Unit, updated: String?, refreshing: Boolean, onRefresh: () -> Unit, onAccess: () -> Unit, onPrivacy: () -> Unit,
+    onData: () -> Unit, onWhoop: () -> Unit, onGarmin: () -> Unit, updated: String?, refreshing: Boolean, onRefresh: () -> Unit, onPrivacy: () -> Unit,
 ) {
     val context = LocalContext.current
     val facts = remember { Facts.all(context).size }
     val on = ClaudeSettings.level(context) != Level.OFF
-    val nano = ClaudeSettings.nano(context)
     val coachValue = when {
         !on -> "Off"
-        nano -> Nano.TITLE
         !ClaudeSettings.hasKey(context) -> "Add your key"
         else -> "Claude"
     }
@@ -99,9 +100,7 @@ fun SettingsScreen(
         MorningBrief.on(context) -> "7 to 10"
         else -> "Off"
     }
-    val apps = sources(days).map { it.first }
-    val w = latestWeight(days)
-    val about = listOfNotNull(profile.age(today)?.toString(), profile.heightCm?.let { "$it cm" }, w?.let { "%.0f kg".format(Locale.ENGLISH, it.kg) })
+    val about = listOfNotNull(profile.age(today)?.toString(), profile.heightCm?.let { "$it cm" })
 
     SubPage("Settings", onBack) {
         item { GroupLabel("You") }
@@ -122,21 +121,19 @@ fun SettingsScreen(
                 ListRow("What the coach remembers", value = if (facts == 0) "Nothing yet" else count(facts, "fact"), onClick = onKnows)
             }
         }
-        item { GroupLabel("Health data") }
+        item { GroupLabel("Your data") }
         item {
             ListGroup {
-                ListRow("Health Connect", value = apps.joinToString(", ").ifEmpty { "None yet" }, onClick = onApps)
-                RowDivider()
                 ListRow("WHOOP", value = when { Whoop.signedIn(context) -> "Signed in"; Whoop.hasApp(context) -> "Not signed in"; else -> "Off" }, onClick = onWhoop)
                 RowDivider()
                 ListRow("Garmin", value = if (Garmin.hasKey(context)) "Key saved" else "Off", onClick = onGarmin)
                 RowDivider()
-                ListRow("Permissions", onClick = onAccess)
+                ListRow("What is on this phone", value = if (days.isEmpty()) "Nothing yet" else count(days.size, "day"), onClick = onData)
             }
         }
         item {
             Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (refreshing) "Refreshing…" else updated?.let { "Updated $it." } ?: "Not read yet.", style = MaterialTheme.typography.labelMedium, color = Muted)
+                Text(if (refreshing) "Reading…" else updated?.let { "Read at $it." } ?: "Not read yet.", style = MaterialTheme.typography.labelMedium, color = Muted)
                 if (!refreshing) TextButton(onClick = onRefresh, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Refresh now", style = MaterialTheme.typography.labelMedium) }
             }
         }
@@ -149,8 +146,7 @@ fun SettingsScreen(
 
 @Composable
 fun PrivacyScreen(
-    onBack: () -> Unit, onSees: () -> Unit, onRequests: () -> Unit,
-    exportNote: String?, canShare: Boolean, onExport: () -> Unit, onShare: () -> Unit,
+    onBack: () -> Unit, onSees: () -> Unit, onRequests: () -> Unit, onData: () -> Unit,
 ) {
     val context = LocalContext.current
     var chatDays by remember { mutableIntStateOf(CoachStore.days(context).size) }
@@ -159,17 +155,17 @@ fun PrivacyScreen(
     var confirmChats by remember { mutableStateOf(false) }
     var confirmFacts by remember { mutableStateOf(false) }
     val log = remember { ClaudeSettings.log(context) }
-    val nano = ClaudeSettings.nano(context)
-
     SubPage("Privacy", onBack) {
         item {
-            Hint("Polso sends data only when you tap, straight from this phone. " +
-                if (nano) "With Gemini Nano nothing leaves the phone." else "With Claude it goes to Anthropic, which does not train on API data by default.")
+            Hint("Your WHOOP and Garmin data stays on this phone, encrypted. Polso sends data only when you ask the coach something (or for the morning note, if you turned it on), " +
+                "straight from this phone to Claude with your own key. Anthropic does not train on API data by default.")
         }
         item { GroupLabel("What the coach gets") }
         item {
             ListGroup {
                 ListRow("What the AI sees", "The exact text, word for word", onClick = onSees)
+                RowDivider()
+                ListRow("What the coach looked up", "Each lookup in your data, newest first", onClick = onData)
                 RowDivider()
                 ListRow("Recent requests", value = if (log.isEmpty()) "None yet" else count(log.size, "kept", "kept"), onClick = onRequests)
             }
@@ -177,9 +173,6 @@ fun PrivacyScreen(
         item { GroupLabel("Your copy") }
         item {
             ListGroup {
-                ListRow("Export your health data", exportNote ?: "Everything Polso can read, as one file in Downloads", onClick = onExport)
-                if (canShare) { RowDivider(); ListRow("Share the export", "Send the file you just saved", onClick = onShare) }
-                RowDivider()
                 ListRow("Export what the coach remembers", factsNote ?: "Facts, history, goal and profile, as one file", onClick = {
                     factsNote = try { Facts.export(context); "Saved in Downloads" } catch (e: Exception) { "Export failed: ${e.message}" }
                 })
@@ -222,46 +215,85 @@ private fun DangerRow(title: String, value: String, enabled: Boolean, onClick: (
     }
 }
 
-/** Each app seen in the data, with what it gives. */
-internal fun sources(days: List<Day>): List<Pair<String, String>> {
-    val m = linkedMapOf<String, MutableSet<String>>()
-    days.forEach { d ->
-        d.sleepApp?.let { m.getOrPut(it) { linkedSetOf() } += "sleep, heart rate, breathing, oxygen" }
-        d.workouts.filter { it.app != SOURCE_WHOOP && !it.viaApi }.forEach { w -> m.getOrPut(w.app) { linkedSetOf() } += if (w.km != null) "runs" else "workouts" }
-        d.weightApp?.let { m.getOrPut(it) { linkedSetOf() } += "weight" }
-    }
-    return m.map { (k, v) -> k to v.joinToString(", ") }
-}
-
-/* ---------------- Health Connect: the apps that write there ---------------- */
+/* ---------------- Your data: what is on this phone, and what the coach looked at ---------------- */
 
 @Composable
-fun AppsScreen(days: List<Day>, updated: String?, onBack: () -> Unit) {
-    val apps = sources(days)
-    SubPage("Health Connect", onBack) {
-        item { Hint("Apps that write to Health Connect, and what Polso reads from each through it. Numbers tagged Health Connect come from here; " +
-            "numbers tagged WHOOP or Garmin come straight from their own APIs (Settings › WHOOP, Settings › Garmin)." + (updated?.let { " Updated $it." } ?: "")) }
+fun DataScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var coverage by remember { mutableStateOf<List<Coverage>?>(null) }
+    var runs by remember { mutableIntStateOf(0) }
+    var withDetail by remember { mutableIntStateOf(0) }
+    val detailNote = remember { GarminDetailSync.lastNote(context) }
+    val looked = remember { LookupLog.all(context) }
+    // Building the tables reads nine months of records: off the main thread.
+    LaunchedEffect(Unit) {
+        val c = withContext(Dispatchers.IO) {
+            runs = GarminStore.runs(GarminStore.load(context)).size
+            withDetail = GarminDetailStore.count(context)
+            runCatching { Data.coverage(context) }.getOrDefault(emptyList())
+        }
+        coverage = c
+    }
+    SubPage("Your data", onBack) {
+        item { Hint("Everything Polso saved from WHOOP and Garmin, kept on this phone and encrypted. The coach gets a short summary with every question, " +
+            "and can look up more when it needs to: only the rows it asks for are sent to Claude.") }
+        item { GroupLabel("On this phone") }
         item {
             ListGroup {
-                if (apps.isEmpty()) ListRow("Nothing yet", "Open your watch's app so it writes to Health Connect.")
-                apps.forEachIndexed { i, (app, what) ->
-                    if (i > 0) RowDivider()
-                    ListRow(app, what) { SourceChip(app) }
+                val c = coverage
+                when {
+                    c == null -> ListRow("Reading your data…")
+                    c.all { it.rows == 0 } -> ListRow("Nothing yet", "Connect WHOOP and Garmin in Settings. The first sync brings the last 9 months.")
+                    else -> c.forEachIndexed { i, r ->
+                        if (i > 0) RowDivider()
+                        ListRow(r.source + " " + r.what, if (r.rows == 0) "Nothing yet" else "${dataDay(r.first)} to ${dataDay(r.last)}", value = if (r.rows == 0) "" else "%,d".format(Locale.ENGLISH, r.rows))
+                    }
                 }
             }
         }
+        item { GroupLabel("Run detail") }
+        item {
+            ListGroup {
+                ListRow("Km splits and heart rate along each run", when {
+                    runs == 0 -> "No runs from Garmin yet."
+                    else -> "Saved for $withDetail of $runs runs. Polso fetches a few more each time you open it, newest first."
+                } + (detailNote?.let { " $it" } ?: ""))
+            }
+        }
+        item { GroupLabel("What the coach looked up") }
+        item {
+            ListGroup {
+                if (looked.isEmpty()) ListRow("Nothing yet", "When the coach looks something up to answer you, it shows here: when, what for, and how many rows it got.")
+                looked.forEachIndexed { i, l ->
+                    if (i > 0) RowDivider()
+                    ListRow(l.why, l.at + (if (l.ok) "" else " · did not work"), value = if (l.ok) count(l.rows, "row") else "")
+                }
+            }
+        }
+        item { Hint("The last 50 lookups are kept. Only these words and counts are stored, never the rows themselves.") }
     }
 }
+
+/** "2026-03-09" as "9 Mar 2026". */
+private fun dataDay(d: String?): String = runCatching { LocalDate.parse(d).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)) }.getOrDefault(d ?: "")
 
 /* ---------------- What the AI sees ---------------- */
 
 @Composable
 fun AiSeesScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit) {
     val context = LocalContext.current
-    val text = remember(days) { Coach.context(context, days, today) }
+    var built by remember { mutableStateOf<String?>(null) }
+    // The summary is built from the database: off the main thread.
+    LaunchedEffect(days) {
+        built = withContext(Dispatchers.IO) {
+            runCatching { Coach.chatInstructions(context, today) + "\n\n" + Coach.context(context, days, today) }.getOrElse { "Could not build the text: ${it.message}" }
+        }
+    }
+    val text = built ?: "Building the summary…"
     var copied by remember { mutableStateOf(false) }
     SubPage("What the AI sees", onBack) {
-        item { Hint("This is the exact text the coach gets each time you tap, word for word. It never gets more than this.") }
+        item { Hint("This is the text the coach gets with every question, word for word: its instructions, what each kind of data means, and a summary of your data. " +
+            "When that is not enough, it can ask this phone for more rows. Each lookup is listed in Settings › What is on this phone.") }
         item {
             ListGroup {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -300,8 +332,8 @@ fun RequestsScreen(onBack: () -> Unit) {
                             Text("%,d characters sent".format(Locale.ENGLISH, s.chars), style = MaterialTheme.typography.labelMedium, color = Muted)
                         }
                         ModelPill(s.model)
-                        Text(when { s.model == Nano.TITLE -> "free"; s.usd > 0 -> "$" + "%.3f".format(Locale.ENGLISH, s.usd); else -> "failed" },
-                            style = MaterialTheme.typography.bodySmall, color = if (s.usd <= 0 && s.model != Nano.TITLE) BadColor else Muted,
+                        Text(when { s.model == OLD_NANO -> "free"; s.usd > 0 -> "$" + "%.3f".format(Locale.ENGLISH, s.usd); else -> "failed" },
+                            style = MaterialTheme.typography.bodySmall, color = if (s.usd <= 0 && s.model != OLD_NANO) BadColor else Muted,
                             textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(64.dp))
                     }
                 }

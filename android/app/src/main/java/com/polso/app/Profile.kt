@@ -42,9 +42,3 @@ object Profiles {
             .apply()
     }
 }
-
-/** The latest weight in Health Connect (from Feelfit or any scale app). */
-data class Weight(val kg: Double, val date: LocalDate, val app: String)
-
-fun latestWeight(days: List<Day>): Weight? =
-    days.lastOrNull { it.weightKg != null }?.let { Weight(it.weightKg!!, it.date, it.weightApp ?: "") }

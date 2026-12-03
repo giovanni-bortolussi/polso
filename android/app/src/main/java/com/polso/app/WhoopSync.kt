@@ -22,7 +22,7 @@ data class WhoopData(
 
 /**
  * WHOOP records on this phone, in one encrypted file (key in the Keystore, like the rest of Polso).
- * Kept as WHOOP sent them, so later steps (Coach, Trends) can use any field without syncing again.
+ * Kept as WHOOP sent them, so the coach's data tables can be rebuilt from them at any time without syncing again.
  */
 object WhoopStore {
     private const val FILE = "whoop.bin"
@@ -71,14 +71,16 @@ object WhoopStore {
 }
 
 /**
- * Brings WHOOP's records to the phone. The first time it fetches the last 90 days; after that only the last few days
+ * Brings WHOOP's records to the phone. The first time it fetches the last 9 months; after that only the last few days
  * (WHOOP re-scores a night or a day for a while, so those are fetched again).
  *
  * Runs when Polso opens (at most every 15 minutes) and from the morning job. One sync at a time.
  */
 object WhoopSync {
     private const val PREFS = "polso_whoop"
-    private val FIRST = Duration.ofDays(90)
+    private val FIRST = Duration.ofDays(270)
+    /** Set once the 9 months are on the phone: phones that only had the older 90 days fetch the rest once. */
+    private const val FULL = "has_270_days"
     private val AGAIN = Duration.ofDays(4)
     private val QUIET = Duration.ofMinutes(15)
 
@@ -98,7 +100,7 @@ object WhoopSync {
     }
 
     private suspend fun run(c: Context): String? = lock.withLock {
-        val first = WhoopStore.load(c).sleeps.isEmpty() && lastOk(c) == 0L
+        val first = !p(c).getBoolean(FULL, false)
         val from = Instant.now().minus(if (first) FIRST else AGAIN)
         try {
             val sleeps = fetch(c, "/v2/activity/sleep", from)
@@ -113,7 +115,7 @@ object WhoopSync {
                 cycles = WhoopStore.merge(d.cycles, cycles) { it.optString("id") },
                 workouts = WhoopStore.merge(d.workouts, workouts) { it.optString("id") },
             ))
-            p(c).edit().putLong("synced", System.currentTimeMillis()).remove("sync_error").apply()
+            p(c).edit().putLong("synced", System.currentTimeMillis()).putBoolean(FULL, true).remove("sync_error").apply()
             null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -135,7 +137,7 @@ object WhoopSync {
             j.optJSONArray("records")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let(out::add) }
             next = j.optString("next_token").takeIf { it.isNotEmpty() && it != "null" }
             pages++
-        } while (next != null && pages < 40) // 40 pages = 1,000 records, far more than 90 days.
+        } while (next != null && pages < 80) // 80 pages = 2,000 records, far more than 9 months.
         return out
     }
 
@@ -143,9 +145,8 @@ object WhoopSync {
 }
 
 /**
- * The "best source" step: puts WHOOP's own records into Polso's days.
- * WHOOP's API wins for sleep and heart (it has stages and HRV); Health Connect keeps runs' distance (Garmin) and weight.
- * A workout both Garmin and WHOOP saw becomes one: Garmin's details (heart rate from Garmin's API when there) with WHOOP's strain.
+ * Puts WHOOP's own records into Polso's days: the night (sleep, stages, HRV, recovery) and the day's strain.
+ * A workout both Garmin and WHOOP saw becomes one: Garmin's details with WHOOP's strain.
  */
 object WhoopMerge {
     fun apply(days: List<Day>, w: WhoopData): List<Day> {
@@ -178,14 +179,10 @@ object WhoopMerge {
                     val br = if (day.breathing == null) breathing else null
                     val hrv = rec?.optDouble("hrv_rmssd_milli")?.takeIf { !it.isNaN() && it > 0 }
                     val recovery = rec?.optDouble("recovery_score")?.takeIf { !it.isNaN() }?.toInt()
-                    // sleepApp stays the app that wrote to Health Connect, so Settings › Health Connect lists only what came that way.
                     day.copy(
                         sleepMin = sleep ?: day.sleepMin, deepMin = deep, remMin = rem,
                         breathing = br ?: day.breathing, restingHr = rhr ?: day.restingHr, oxygen = spo2 ?: day.oxygen,
                         hrv = hrv, recovery = recovery,
-                        fromWhoop = day.fromWhoop + listOfNotNull(
-                            sleep?.let { Metric.SLEEP }, deep?.let { Metric.DEEP_SLEEP }, rem?.let { Metric.REM_SLEEP }, br?.let { Metric.BREATHING },
-                            rhr?.let { Metric.RESTING_HR }, spo2?.let { Metric.OXYGEN }, hrv?.let { Metric.HRV }, recovery?.let { Metric.RECOVERY }),
                     )
                 }
             }

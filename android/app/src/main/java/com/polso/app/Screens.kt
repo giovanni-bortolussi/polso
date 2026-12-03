@@ -89,27 +89,6 @@ internal fun Box14(modifier: Modifier = Modifier, color: Color = CardColor, onCl
     )
 }
 
-/** One colour per app, so each source is easy to spot. */
-fun sourceColor(app: String): Color = when (app) {
-    "WHOOP" -> Color(0xFF8B7CF6)
-    "Garmin" -> Color(0xFF2F8FE0)
-    "Medito" -> Color(0xFFE58A2E)
-    "Feelfit" -> Color(0xFFE0507F)
-    "Google Fit", "Health Connect" -> Color(0xFF34A853)
-    else -> Color(0xFF8A9590)
-}
-
-@Composable
-internal fun SourceChip(text: String) {
-    val c = sourceColor(text)
-    val dark = MaterialTheme.colorScheme.background.red < 0.5f
-    Text(
-        text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
-        color = if (dark) c else androidx.compose.ui.graphics.lerp(c, Color.Black, 0.25f),
-        modifier = Modifier.background(c.copy(alpha = if (dark) 0.2f else 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 1.dp),
-    )
-}
-
 /** Where one day sits against your normal, for the detail chart's colours and the words under the big number. */
 internal enum class Spot { NORMAL, BETTER, WORSE, LOOK, UNKNOWN }
 
@@ -118,7 +97,7 @@ internal val farGoodIsOdd = setOf(Series.SLEEP, Series.BREATHING)
 
 internal fun spot(m: Series, v: Double?, n: Normal?): Spot {
     if (v == null || n == null) return Spot.UNKNOWN
-    if (v in n.low..n.high || m == Series.WEIGHT) return Spot.NORMAL
+    if (v in n.low..n.high) return Spot.NORMAL
     val better = if (m.lowerIsBetter) v < n.low else v > n.high
     if (!better) return Spot.WORSE
     val width = (n.high - n.low).coerceAtLeast(1e-6)
@@ -142,28 +121,6 @@ internal fun spotText(s: Spot, n: Normal?): Pair<String, Color> = when {
     s == Spot.WORSE -> "Worse than usual" to BadColor
     s == Spot.LOOK -> "Far from your usual, worth a look" to WarnText
     else -> "No data" to Muted
-}
-
-/* ---------------- first run ---------------- */
-
-@Composable
-fun MessageScreen(title: String, text: String) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-        Spacer(Modifier.height(8.dp)); Text(text, color = Muted)
-    }
-}
-
-@Composable
-fun ConnectScreen(onConnect: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text("Polso", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-        Spacer(Modifier.height(8.dp))
-        Text("Polso reads what your watch and apps put into Health Connect, learns your normal, and tells you what it means. " +
-            "Everything stays on this phone.", color = Muted)
-        Spacer(Modifier.height(20.dp))
-        Button(onClick = onConnect) { Text("Connect Health Connect") }
-    }
 }
 
 /** Shown when Claude said the account has no credit left. */

@@ -11,15 +11,19 @@ import kotlin.math.roundToInt
  * Garmin has not published the exact shapes of its Personal API answers, so this reads them loosely:
  * it looks for the well-known Garmin Connect shapes and returns nothing, rather than failing, when they are not there.
  * A detail object is {"splits": <the laps answer>, "details": <the samples answer>}; either may be missing.
+ *
+ * The phone does not keep Garmin's full answer (it is large and holds where you ran): it keeps the [pack]ed form,
+ * which is only the rows below. [km] and [samples] read both forms.
  */
 object GarminDetail {
-    /** How many samples are kept per run at most; longer recordings are thinned evenly. */
-    const val MAX_SAMPLES = 2000
+    /** How many samples are kept per run at most; longer recordings are thinned evenly (an hour's run keeps one every 6 seconds). */
+    const val MAX_SAMPLES = 600
 
     /* ---------------- laps ---------------- */
 
     /** One row per lap, numbered from 1. Garmin's auto-lap is 1 km by default, so these are the km splits. */
     fun km(detail: JSONObject): List<Map<String, Any?>> {
+        detail.optJSONArray("packed_km")?.let { return unpack(it) }
         val laps = laps(detail.opt("splits")) ?: return emptyList()
         var n = 0
         return laps.mapNotNull { l ->
@@ -52,6 +56,7 @@ object GarminDetail {
      * Garmin describes each column in "metricDescriptors" and sends the rows in "activityDetailMetrics".
      */
     fun samples(detail: JSONObject): List<Map<String, Any?>> {
+        detail.optJSONArray("packed_samples")?.let { return unpack(it) }
         val d = detail.optJSONObject("details") ?: return emptyList()
         val index = HashMap<String, Int>()
         d.optJSONArray("metricDescriptors")?.objects()?.forEach { m -> index[m.optString("key")] = m.optInt("metricsIndex", -1) }
@@ -116,5 +121,24 @@ object GarminDetail {
         }
         if ((pts.last()["distance_km"] as Double) - (pts[from]["distance_km"] as Double) >= 0.2) close(pts.lastIndex, n)
         return out
+    }
+
+    /* ---------------- the small form kept on the phone ---------------- */
+
+    private val wholeNumbers = setOf("km", "t_sec", "pace_sec_per_km", "hr_avg_bpm", "hr_max_bpm", "hr_bpm", "cadence_spm", "climb_m", "descent_m")
+
+    /** Garmin's answers reduced to the km and sample rows: no positions, no fields Polso does not use. */
+    fun pack(detail: JSONObject): JSONObject {
+        fun rows(list: List<Map<String, Any?>>) = JSONArray(list.map { r -> JSONObject().also { o -> r.forEach { (k, v) -> if (v != null) o.put(k, v) } } })
+        return JSONObject().put("packed_km", rows(km(detail))).put("packed_samples", rows(samples(detail)))
+    }
+
+    /** True when a packed detail has nothing in it: Garmin answered, but with nothing Polso could read. */
+    fun isEmpty(packed: JSONObject) = (packed.optJSONArray("packed_km")?.length() ?: 0) == 0 && (packed.optJSONArray("packed_samples")?.length() ?: 0) == 0
+
+    private fun unpack(a: JSONArray): List<Map<String, Any?>> = a.objects().map { o ->
+        val m = LinkedHashMap<String, Any?>()
+        o.keys().forEach { k -> val v = o.opt(k); m[k] = if (v is Number) (if (k in wholeNumbers) v.toInt() else v.toDouble()) else null }
+        m
     }
 }

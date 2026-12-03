@@ -82,6 +82,9 @@ val PolsoType = Typography(
     labelSmall = role(11f, 16f, tracking = 0.3f),      // the smallest labels
 )
 
+/** The name on notes and answers written by the phone's own AI, before Polso became Claude only. */
+internal const val OLD_NANO = "Gemini Nano"
+
 /** False for a page kept ready under the one on screen: it must not react to Back or grab focus. */
 val LocalPageOnTop = androidx.compose.runtime.compositionLocalOf { true }
 
@@ -156,7 +159,7 @@ internal fun toneColor(t: Tone) = when (t) { Tone.GOOD -> GoodColor; Tone.BAD ->
  * It sits fixed at the top of each tab with the same margins, so the title and the gear never move between tabs.
  */
 @Composable
-internal fun BigTitle(title: String, over: String?, onSettings: (() -> Unit)?, overColor: Color = Muted, pill: (@Composable () -> Unit)? = null, onTrends: (() -> Unit)? = null,
+internal fun BigTitle(title: String, over: String?, onSettings: (() -> Unit)?, overColor: Color = Muted, pill: (@Composable () -> Unit)? = null,
                       overPill: (@Composable () -> Unit)? = null, onBack: (() -> Unit)? = null) {
     // The same row on every top page, so the title and the gear never move between them; a back arrow only adds itself in front.
     Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
@@ -175,12 +178,6 @@ internal fun BigTitle(title: String, over: String?, onSettings: (() -> Unit)?, o
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.headlineLarge, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.semantics { heading() })
                 pill?.let { Spacer(Modifier.width(10.dp)); it() }
-            }
-        }
-        // Trends sits just left of the gear, in the same round style.
-        onTrends?.let {
-            HeaderIconButton(onClick = it, modifier = Modifier.padding(bottom = 2.dp, end = 8.dp)) {
-                Icon(TrendIcon, contentDescription = "Trends")
             }
         }
         onSettings?.let {
@@ -298,14 +295,15 @@ internal fun ToggleRow(title: String, sub: String?, on: Boolean, onChange: (Bool
 }
 
 /**
- * A small solid pill with the name of the AI that wrote something: Google blue for Gemini Nano, terracotta for Claude.
+ * A small solid pill with the name of the AI that wrote something, in Claude's terracotta.
  * Solid colours with white text, the same by day and by night, so it stands out on any bubble or card.
  */
 @Composable
 internal fun ModelPill(model: String, modifier: Modifier = Modifier) {
-    val nano = model == Nano.TITLE
-    val bg = if (nano) Color(0xFF1A73E8) else Color(0xFFC15F3C)
-    Text(if (nano || model.startsWith("Claude")) model else "Claude $model", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false,
+    // Notes written before Polso was Claude only keep the name of the AI that wrote them.
+    val claude = model != OLD_NANO
+    val bg = if (claude) Color(0xFFC15F3C) else Color(0xFF1A73E8)
+    Text(if (!claude || model.startsWith("Claude")) model else "Claude $model", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false,
         modifier = modifier.clip(androidx.compose.foundation.shape.CircleShape).background(bg).padding(horizontal = 9.dp, vertical = 3.dp))
 }
 
@@ -316,7 +314,7 @@ internal fun ModelPill(model: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun ModelBy(model: String?, modifier: Modifier = Modifier, at: java.time.LocalDateTime? = null, end: Boolean = false) {
     val parts = listOfNotNull(at?.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
-        model?.let { "by " + (if (it == Nano.TITLE) it else "Claude") })
+        model?.let { "by " + (if (it == OLD_NANO) it else "Claude") })
     if (parts.isEmpty()) return
     Text(parts.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = Muted, maxLines = 1,
         modifier = modifier.padding(start = if (end) 0.dp else 6.dp, end = if (end) 6.dp else 0.dp, top = 4.dp))

@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.animation.animateContentSize
@@ -158,7 +159,8 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
     val plans = remember(version) { PlanStore.all(context) }
     val pending = remember(version) { PlanStore.pendingDates(context) }
     val day = all.firstOrNull { it.date == today } ?: CoachDay(today, null, emptyList())
-    var input by remember { mutableStateOf("") }
+    val inputField = androidx.compose.foundation.text.input.rememberTextFieldState()
+    val input = inputField.text.toString()
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
@@ -191,7 +193,7 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
     fun send() {
         // On a day ahead, the question goes to today's chat about that day.
         val text = if (shown.isAfter(today) && input.isNotBlank()) "About ${dayFull(shown)}: $input" else input
-        if (CoachJobs.send(context, days, today, text)) { input = ""; if (shown != today) go(today) }
+        if (CoachJobs.send(context, days, today, text)) { inputField.clearText(); if (shown != today) go(today) }
     }
     fun planDay(d: LocalDate) { if (CoachJobs.send(context, days, today, "Plan ${dayFull(d)} for me.")) go(today) }
     /** The last message is yours and no answer is on its way: offer to ask again. */
@@ -313,7 +315,7 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
                 color = barColor(), shadowElevation = 10.dp, border = barBorder()) {
                 Box(contentAlignment = Alignment.Center) { Text("A past day · read only", style = MaterialTheme.typography.bodyMedium, color = Muted) }
             }
-            else if (claudeOn) AskField(input, { input = it }, !sending, focus, ::send, Modifier.weight(1f),
+            else if (claudeOn) AskField(inputField, !sending, focus, ::send, Modifier.weight(1f),
                 placeholder = if (shown == today) "Ask your coach" else "Ask about ${dayWord(shown)}") else Spacer(Modifier.weight(1f))
             androidx.compose.animation.AnimatedVisibility(
                 shown == today && list.canScrollForward,
@@ -353,8 +355,9 @@ private fun barBorder() = androidx.compose.foundation.BorderStroke(1.dp, if (isD
 
 /** The floating "Ask your coach" field: a soft pill with the send button inside. */
 @Composable
-private fun AskField(input: String, onInput: (String) -> Unit, enabled: Boolean, focus: FocusRequester, onSend: () -> Unit, modifier: Modifier, placeholder: String = "Ask your coach") {
+private fun AskField(field: androidx.compose.foundation.text.input.TextFieldState, enabled: Boolean, focus: FocusRequester, onSend: () -> Unit, modifier: Modifier, placeholder: String = "Ask your coach") {
     val cs = MaterialTheme.colorScheme
+    val input = field.text
     val canSend = input.isNotBlank() && enabled
     androidx.compose.material3.Surface(
         modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
@@ -366,7 +369,7 @@ private fun AskField(input: String, onInput: (String) -> Unit, enabled: Boolean,
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (input.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = Muted)
                 androidx.compose.foundation.text.BasicTextField(
-                    value = input, onValueChange = onInput, maxLines = 5,
+                    state = field, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences), lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(maxHeightInLines = 5),
                     textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = 15.sp, lineHeight = 21.sp, color = cs.onSurface),
                     cursorBrush = SolidColor(cs.onSurface), modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )

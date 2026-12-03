@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.background
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.RadioButton
@@ -47,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -83,7 +83,8 @@ fun CoachAiScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onChang
     var nano by remember { mutableStateOf(ClaudeSettings.nano(context)) }
     var model by remember { mutableStateOf(ClaudeSettings.model(context)) }
     var hasKey by remember { mutableStateOf(ClaudeSettings.hasKey(context)) }
-    var keyText by remember { mutableStateOf("") }
+    val keyField = androidx.compose.foundation.text.input.rememberTextFieldState()
+    val keyText = keyField.text.toString()
     var menu by remember { mutableStateOf(false) }
     var nanoState by remember { mutableStateOf<Nano.State?>(null) }
     LaunchedEffect(nano, on) { if (nano && on) nanoState = Nano.state() }
@@ -172,10 +173,10 @@ fun CoachAiScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onChang
                         Text("Create one in the Claude Console (console.anthropic.com → API keys) and paste it here. Set a monthly spend limit there too.",
                             style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted)
                         Spacer(Modifier.height(10.dp))
-                        OutlinedTextField(keyText, { keyText = it }, singleLine = true, placeholder = { Text("sk-ant-…") }, modifier = Modifier.fillMaxWidth(),
-                            visualTransformation = PasswordVisualTransformation(), shape = MaterialTheme.shapes.medium)
+                        androidx.compose.material3.OutlinedSecureTextField(keyField, placeholder = { Text("sk-ant-…") }, modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium)
                         Spacer(Modifier.height(10.dp))
-                        Button(onClick = { ClaudeSettings.setKey(context, keyText); keyText = ""; hasKey = ClaudeSettings.hasKey(context); onChanged() },
+                        Button(onClick = { ClaudeSettings.setKey(context, keyText); keyField.clearText(); hasKey = ClaudeSettings.hasKey(context); onChanged() },
                             enabled = keyText.trim().length > 20) { Text("Save key") }
                     }
                     RowDivider()

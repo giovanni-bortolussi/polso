@@ -91,7 +91,5 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/polso_widget_info" />
         </receiver>
 
-        <!-- Shows the widget inside the app; used for screenshots on an emulator. -->
-        <activity android:name=".WidgetPreviewActivity" android:exported="true" android:theme="@style/PolsoTheme" />
     </application>
 </manifest>

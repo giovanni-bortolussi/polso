@@ -142,13 +142,13 @@ private fun NumberDialog(title: String, value: Int, min: Int, max: Int, unit: St
 
 /** The words of a goal, typed straight into a white card. */
 @Composable
-private fun WordsCard(text: String, onText: (String) -> Unit, hint: String) {
+private fun WordsCard(field: androidx.compose.foundation.text.input.TextFieldState, hint: String) {
     val cs = MaterialTheme.colorScheme
     ListGroup {
         Box(Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(16.dp)) {
-            if (text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, lineHeight = 22.sp, color = Muted)
+            if (field.text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, lineHeight = 22.sp, color = Muted)
             androidx.compose.foundation.text.BasicTextField(
-                text, onText, textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = 15.sp, lineHeight = 22.sp, color = cs.onSurface),
+                state = field, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences), textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = 15.sp, lineHeight = 22.sp, color = cs.onSurface),
                 cursorBrush = SolidColor(cs.onSurface), modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -176,7 +176,8 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
     var date by remember { mutableStateOf(if (old?.type == GoalType.RACE) old.date else null) }
     var weekly by remember { mutableIntStateOf(if (old?.type == GoalType.WEEKLY_KM) (old.km ?: 25.0).roundToInt() else 25) }
     var paceSec by remember { mutableIntStateOf(if (old?.type == GoalType.PACE) old.seconds ?: 360 else 360) }
-    var note by remember { mutableStateOf(old?.note ?: "") }
+    val noteField = androidx.compose.foundation.text.input.rememberTextFieldState(old?.note ?: "")
+    val note = noteField.text.toString()
     var dialog by remember { mutableStateOf<String?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
 
@@ -259,7 +260,7 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
             }
         }
         item { GroupLabel(if (type == GoalType.OTHER) "Your goal, in your own words" else "In your own words (optional)") }
-        item { WordsCard(note, { note = it }, "For example: first half marathon, I want to finish strong and not injured.") }
+        item { WordsCard(noteField, "For example: first half marathon, I want to finish strong and not injured.") }
         goal?.takeIf { it.type == GoalType.RACE }?.let { g ->
             item {
                 val pace = ((g.seconds ?: 0) / (g.km ?: 1.0)).toInt()

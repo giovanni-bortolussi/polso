@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -271,3 +272,4 @@ internal fun ModelBy(model: String?, modifier: Modifier = Modifier, at: java.tim
     Text(parts.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = Muted, maxLines = 1,
         modifier = modifier.padding(start = if (end) 0.dp else 6.dp, end = if (end) 6.dp else 0.dp, top = 4.dp))
 }
+

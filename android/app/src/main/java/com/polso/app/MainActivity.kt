@@ -142,7 +142,7 @@ fun tabIcon(t: Tab) = when (t) { Tab.COACH -> SparkleIcon; Tab.TRENDS -> TrendIc
 /**
  * Polso's pages as a stack: Coach at the bottom, each page opened on top of the one it was opened from.
  * Keys: "coach", "trends", "detail:<SERIES>", "settings", "claude", "goal", "profile",
- * and the smaller pages "knows", "apps", "sees", "requests", "advanced", "morning", "privacy", "whoop".
+ * and the smaller pages "knows", "apps", "sees", "requests", "advanced", "morning", "privacy", "whoop", "garmin".
  */
 private fun startStack(launch: Intent?): List<String> = buildList {
     add("coach")
@@ -452,7 +452,7 @@ private fun Page(
         key == "settings" -> SettingsScreen(
             days, today, goal, profile,
             onBack = back, onGoal = { go("goal") }, onProfile = { go("profile") }, onCoach = { go("claude") },
-            onMorning = { go("morning") }, onKnows = { go("knows") }, onApps = { go("apps") }, onWhoop = { go("whoop") },
+            onMorning = { go("morning") }, onKnows = { go("knows") }, onApps = { go("apps") }, onWhoop = { go("whoop") }, onGarmin = { go("garmin") },
             updated = updated, refreshing = loading, onRefresh = onRefresh,
             onAccess = { openHealthConnectSettings(context) }, onPrivacy = { go("privacy") },
         )
@@ -462,6 +462,7 @@ private fun Page(
         key == "knows" -> KnowsScreen(onBack = back)
         key == "apps" -> AppsScreen(days, updated, onBack = back)
         key == "whoop" -> WhoopScreen(whoopNote.value, onBack = back)
+        key == "garmin" -> GarminScreen(onBack = back)
         key == "sees" -> AiSeesScreen(days, today, onBack = back)
         key == "requests" -> RequestsScreen(onBack = back)
         key == "advanced" -> CoachAdvancedScreen(onBack = back)

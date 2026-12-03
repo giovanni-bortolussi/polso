@@ -1,0 +1,108 @@
+package com.polso.app
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+
+/** Settings › Garmin: your own Personal API key, and a test read of your latest activities. */
+@Composable
+fun GarminScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var version by remember { mutableStateOf(0) }
+    val hasKey = remember(version) { Garmin.hasKey(context) }
+    var key by remember { mutableStateOf("") }
+    var testing by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<Garmin.Test?>(null) }
+    var copied by remember { mutableStateOf(false) }
+
+    fun runTest() {
+        testing = true; result = null
+        scope.launch { result = Garmin.test(context); testing = false }
+    }
+
+    SubPage("Garmin", onBack) {
+        item { Hint("Reads your runs straight from Garmin, with heart rate, cadence and training effect, which Health Connect doesn't get. " +
+            "It uses your own Garmin Personal API key, so nothing goes through a Polso server.") }
+
+        item { GroupLabel("1. Your key") }
+        item {
+            ListGroup {
+                Column(Modifier.padding(16.dp)) {
+                    Text("On Garmin Connect in a browser, open your account settings, find Personal API, create a key and copy it. Pick the longest life it offers.",
+                        style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
+                    TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Garmin.KEY_PAGE))) } },
+                        contentPadding = PaddingValues(0.dp)) { Text("Open Garmin Connect settings") }
+                    OutlinedTextField(key, { key = it }, label = { Text(if (hasKey) "API key (saved, paste to change)" else "API key") },
+                        singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
+                    FilledTonalButton(onClick = { Garmin.setKey(context, key); key = ""; version++; runTest() },
+                        enabled = key.isNotBlank(), modifier = Modifier.padding(top = 8.dp)) { Text("Save and test") }
+                }
+            }
+        }
+        item { Hint("The key is locked in this phone's Keystore and is only ever sent to Garmin.") }
+
+        if (hasKey) {
+            item { GroupLabel("2. Test") }
+            item {
+                ListGroup {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(when {
+                            testing -> "Asking Garmin…"
+                            result == null -> "Reads your 5 latest activities. Nothing is saved yet."
+                            result!!.ok -> "Garmin works."
+                            else -> "Something went wrong."
+                        }, style = MaterialTheme.typography.bodyMedium)
+                        Button(onClick = { runTest() }, enabled = !testing, modifier = Modifier.padding(top = 8.dp)) { Text(if (testing) "Testing…" else "Test again") }
+                    }
+                    result?.lines?.forEach { (title, text) ->
+                        RowDivider()
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Text(title, style = MaterialTheme.typography.labelMedium, color = Muted)
+                            Text(text, style = MaterialTheme.typography.bodyLarge, lineHeight = 21.sp,
+                                color = if (result?.ok == false && title == result?.lines?.last()?.first) BadColor else MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                    result?.fields?.takeIf { it.isNotEmpty() }?.let { f ->
+                        RowDivider()
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Text("What Garmin sends for each activity (names only, no values)", style = MaterialTheme.typography.labelMedium, color = Muted)
+                            Text(f, style = MaterialTheme.typography.bodySmall, lineHeight = 17.sp)
+                            TextButton(onClick = {
+                                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Garmin fields", f))
+                                copied = true
+                            }, contentPadding = PaddingValues(0.dp)) { Text(if (copied) "Copied" else "Copy the list") }
+                        }
+                    }
+                }
+            }
+            item {
+                TextButton(onClick = { Garmin.remove(context); result = null; version++ }) { Text("Remove Garmin from Polso", color = BadColor) }
+            }
+        }
+    }
+}

@@ -165,9 +165,9 @@ fun DetailScreen(m: Series, days: List<Day>, today: LocalDate, onBack: () -> Uni
                     Row(Modifier.clip(CircleShape).background(CardColor.copy(alpha = 0.8f)).padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(8.dp).background(if (s == Spot.UNKNOWN) Muted else spotColor(s), CircleShape))
-                        Text("  $txt", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = col)
+                        Text("  $txt", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = col)
                     }
-                    if (latest != null) Text("  ${ago(latest.date, today)}", fontSize = 13.sp, color = ink.copy(alpha = 0.6f))
+                    if (latest != null) Text("  ${ago(latest.date, today)}", style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.6f))
                 }
                 Spacer(Modifier.height(10.dp))
                 val big = v?.let { m.format(it) } ?: "No data"
@@ -177,12 +177,12 @@ fun DetailScreen(m: Series, days: List<Day>, today: LocalDate, onBack: () -> Uni
                         else withStyle(SpanStyle(fontSize = 24.sp, fontWeight = FontWeight.SemiBold)) { append(ch) }
                     }
                 }, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, lineHeight = 58.sp)
-                n?.let { Text("Your normal ${m.format(it.low)} – ${m.format(it.high)}", fontSize = 14.sp, color = ink.copy(alpha = 0.65f)) }
+                n?.let { Text("Your normal ${m.format(it.low)} – ${m.format(it.high)}", style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.65f)) }
                 if (v != null && avg30 != null) {
                     val d = v - avg30
                     val good = m != Series.WEIGHT && abs(d) > 1e-6 && (if (m.lowerIsBetter) d < 0 else d > 0)
                     val bad = m != Series.WEIGHT && abs(d) > 1e-6 && !good
-                    Text("vs your average: ${diffText(m, d)} ${if (d >= 0) "↑" else "↓"}", fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                    Text("vs your average: ${diffText(m, d)} ${if (d >= 0) "↑" else "↓"}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
                         color = when { good -> GoodText; bad -> BadColor; else -> ink.copy(alpha = 0.65f) }, modifier = Modifier.padding(top = 2.dp))
                 }
             }
@@ -208,7 +208,7 @@ fun DetailScreen(m: Series, days: List<Day>, today: LocalDate, onBack: () -> Uni
                             containerColor = cs.surfaceContainerHigh, contentColor = Muted, checkedContainerColor = cs.primary, checkedContentColor = cs.onPrimary,
                         ),
                     ) {
-                        Text(p.label, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                        Text(p.label, style = MaterialTheme.typography.bodyMedium, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
                     }
                 }
             }
@@ -221,13 +221,13 @@ fun DetailScreen(m: Series, days: List<Day>, today: LocalDate, onBack: () -> Uni
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp, end = 40.dp)) {
                     val first = if (period.weekly) "13 weeks ago" else today.minusDays(period.days - 1L).format(shortFmt)
                     val mid = if (period.weekly) "7 weeks ago" else today.minusDays(period.days / 2L).format(shortFmt)
-                    Text(first, fontSize = 11.sp, color = Muted, modifier = Modifier.weight(1f))
-                    Text(mid, fontSize = 11.sp, color = Muted, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    Text(if (period.weekly) "this week" else "today", fontSize = 11.sp, color = Muted, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                    Text(first, style = MaterialTheme.typography.labelSmall, color = Muted, modifier = Modifier.weight(1f))
+                    Text(mid, style = MaterialTheme.typography.labelSmall, color = Muted, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text(if (period.weekly) "this week" else "today", style = MaterialTheme.typography.labelSmall, color = Muted, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                 }
                 Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     @Composable fun dot(c: Color, t: String) = Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).background(c, CircleShape)); Text(" $t", fontSize = 12.sp, color = Muted)
+                        Box(Modifier.size(8.dp).background(c, CircleShape)); Text(" $t", style = MaterialTheme.typography.labelMedium, color = Muted)
                     }
                     dot(SoftGood, "normal"); dot(GoodColor, "better"); dot(BadColor, "worse")
                     if (m in farGoodIsOdd) dot(Warn, "worth a look")
@@ -257,8 +257,8 @@ fun DetailScreen(m: Series, days: List<Day>, today: LocalDate, onBack: () -> Uni
                 Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.tertiaryContainer).padding(16.dp)) {
                     Icon(SparkleIcon, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp).padding(top = 2.dp))
                     Column(Modifier.padding(start = 10.dp)) {
-                        Text("What the coach says", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f))
-                        Text(c, fontSize = 15.sp, lineHeight = 21.sp, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        Text("What the coach says", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f))
+                        Text(c, style = MaterialTheme.typography.bodyLarge, lineHeight = 21.sp, color = MaterialTheme.colorScheme.onTertiaryContainer)
                     }
                 }
             }
@@ -269,11 +269,11 @@ fun DetailScreen(m: Series, days: List<Day>, today: LocalDate, onBack: () -> Uni
             val turn by animateFloatAsState(if (meansOpen) 180f else 0f, label = "turn")
             ListGroup {
                 Row(Modifier.fillMaxWidth().clickable { meansOpen = !meansOpen }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("What it means", fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    Text("What it means", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                     Icon(Icons.Filled.KeyboardArrowDown, contentDescription = if (meansOpen) "Close" else "Open", tint = Muted, modifier = Modifier.rotate(turn))
                 }
                 AnimatedVisibility(meansOpen) {
-                    Text(m.means, fontSize = 15.sp, lineHeight = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text(m.means, style = MaterialTheme.typography.bodyLarge, lineHeight = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
                 }
             }
@@ -284,8 +284,8 @@ fun DetailScreen(m: Series, days: List<Day>, today: LocalDate, onBack: () -> Uni
 @Composable
 private fun Tile(label: String, value: String, modifier: Modifier) {
     Column(modifier.clip(MaterialTheme.shapes.large).background(CardColor).padding(horizontal = 12.dp, vertical = 12.dp)) {
-        Text(label, fontSize = 12.sp, color = Muted, maxLines = 1)
-        Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 19.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Muted, maxLines = 1)
+        Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 19.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

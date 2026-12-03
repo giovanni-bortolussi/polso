@@ -75,8 +75,8 @@ internal fun pace(sec: Int) = "${sec / 60}:${"%02d".format(sec % 60)} /km"
 @Composable
 internal fun Section(text: String, right: String? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 10.dp)) {
-        Text(text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
-        right?.let { Text(it, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Muted) }
+        Text(text, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.weight(1f))
+        right?.let { Text(it, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, color = Muted) }
     }
 }
 
@@ -104,7 +104,7 @@ internal fun SourceChip(text: String) {
     val c = sourceColor(text)
     val dark = MaterialTheme.colorScheme.background.red < 0.5f
     Text(
-        text, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+        text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
         color = if (dark) c else androidx.compose.ui.graphics.lerp(c, Color.Black, 0.25f),
         modifier = Modifier.background(c.copy(alpha = if (dark) 0.2f else 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 1.dp),
     )
@@ -149,7 +149,7 @@ internal fun spotText(s: Spot, n: Normal?): Pair<String, Color> = when {
 @Composable
 fun MessageScreen(title: String, text: String) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
         Spacer(Modifier.height(8.dp)); Text(text, color = Muted)
     }
 }
@@ -157,7 +157,7 @@ fun MessageScreen(title: String, text: String) {
 @Composable
 fun ConnectScreen(onConnect: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text("Polso", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+        Text("Polso", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
         Spacer(Modifier.height(8.dp))
         Text("Polso reads what your watch and apps put into Health Connect, learns your normal, and tells you what it means. " +
             "Everything stays on this phone.", color = Muted)
@@ -174,8 +174,8 @@ internal fun NoCreditBanner() {
         Modifier.fillMaxWidth().padding(bottom = 8.dp).background(Warn.copy(alpha = 0.18f), RoundedCornerShape(10.dp)).padding(10.dp),
     ) {
         Text("Your Claude credit has run out", fontWeight = FontWeight.Bold, color = WarnText)
-        Text("Add credit in the Claude Console. The coach works again as soon as it is topped up.", fontSize = 13.sp)
-        Text("Open Claude Console billing ›", color = WarnText, fontWeight = FontWeight.Bold, fontSize = 13.5.sp,
+        Text("Add credit in the Claude Console. The coach works again as soon as it is topped up.", style = MaterialTheme.typography.bodySmall)
+        Text("Open Claude Console billing ›", color = WarnText, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(6.dp)).clickable {
                 runCatching {
                     ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
@@ -211,7 +211,7 @@ internal fun GoalBars(values: List<Double>, goal: Double?, colors: List<Color>, 
         }
         drawLine(labelColor.copy(alpha = 0.3f), Offset(0f, size.height), Offset(size.width, size.height), 1f)
     }
-    Text(sel?.let { labels.getOrNull(it) } ?: "Tap a bar to see its value", fontSize = 13.sp,
+    Text(sel?.let { labels.getOrNull(it) } ?: "Tap a bar to see its value", style = MaterialTheme.typography.bodySmall,
         fontWeight = if (sel != null) FontWeight.Bold else FontWeight.Normal, color = if (sel != null) MaterialTheme.colorScheme.onSurface else Muted)
 }
 

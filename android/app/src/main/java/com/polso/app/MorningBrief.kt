@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -292,11 +293,11 @@ fun MorningInvite() {
     val a = access ?: return
     if (closed || !MorningBrief.on(context) || !a.available || (a.background && a.notifications)) return
     Box14 {
-        Text("Get your note when you wake up", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("Get your note when you wake up", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         Text("Between 7 and 10, as soon as your watch sends last night's sleep, the coach can write today's note and let you know. " +
             "Health Connect will ask you to let Polso read your data while it's closed. It still only reads, and nothing else changes.",
-            fontSize = 14.sp, lineHeight = 20.sp, color = Muted)
+            style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp, color = Muted)
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = ask) { Text("Turn it on") }
@@ -337,7 +338,7 @@ fun MorningSettings() {
             Text(if (ClaudeSettings.hasKey(context)) "Gemini Nano only works while Polso is open, so the morning note is written by Claude with your saved key. " +
                     "Remove the key in Coach AI if you'd rather not."
                 else "Gemini Nano only works while Polso is open, so Polso tells you when your sleep is in, and the note is written when you tap.",
-                fontSize = 13.sp, lineHeight = 18.sp, color = Muted, modifier = Modifier.padding(16.dp))
+                style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted, modifier = Modifier.padding(16.dp))
         }
     }
 }

@@ -84,7 +84,7 @@ private fun EditorPage(title: String, onBack: () -> Unit, save: String, canSave:
             onClick = onSave, enabled = canSave, shape = MaterialTheme.shapes.large,
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).height(54.dp),
-        ) { Text(save, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+        ) { Text(save, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
     }
 }
 
@@ -92,9 +92,9 @@ private fun EditorPage(title: String, onBack: () -> Unit, save: String, canSave:
 @Composable
 private fun Wheel(label: String, value: String, onUp: () -> Unit, onDown: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, fontSize = 12.sp, color = Muted)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Muted)
         IconButton(onClick = onUp) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "More $label") }
-        Text(value, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+        Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             modifier = Modifier.clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 6.dp))
         IconButton(onClick = onDown) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Less $label") }
     }
@@ -146,7 +146,7 @@ private fun WordsCard(text: String, onText: (String) -> Unit, hint: String) {
     val cs = MaterialTheme.colorScheme
     ListGroup {
         Box(Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(16.dp)) {
-            if (text.isEmpty()) Text(hint, fontSize = 15.sp, lineHeight = 22.sp, color = Muted)
+            if (text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, lineHeight = 22.sp, color = Muted)
             androidx.compose.foundation.text.BasicTextField(
                 text, onText, textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = 15.sp, lineHeight = 22.sp, color = cs.onSurface),
                 cursorBrush = SolidColor(cs.onSurface), modifier = Modifier.fillMaxWidth(),
@@ -192,11 +192,11 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
         // Where you stand on the goal you have now.
         if (status != null) item {
             Box14 {
-                Text(status.goal.title(), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                if (status.subtitle.isNotBlank()) Text(status.subtitle, fontSize = 13.sp, color = Muted)
+                Text(status.goal.title(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (status.subtitle.isNotBlank()) Text(status.subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
                 status.progress.forEach { p ->
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                        Text(p.label, fontSize = 14.sp, modifier = Modifier.weight(1f)); Text(p.value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(p.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)); Text(p.value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     }
                     p.share?.let {
                         LinearProgressIndicator(progress = { it.toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(6.dp).clip(CircleShape),
@@ -219,8 +219,8 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
                             ) {
                                 Icon(t.icon(), contentDescription = null, modifier = Modifier.size(22.dp), tint = if (on) MaterialTheme.colorScheme.primary else Muted)
                                 Spacer(Modifier.height(8.dp))
-                                Text(t.label(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                Text(t.line(), fontSize = 12.5.sp, color = Muted)
+                                Text(t.label(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text(t.line(), style = MaterialTheme.typography.labelMedium, color = Muted)
                             }
                         }
                     }
@@ -234,7 +234,7 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
                     when (type) {
                         GoalType.RACE -> {
                             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp)) {
-                                Text("Distance", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                Text("Distance", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
                                     listOf(5.0 to "5K", 10.0 to "10K", 21.0975 to "Half", 42.195 to "Marathon").forEach { (d, t) -> Chip(t, dist == d) { dist = d } }
                                 }
@@ -248,7 +248,7 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
                         GoalType.WEEKLY_KM -> ListRow("Weekly distance", "Monday to Sunday, all your runs together") {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 StepButton("−") { weekly = (weekly - 1).coerceAtLeast(1) }
-                                Text("$weekly km", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.width(64.dp))
+                                Text("$weekly km", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.width(64.dp))
                                 StepButton("+") { weekly = (weekly + 1).coerceAtMost(200) }
                             }
                         }
@@ -266,14 +266,14 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
                 val wk = ((g.km ?: 0.0) * 1.2).coerceIn(15.0, 60.0).let { (it / 5).toInt() * 5 }
                 Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.tertiaryContainer).padding(14.dp)) {
                     Icon(SparkleIcon, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(16.dp).padding(top = 2.dp))
-                    Text("  Target pace ${paceText(pace)} · about $wk km a week", fontSize = 14.sp, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                    Text("  Target pace ${paceText(pace)} · about $wk km a week", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
                 }
             }
         }
         if (old != null) item {
             Spacer(Modifier.height(8.dp))
             ListGroup {
-                Text("Remove goal", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = BadColor,
+                Text("Remove goal", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = BadColor,
                     modifier = Modifier.fillMaxWidth().clickable { confirmRemove = true }.padding(horizontal = 16.dp, vertical = 14.dp))
             }
         }
@@ -311,7 +311,7 @@ private fun StepButton(text: String, onClick: () -> Unit) {
         colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface),
         modifier = Modifier.semantics { contentDescription = if (text == "+") "Increase" else "Decrease" },
     ) {
-        Text(text, fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clearAndSetSemantics {})
+        Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium, modifier = Modifier.clearAndSetSemantics {})
     }
 }
 

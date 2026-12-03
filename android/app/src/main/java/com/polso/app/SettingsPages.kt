@@ -69,7 +69,7 @@ internal fun SubPage(title: String, onBack: () -> Unit, content: androidx.compos
 /** A grey line of explanation under a group. */
 @Composable
 internal fun Hint(text: String) {
-    Text(text, fontSize = 12.5.sp, lineHeight = 18.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+    Text(text, style = MaterialTheme.typography.labelMedium, lineHeight = 18.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
 }
 
 /* ---------------- Settings ---------------- */
@@ -131,8 +131,8 @@ fun SettingsScreen(
         }
         item {
             Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (refreshing) "Refreshing…" else updated?.let { "Updated $it." } ?: "Not read yet.", fontSize = 12.5.sp, color = Muted)
-                if (!refreshing) TextButton(onClick = onRefresh, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Refresh now", fontSize = 12.5.sp) }
+                Text(if (refreshing) "Refreshing…" else updated?.let { "Updated $it." } ?: "Not read yet.", style = MaterialTheme.typography.labelMedium, color = Muted)
+                if (!refreshing) TextButton(onClick = onRefresh, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Refresh now", style = MaterialTheme.typography.labelMedium) }
             }
         }
         item { GroupLabel("Privacy") }
@@ -211,9 +211,9 @@ fun PrivacyScreen(
 private fun DangerRow(title: String, value: String, enabled: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (enabled) BadColor else Muted, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = if (enabled) BadColor else Muted, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
-        Text(value, fontSize = 14.sp, color = Muted)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = Muted)
     }
 }
 
@@ -259,14 +259,14 @@ fun AiSeesScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit) {
         item {
             ListGroup {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${text.length} characters · ${ClaudeSettings.brainTitle(context)}", fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
+                    Text("${text.length} characters · ${ClaudeSettings.brainTitle(context)}", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.weight(1f))
                     TextButton(onClick = {
                         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("What the AI sees", text))
                         copied = true
                     }) { Text(if (copied) "Copied" else "Copy") }
                 }
                 SelectionContainer {
-                    Text(text, fontSize = 12.5.sp, lineHeight = 18.sp, fontFamily = FontFamily.Monospace,
+                    Text(text, style = MaterialTheme.typography.labelMedium, lineHeight = 18.sp, fontFamily = FontFamily.Monospace,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth()
                             .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.small).padding(12.dp))
                 }
@@ -290,12 +290,12 @@ fun RequestsScreen(onBack: () -> Unit) {
                     if (i > 0) RowDivider()
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(s.at, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            Text("%,d characters sent".format(Locale.ENGLISH, s.chars), fontSize = 12.5.sp, color = Muted)
+                            Text(s.at, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text("%,d characters sent".format(Locale.ENGLISH, s.chars), style = MaterialTheme.typography.labelMedium, color = Muted)
                         }
                         ModelPill(s.model)
                         Text(when { s.model == Nano.TITLE -> "free"; s.usd > 0 -> "$" + "%.3f".format(Locale.ENGLISH, s.usd); else -> "failed" },
-                            fontSize = 13.sp, color = if (s.usd <= 0 && s.model != Nano.TITLE) BadColor else Muted,
+                            style = MaterialTheme.typography.bodySmall, color = if (s.usd <= 0 && s.model != Nano.TITLE) BadColor else Muted,
                             textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(64.dp))
                     }
                 }
@@ -348,8 +348,8 @@ fun KnowsScreen(onBack: () -> Unit) {
                         Row(Modifier.fillMaxWidth().clickable { editing = f }.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(f.text, fontSize = 15.5.sp, lineHeight = 21.sp)
-                                Text(listOfNotNull(f.added?.format(dayFmt), Facts.sourceText(f)).joinToString(" · "), fontSize = 12.5.sp, color = Muted)
+                                Text(f.text, style = MaterialTheme.typography.bodyLarge, lineHeight = 21.sp)
+                                Text(listOfNotNull(f.added?.format(dayFmt), Facts.sourceText(f)).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = Muted)
                             }
                             IconButton(onClick = { Facts.delete(context, f.id); version++ }) {
                                 Icon(Icons.Filled.Close, contentDescription = "Remove", tint = Muted, modifier = Modifier.size(18.dp))
@@ -366,9 +366,9 @@ fun KnowsScreen(onBack: () -> Unit) {
                 (if (allHistory) history else history.take(10)).forEachIndexed { i, h ->
                     if (i > 0) RowDivider()
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        Text("${Facts.byText(h.by)} ${h.action} · ${h.at.format(whenFmt)}", fontSize = 12.5.sp, color = Muted)
-                        Text(h.text, fontSize = 14.5.sp, lineHeight = 20.sp)
-                        h.before?.let { Text("Before: $it", fontSize = 12.5.sp, color = Muted) }
+                        Text("${Facts.byText(h.by)} ${h.action} · ${h.at.format(whenFmt)}", style = MaterialTheme.typography.labelMedium, color = Muted)
+                        Text(h.text, style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
+                        h.before?.let { Text("Before: $it", style = MaterialTheme.typography.labelMedium, color = Muted) }
                     }
                 }
                 if (history.size > 10) { RowDivider(); TextButton(onClick = { allHistory = !allHistory }, modifier = Modifier.padding(horizontal = 4.dp)) {
@@ -386,7 +386,7 @@ fun KnowsScreen(onBack: () -> Unit) {
             text = {
                 Column {
                     OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
-                    Text(listOfNotNull(f.added?.format(whenFmt), Facts.sourceText(f)).joinToString(" · "), fontSize = 12.5.sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
+                    Text(listOfNotNull(f.added?.format(whenFmt), Facts.sourceText(f)).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
                 }
             },
             confirmButton = { TextButton(onClick = { Facts.edit(context, f.id, text); editing = null; version++ }, enabled = text.isNotBlank()) { Text("Save") } },

@@ -70,8 +70,8 @@ private fun WriterChoice(title: String, sub: String, chosen: Boolean, onClick: (
             colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.onSurface))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(sub, fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Text(sub, style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted)
         }
     }
 }
@@ -140,7 +140,7 @@ fun CoachAiScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onChang
                         else LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp).height(6.dp).clip(CircleShape),
                             color = GoodColor, trackColor = MaterialTheme.colorScheme.surfaceContainerHigh)
                     }
-                    dlError?.let { Text(it, fontSize = 13.sp, color = BadColor, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) }
+                    dlError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = BadColor, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) }
                     if (nanoState == Nano.State.DOWNLOADABLE && prog == null) {
                         RowDivider()
                         TextButton(onClick = { Nano.startDownload() }, modifier = Modifier.padding(horizontal = 4.dp)) { Text("Download Gemini Nano") }
@@ -168,9 +168,9 @@ fun CoachAiScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onChang
                             TextButton(onClick = { ClaudeSettings.setKey(context, null); hasKey = false; onChanged() }) { Text("Remove", color = BadColor) }
                         }
                     } else Column(Modifier.padding(16.dp)) {
-                        Text("Your key", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text("Your key", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                         Text("Create one in the Claude Console (console.anthropic.com → API keys) and paste it here. Set a monthly spend limit there too.",
-                            fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
+                            style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted)
                         Spacer(Modifier.height(10.dp))
                         OutlinedTextField(keyText, { keyText = it }, singleLine = true, placeholder = { Text("sk-ant-…") }, modifier = Modifier.fillMaxWidth(),
                             visualTransformation = PasswordVisualTransformation(), shape = MaterialTheme.shapes.medium)
@@ -186,7 +186,7 @@ fun CoachAiScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onChang
                         DropdownMenu(menu, { menu = false }, shape = MaterialTheme.shapes.medium, containerColor = CardColor) {
                             Model.entries.reversed().forEach { m ->
                                 DropdownMenuItem(
-                                    text = { Column { Text("Claude ${m.title}", fontWeight = FontWeight.Medium); Text(m.cost.replaceFirstChar { it.uppercase() }, fontSize = 12.5.sp, color = Muted) } },
+                                    text = { Column { Text("Claude ${m.title}", fontWeight = FontWeight.Medium); Text(m.cost.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium, color = Muted) } },
                                     trailingIcon = { if (model == m) Icon(Icons.Filled.Check, contentDescription = "Chosen") },
                                     onClick = { model = m; ClaudeSettings.setModel(context, m); menu = false; onChanged() },
                                 )
@@ -236,9 +236,9 @@ fun CoachAdvancedScreen(onBack: () -> Unit) {
                     var ws by remember { mutableStateOf(ClaudeSettings.workspace(context)) }
                     var saved by remember { mutableStateOf(false) }
                     Column(Modifier.padding(16.dp)) {
-                        Text("Workspace ID (optional)", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text("Workspace ID (optional)", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                         Text("Only needed if Claude says your key isn't inside a workspace. A workspace is a folder for your keys in the Claude Console. " +
-                            "To make one: open the workspaces page, tap Create workspace, then copy its ID (it starts with wrkspc_) and paste it here.", fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
+                            "To make one: open the workspaces page, tap Create workspace, then copy its ID (it starts with wrkspc_) and paste it here.", style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted)
                         val uri = androidx.compose.ui.platform.LocalUriHandler.current
                         TextButton(onClick = { runCatching { uri.openUri("https://platform.claude.com/settings/workspaces") } },
                             contentPadding = PaddingValues(horizontal = 0.dp)) { Text("Open workspaces in the Claude Console") }

@@ -34,7 +34,7 @@ The images in `docs/images/` use the app's sample data, never real health data. 
     adb install -r android/app/build/outputs/apk/debug/app-debug.apk
     adb shell appwidget grantbind --package com.polso.app
     adb shell am start -n com.polso.app/.MainActivity --ez demo true                  # Coach
-    adb shell am start -n com.polso.app/.MainActivity --ez demo true --es tab TRENDS  # Trends
+    adb shell am start -n com.polso.app/.MainActivity --ez demo true --es page data   # What is on this phone
     adb shell am start -n com.polso.app/.WidgetPreviewActivity --ez demo true         # widget
     adb shell cmd uimode night yes                                                     # dark theme
 

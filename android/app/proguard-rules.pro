@@ -5,3 +5,5 @@
 -dontwarn java.beans.**
 -dontwarn javax.annotation.**
 -dontwarn org.slf4j.**
+# An annotation used only while the SDK's own libraries were built; it is not needed on the phone.
+-dontwarn com.google.auto.value.**

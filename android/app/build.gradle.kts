@@ -51,7 +51,7 @@ android {
     buildFeatures { compose = true }
     // The data layer (clean tables, summary, lookups, charts) is plain Kotlin kept in android/core, so it can be tested on any computer
     // without a phone. The app compiles those same files as part of itself.
-    sourceSets { getByName("main") { java.srcDir("../core/src/main/kotlin") } }
+    sourceSets { getByName("main") { kotlin.srcDir("../core/src/main/kotlin") } }
     packaging {
         resources {
             excludes += setOf(

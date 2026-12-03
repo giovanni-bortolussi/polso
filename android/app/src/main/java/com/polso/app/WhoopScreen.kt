@@ -63,12 +63,15 @@ fun WhoopScreen(signInNote: String?, onBack: () -> Unit) {
                     }
                     TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Whoop.DEV_SITE))) } },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Open the WHOOP developer site") }
-                    OutlinedTextField(id, { id = it }, label = { Text("Client ID") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
+                    val idOk = id.isBlank() || Whoop.looksLikeId(id)
+                    OutlinedTextField(id, { id = it }, label = { Text("Client ID") }, singleLine = true, isError = !idOk,
+                        supportingText = if (idOk) null else ({ Text("That doesn't look like a WHOOP Client ID (8-4-4-4-12 letters and digits). Clear the field and paste it again.") }),
+                        modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
                     OutlinedTextField(secret, { secret = it }, label = { Text(if (Whoop.hasSecret(context)) "Client secret (saved, paste to change)" else "Client secret") },
                         singleLine = true, visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp), shape = MaterialTheme.shapes.medium)
                     FilledTonalButton(onClick = { Whoop.setApp(context, id, secret); secret = ""; version++ },
-                        enabled = id.isNotBlank() && (secret.isNotBlank() || Whoop.hasSecret(context)),
+                        enabled = Whoop.looksLikeId(id) && (secret.isNotBlank() || Whoop.hasSecret(context)),
                         modifier = Modifier.padding(top = 8.dp)) { Text("Save") }
                 }
             }

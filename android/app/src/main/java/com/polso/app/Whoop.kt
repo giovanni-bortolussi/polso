@@ -41,8 +41,12 @@ object Whoop {
 
     fun clientId(c: Context) = p(c).getString("client_id", "")!!
     fun hasSecret(c: Context) = Vault.get(c, "whoop_secret") != null
+    /** Keeps only the characters a Client ID can have: a copy from a phone browser can carry hidden ones. */
+    fun cleanId(id: String) = id.filter { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' || it == '-' }.lowercase(Locale.ENGLISH)
+    /** WHOOP Client IDs look like 57b50bf7-0b76-43c7-8609-b1ec1757d15e. Catches a half-pasted or doubled ID before WHOOP says "client does not exist". */
+    fun looksLikeId(id: String) = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}").matches(cleanId(id))
     fun setApp(c: Context, id: String, secret: String?) {
-        p(c).edit().putString("client_id", id.trim()).apply()
+        p(c).edit().putString("client_id", cleanId(id)).apply()
         if (!secret.isNullOrBlank()) Vault.put(c, "whoop_secret", secret.trim())
     }
     fun hasApp(c: Context) = clientId(c).isNotEmpty() && hasSecret(c)

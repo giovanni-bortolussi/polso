@@ -92,8 +92,12 @@ object ClaudeSettings {
     fun setKey(c: Context, key: String?) = Vault.put(c, "claude_key", key?.trim()?.takeIf { it.isNotEmpty() })
 
     /** Optional: the Console workspace to use, for keys made outside a workspace. */
-    fun workspace(c: Context) = p(c).getString("workspace", "")!!
-    fun setWorkspace(c: Context, w: String) = p(c).edit().putString("workspace", w.trim()).apply()
+    fun workspace(c: Context) = cleanWorkspace(p(c).getString("workspace", "")!!)
+    fun setWorkspace(c: Context, w: String) = p(c).edit().putString("workspace", cleanWorkspace(w)).apply()
+    /** Keeps only the characters a Workspace ID can have. A copy from a phone browser can carry hidden characters
+     *  (zero-width spaces, line breaks) that make the request fail before it ever reaches Claude. */
+    fun cleanWorkspace(w: String) = w.filter { it.isLetterOrDigit() && it.code < 128 || it == '_' || it == '-' }
+    fun looksLikeWorkspace(w: String) = cleanWorkspace(w).let { it.isEmpty() || it.startsWith("wrkspc_") }
 
     fun level(c: Context) = runCatching { Level.valueOf(p(c).getString("level", null)!!) }.getOrDefault(Level.OFF)
     fun setLevel(c: Context, l: Level) = p(c).edit().putString("level", l.name).apply()
@@ -230,14 +234,20 @@ object Claude {
 
     fun isNoCredit(e: Throwable): Boolean = (e.message ?: "").lowercase().let { "credit balance" in it || "billing" in it }
 
-    /** Turns an error into one line a person can act on. */
-    fun explain(e: Throwable): String {
+    /** Turns an error into one line a person can act on. Pass [context] so the advice can take the saved settings into account. */
+    fun explain(e: Throwable, context: Context? = null): String {
         val msg = (e.message ?: e.javaClass.simpleName)
+        val low = msg.lowercase()
+        val ws = context?.let { ClaudeSettings.workspace(it) }.orEmpty()
         return when {
-            "401" in msg || "authentication" in msg.lowercase() -> "Claude refused the key. Check it in the Claude Console and paste it again."
             isNoCredit(e) -> "Your Claude credit has run out. Add credit in the Claude Console, then try again."
-            "workspace" in msg.lowercase() -> "This key isn't inside a workspace. Paste your Workspace ID in Claude settings, " +
-                "or create the key from inside a workspace in the Claude Console."
+            // Only Claude's own "this key needs a workspace" answer. Other errors that mention a workspace are shown as they are.
+            "anthropic-workspace-id" in low || "not scoped to a workspace" in low -> if (ws.isEmpty())
+                "This key isn't inside a workspace. Paste your Workspace ID in Claude settings, " +
+                    "or create the key from inside a workspace in the Claude Console."
+            else "Claude didn't accept the Workspace ID saved in Claude settings. Copy it again from the key's page in the Claude Console " +
+                "(the Workspace ID row), paste it, tap Save, then try again. Claude said: ${msg.take(200)}"
+            "401" in msg || "authentication" in low -> "Claude refused the key. Check it in the Claude Console and paste it again."
             "429" in msg -> "Claude is busy or your limit is reached. Try again in a minute."
             e is java.net.UnknownHostException || e.cause is java.net.UnknownHostException -> "No internet connection."
             else -> "Claude didn't answer: ${msg.take(300)}"

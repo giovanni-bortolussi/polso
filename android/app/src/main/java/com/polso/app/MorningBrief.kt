@@ -162,7 +162,7 @@ object MorningBrief {
             // Nano first, in case Google ever lets it run in the background; then Claude if there's a key.
             if (nanoChosen) note = runCatching { Coach.note(c, days, today, nano = true, hint = hint) }.getOrNull()
             if (note == null && (!nanoChosen || ClaudeSettings.hasKey(c))) {
-                try { note = Coach.note(c, days, today, nano = false, hint = hint) } catch (e: Exception) { error = Claude.explain(e) }
+                try { note = Coach.note(c, days, today, nano = false, hint = hint) } catch (e: Exception) { error = Claude.explain(e, c) }
             }
             note?.let { n -> CoachStore.put(c, CoachStore.day(c, today).copy(note = n)) }
         } finally {

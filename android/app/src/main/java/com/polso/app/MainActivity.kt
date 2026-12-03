@@ -4,10 +4,22 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.key
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +27,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -76,8 +91,22 @@ val DarkColors = darkColorScheme(
 )
 
 class MainActivity : ComponentActivity() {
+    /**
+     * The intent that opened Polso, or the latest one: Polso runs as a single screen (launchMode singleTask), so a tap on the
+     * widget or a notification reaches this same screen instead of stacking another Coach on top (which made Back
+     * show Coach again before leaving the app).
+     */
+    private val opened = mutableStateOf<Intent?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        opened.value = intent
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        opened.value = intent
         enableEdgeToEdge()
         setContent {
             val dark = isSystemInDarkTheme()
@@ -88,7 +117,18 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark
                 }
             }
-            MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, typography = PolsoType) { PolsoApp() }
+            // Material 3 Expressive: springy motion and Polso's shape scale for every Material component.
+            // Colours come from the wallpaper (Material You) on Android 12 and later, like Pixel's own apps; Polso's calm neutrals before that.
+            // Green, red and the coach's note colours stay fixed everywhere, because they carry meaning.
+            val ctx = LocalContext.current
+            val scheme = when {
+                android.os.Build.VERSION.SDK_INT >= 31 -> if (dark) androidx.compose.material3.dynamicDarkColorScheme(ctx) else androidx.compose.material3.dynamicLightColorScheme(ctx)
+                else -> if (dark) DarkColors else LightColors
+            }
+            androidx.compose.material3.MaterialExpressiveTheme(
+                colorScheme = scheme, typography = PolsoType, shapes = PolsoShapes,
+                motionScheme = androidx.compose.material3.MotionScheme.expressive(),
+            ) { PolsoApp(opened.value) }
         }
     }
 }
@@ -97,40 +137,69 @@ enum class Tab(val label: String) { COACH("Coach"), TRENDS("Trends") }
 
 fun tabIcon(t: Tab) = when (t) { Tab.COACH -> SparkleIcon; Tab.TRENDS -> TrendIcon }
 
+/* ---------------- moving between pages ---------------- */
+
+/**
+ * Polso's pages as a stack: Coach at the bottom, each page opened on top of the one it was opened from.
+ * Keys: "coach", "trends", "detail:<SERIES>", "settings", "claude", "goal", "profile",
+ * and the smaller pages "knows", "apps", "sees", "requests", "advanced", "morning", "privacy".
+ */
+private fun startStack(launch: Intent?): List<String> = buildList {
+    add("coach")
+    if (launch?.getStringExtra("tab") == Tab.TRENDS.name) add("trends")
+    val page = launch?.getStringExtra("page")
+    when {
+        page == null -> {}
+        page.startsWith("detail:") -> if (runCatching { Series.valueOf(page.removePrefix("detail:")) }.isSuccess) add(page)
+        page == "settings" -> add("settings")
+        page in setOf("claude", "goal", "profile") -> { add("settings"); add(page) }
+    }
+}
+
+/** Material's emphasized easing: quick to start, long gentle landing. */
+private val EmphasizedDecelerate = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+private val EmphasizedAccelerate = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+
+/** Which move is playing between the top two pages. */
+private enum class Move { NONE, OPEN, BACK }
+
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun PolsoApp() {
+private fun PolsoApp(launch: Intent?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val launch = (context as? android.app.Activity)?.intent
+    /** The intent Polso was first started with; later ones (widget, notifications) arrive as [launch]. */
+    val first = remember { launch }
     /** Sample-data mode for screenshots: started with the "demo" extra, never by a normal tap. */
-    val demo = remember { launch?.getBooleanExtra("demo", false) == true }
-    val startPage = remember { launch?.getStringExtra("page") }
+    val demo = remember { first?.getBooleanExtra("demo", false) == true }
     /** Opened from the widget's "Ask your coach": Coach tab with the keyboard up. */
-    val askFocus = remember { launch?.getBooleanExtra("ask", false) == true }
+    val askFocus = remember(launch) { launch?.getBooleanExtra("ask", false) == true }
+    /** Opened from a "your note is waiting" notification: write today's note straight away. */
+    val autoNote = remember(launch) { launch?.getBooleanExtra("brief", false) == true }
     val sdk = remember { HealthConnectClient.getSdkStatus(context) }
     val client = remember { if (sdk == HealthConnectClient.SDK_AVAILABLE) HealthConnectClient.getOrCreate(context) else null }
 
     var allowed by remember { mutableStateOf<Boolean?>(null) }
     var days by remember { mutableStateOf<List<Day>?>(null) }
     var loading by remember { mutableStateOf(false) }
-    var tab by rememberSaveable { mutableStateOf(launch?.getStringExtra("tab")?.let { runCatching { Tab.valueOf(it) }.getOrNull() } ?: Tab.COACH) }
+    val stack = rememberSaveable(saver = listSaver<SnapshotStateList<String>, String>(save = { it.toList() }, restore = { it.toMutableStateList() })) {
+        startStack(launch).toMutableStateList()
+    }
+    // Opened again from the widget or a notification while Polso is open: go where that intent asks (a plain launcher tap keeps your place).
+    androidx.compose.runtime.LaunchedEffect(launch) {
+        if (launch !== first && launch != null && (launch.hasExtra("tab") || launch.hasExtra("page") || launch.hasExtra("ask") || launch.hasExtra("brief"))) {
+            stack.clear(); stack.addAll(startStack(launch))
+        }
+    }
     var focus by rememberSaveable { mutableStateOf(launch?.getStringExtra("focus")) }
-    var detail by rememberSaveable { mutableStateOf(startPage?.removePrefix("detail:")?.takeIf { startPage.startsWith("detail:") }?.let { runCatching { Series.valueOf(it) }.getOrNull() }) }
     /** Kept here so Trends stays where you were after you open a chart and come back. */
     val trendsList = androidx.compose.foundation.lazy.rememberLazyListState()
     var exportNote by remember { mutableStateOf<String?>(null) }
     var exportFile by remember { mutableStateOf<Uri?>(null) }
     var updated by remember { mutableStateOf<String?>(null) }
-    var settingsPage by rememberSaveable { mutableStateOf(startPage in setOf("settings", "claude", "goal", "profile")) }
-    var claudePage by rememberSaveable { mutableStateOf(startPage == "claude") }
-    var goalPage by rememberSaveable { mutableStateOf(startPage == "goal") }
     var goal by remember { mutableStateOf(Goals.load(context)) }
-    var profilePage by rememberSaveable { mutableStateOf(startPage == "profile") }
     var profile by remember { mutableStateOf(Profiles.load(context)) }
     var claudeOn by remember { mutableStateOf(ClaudeSettings.coachOn(context)) }
-    /** A page opened from Settings or Coach AI: "knows", "apps", "sees" or "requests". Back returns to the page below. */
-    var extra by rememberSaveable { mutableStateOf<String?>(null) }
 
     suspend fun reload() {
         if (demo) {
@@ -157,7 +226,8 @@ private fun PolsoApp() {
     // Read Health Connect again every time Polso comes back to the screen, and look whether Gemini Nano changed.
     LifecycleResumeEffect(Unit) {
         val job = scope.launch {
-            if (!demo) { NanoWatch.load(context); NanoWatch.schedule(context); runCatching { NanoWatch.check(context, notify = false) } }
+            runCatching { WidgetData.publishPreview(context) }
+            if (!demo) { MorningBrief.schedule(context); NanoWatch.load(context); NanoWatch.schedule(context); runCatching { NanoWatch.check(context, notify = false) } }
             reload()
         }
         onPauseOrDispose { job.cancel() }
@@ -168,29 +238,69 @@ private fun PolsoApp() {
     }
     fun askAccess() { client?.let { ask.launch(HealthExport.permissions(it) + HealthData.permissions) } }
 
-    val subPage = profilePage || goalPage || claudePage || extra != null
-    BackHandler(enabled = subPage || settingsPage || detail != null || tab != Tab.COACH) {
-        when {
-            extra != null -> extra = null
-            profilePage -> profilePage = false
-            goalPage -> goalPage = false
-            claudePage -> claudePage = false
-            detail != null -> detail = null
-            settingsPage -> settingsPage = false
-            else -> tab = Tab.COACH
+    /*
+     * The stack, and the move between its top two pages. Both stay composed, so going back only slides a page that is
+     * already drawn into view (by button or by swipe), and nothing has to be built while the animation plays.
+     * The moves are drawn with graphics layers only, so a frame of animation never recomposes a page.
+     */
+    val pages = rememberSaveableStateHolder()
+    var move by remember { mutableStateOf(Move.NONE) }
+    val progress = remember { Animatable(1f) }
+    var moving by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    /** Ends the move that is playing, if any, at its last frame. */
+    fun settle() {
+        moving?.cancel(); moving = null
+        if (move == Move.BACK && stack.size > 1) pages.removeState(stack.removeAt(stack.lastIndex))
+        move = Move.NONE
+    }
+    fun open(vararg keys: String) {
+        settle()
+        stack.addAll(keys); move = Move.OPEN
+        moving = scope.launch {
+            progress.snapTo(0f)
+            // Let the new page be built and laid out first (still invisible), so the slide starts on a ready page and never skips frames.
+            androidx.compose.runtime.withFrameNanos { }; androidx.compose.runtime.withFrameNanos { }
+            progress.animateTo(1f, tween(300, easing = EmphasizedDecelerate))
+            move = Move.NONE
+        }
+    }
+    fun back() {
+        if (stack.size < 2) return
+        settle()
+        move = Move.BACK
+        moving = scope.launch {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(250, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            // A page you leave starts fresh next time, as before; the pages below keep their scroll and fields.
+            pages.removeState(stack.removeAt(stack.lastIndex)); move = Move.NONE
+        }
+    }
+    /** Swaps the top page for another one, like Morning note's "Coach AI" button. */
+    fun swapTop(key: String) { settle(); pages.removeState(stack.removeAt(stack.lastIndex)); open(key) }
+
+    // Predictive back: while the finger moves, the page follows it; letting go finishes the move, cancelling puts the page back.
+    PredictiveBackHandler(enabled = stack.size > 1 && allowed == true && days != null) { events ->
+        settle()
+        move = Move.BACK
+        progress.snapTo(0f)
+        try {
+            events.collect { e -> progress.snapTo(e.progress) }
+            progress.animateTo(1f, tween(((1f - progress.value) * 250).toInt().coerceAtLeast(60), easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+            pages.removeState(stack.removeAt(stack.lastIndex)); move = Move.NONE
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            scope.launch { progress.animateTo(0f, tween(200)); move = Move.NONE }
+            throw e
         }
     }
 
     val today = LocalDate.now()
 
-    // Coach draws its sky behind the status bar itself; every other page stays clear of the system bars.
-    val coachFull = allowed == true && days != null && !subPage && !settingsPage && detail == null && tab == Tab.COACH
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
     ) { _ ->
-        Box(Modifier.fillMaxSize()) {
-          Box(Modifier.fillMaxSize().then(if (coachFull) Modifier else Modifier.systemBarsPadding())) {
+        val ready = (client != null || demo) && allowed == true && !(days == null || loading && days.isNullOrEmpty())
+        if (!ready) Box(Modifier.fillMaxSize().systemBarsPadding()) {
             when {
                 client == null && !demo -> MessageScreen(
                     "Health Connect not found",
@@ -198,74 +308,142 @@ private fun PolsoApp() {
                         "Update Health Connect from the Play Store, then open Polso again."
                     else "Polso reads your data from Health Connect, and this phone doesn't have it.",
                 )
-                allowed == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 allowed == false -> ConnectScreen(onConnect = ::askAccess)
-                days == null || loading && days.isNullOrEmpty() ->
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                extra == "knows" -> KnowsScreen(onBack = { extra = null })
-                extra == "apps" -> AppsScreen(days!!, updated, onBack = { extra = null })
-                extra == "sees" -> AiSeesScreen(days!!, today, onBack = { extra = null })
-                extra == "requests" -> RequestsScreen(onBack = { extra = null })
-                profilePage -> ProfileScreen(days!!, onBack = { profilePage = false }, onSaved = { profile = Profiles.load(context); profilePage = false })
-                goalPage -> GoalScreen(days!!, today, onBack = { goalPage = false }, onSaved = {
-                    goal = Goals.load(context); goalPage = false
-                    scope.launch { WidgetData.refresh(context, days!!, today) }
-                })
-                claudePage -> CoachAiScreen(days!!, today, onBack = { claudePage = false }, onChanged = {
-                    claudeOn = ClaudeSettings.coachOn(context)
-                    NanoWatch.schedule(context)
-                    scope.launch { WidgetData.refresh(context, days!!, today) }
-                }, onSees = { extra = "sees" }, onRequests = { extra = "requests" })
-                detail != null -> DetailScreen(detail!!, days!!, today, onBack = { detail = null })
-                settingsPage -> SettingsScreen(
-                    days!!, today, goal, profile,
-                    onBack = { settingsPage = false }, onGoal = { goalPage = true }, onProfile = { profilePage = true }, onClaude = { claudePage = true },
-                    onKnows = { extra = "knows" }, onApps = { extra = "apps" },
-                    updated = updated, refreshing = loading, onRefresh = { scope.launch { reload() } },
-                    onAccess = { openHealthConnectSettings(context) },
-                    exportNote = exportNote, canShare = exportFile != null,
-                    onExport = {
-                        scope.launch {
-                            val hc = client ?: run { exportNote = "Health Connect isn't available on this phone."; return@launch }
-                            exportNote = "Exporting…"
-                            exportNote = try {
-                                val (uri, res) = HealthExport.run(context, hc) { exportNote = it }
-                                exportFile = uri
-                                "Saved in Downloads: ${res.sumOf { it.count }} records."
-                            } catch (e: Exception) { "Export failed: ${e.message}" }
-                        }
-                    },
-                    onShare = {
-                        exportFile?.let { uri ->
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "application/json"; putExtra(Intent.EXTRA_STREAM, uri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.LoadingIndicator() }
+            }
+        } else Box(Modifier.fillMaxSize()) {
+            val layers = stack.takeLast(2)
+            layers.forEachIndexed { i, key ->
+                val isTop = i == layers.lastIndex
+                key(key) {
+                // The page below stays composed, so its own back handling (like Coach's "back to today") is switched off meanwhile.
+                androidx.compose.runtime.CompositionLocalProvider(LocalPageOnTop provides isTop) {
+                pages.SaveableStateProvider(key) {
+                    // Edge to edge: lists scroll behind the transparent gesture bar (they add its height at their end).
+                    // Only the pages with a Save button pinned at the bottom keep clear of it.
+                    val pinned = key == "goal" || key == "profile"
+                    Box(Modifier.fillMaxSize()
+                        // The page below is kept ready but not placed (so not drawn or touchable) until a move needs it.
+                        .layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { if (isTop || move != Move.NONE) p.place(0, 0) } }
+                        .graphicsLayer {
+                            val p = progress.value
+                            when {
+                                // Opening (Material's shared X axis): the new page slides in from the right and fades up; the one below drifts left.
+                                move == Move.OPEN && isTop -> { translationX = (1f - p) * size.width / 5f; alpha = (p * 2.5f).coerceAtMost(1f) }
+                                move == Move.OPEN -> { translationX = -p * size.width / 12f }
+                                // Going back: the page shrinks toward the edge with rounded corners, staying solid until the very end;
+                                // the page below slides back into place.
+                                move == Move.BACK && isTop -> {
+                                    val s = 1f - 0.1f * p; scaleX = s; scaleY = s
+                                    translationX = p * size.width / 10f
+                                    alpha = if (p < 0.8f) 1f else ((1f - p) / 0.2f)
+                                    shape = RoundedCornerShape((32f * (p * 4f).coerceAtMost(1f)).dp); clip = true
+                                }
+                                move == Move.BACK -> { translationX = -(1f - p) * size.width / 12f }
+                                else -> {}
                             }
-                            context.startActivity(Intent.createChooser(send, "Share the export"))
                         }
-                    },
-                )
-                else -> {
-                    val goalStatus = remember(goal, days) { goal?.let { GoalMath.status(it, days!!, today) } }
-                    when (tab) {
-                        Tab.COACH -> CoachScreen(
-                            days!!, today, claudeOn, askFocus,
-                            // A chip under the note opens that metric's page; Back comes back to Coach. Weekly km has no page: it opens Trends at the goal.
-                            onWhy = { key -> runCatching { Series.valueOf(key) }.getOrNull()?.let { detail = it } ?: run { focus = key; tab = Tab.TRENDS } },
-                            onSettings = { settingsPage = true },
-                            onClaude = { settingsPage = true; claudePage = true },
-                            onTrends = { focus = null; tab = Tab.TRENDS },
-                            onGoal = { settingsPage = true; goalPage = true },
-                        )
-                        Tab.TRENDS -> TrendsScreen(
-                            days!!, today, goalStatus, focus, trendsList, onMetric = { detail = it; focus = null },
-                            onGoal = { settingsPage = true; goalPage = true }, onSettings = { settingsPage = true },
-                            onBack = { tab = Tab.COACH; focus = null },
-                        )
-                    }
+                        // Every page is opaque, so the one sliding over never shows through. Coach draws its sky behind the status bar itself.
+                        .background(MaterialTheme.colorScheme.background)
+                        .then(when {
+                            key == "coach" -> Modifier
+                            // The other pages draw Material's top bar behind the status bar themselves, so its colour reaches the top edge.
+                            pinned -> Modifier.navigationBarsPadding().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
+                            else -> Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
+                        })) {
+                    Page(
+                        key, days!!, today, claudeOn, askFocus, autoNote, goal, profile, focus, trendsList, updated, loading, exportNote, exportFile != null,
+                        open = ::open, back = ::back, swapTop = ::swapTop,
+                        setFocus = { focus = it },
+                        onGoalSaved = {
+                            goal = Goals.load(context); back()
+                            scope.launch { WidgetData.refresh(context, days!!, today) }
+                        },
+                        onProfileSaved = { profile = Profiles.load(context); back() },
+                        onCoachChanged = {
+                            claudeOn = ClaudeSettings.coachOn(context)
+                            NanoWatch.schedule(context); MorningBrief.schedule(context)
+                            scope.launch { WidgetData.refresh(context, days!!, today) }
+                        },
+                        onRefresh = { scope.launch { reload() } },
+                        onExport = {
+                            scope.launch {
+                                val hc = client ?: run { exportNote = "Health Connect isn't available on this phone."; return@launch }
+                                exportNote = "Exporting…"
+                                exportNote = try {
+                                    val (uri, res) = HealthExport.run(context, hc) { exportNote = it }
+                                    exportFile = uri
+                                    "Saved in Downloads: ${res.sumOf { it.count }} records."
+                                } catch (e: Exception) { "Export failed: ${e.message}" }
+                            }
+                        },
+                        onShare = {
+                            exportFile?.let { uri ->
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/json"; putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(send, "Share the export"))
+                            }
+                        },
+                    )
                 }
             }
-          }
+            }
+                }
+            }
         }
+    }
+}
+
+/** One page of the stack, by its key. */
+@Composable
+private fun Page(
+    key: String, days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: Boolean, autoNote: Boolean, goal: Goal?, profile: Profile,
+    focus: String?, trendsList: androidx.compose.foundation.lazy.LazyListState, updated: String?, loading: Boolean, exportNote: String?, canShare: Boolean,
+    open: (Array<out String>) -> Unit, back: () -> Unit, swapTop: (String) -> Unit, setFocus: (String?) -> Unit,
+    onGoalSaved: () -> Unit, onProfileSaved: () -> Unit, onCoachChanged: () -> Unit, onRefresh: () -> Unit, onExport: () -> Unit, onShare: () -> Unit,
+) {
+    val context = LocalContext.current
+    fun go(vararg k: String) = open(k)
+    when {
+        key == "coach" -> CoachScreen(
+            days, today, claudeOn, askFocus, autoNote,
+            // A chip under the note opens that metric's page; Back comes back to Coach. Weekly km has no page: it opens Trends at the goal.
+            onWhy = { k -> runCatching { Series.valueOf(k) }.getOrNull()?.let { go("detail:${it.name}") } ?: run { setFocus(k); go("trends") } },
+            onSettings = { go("settings") },
+            onClaude = { go("settings", "claude") },
+            onTrends = { setFocus(null); go("trends") },
+            onGoal = { go("settings", "goal") },
+        )
+        key == "trends" -> {
+            val goalStatus = remember(goal, days) { goal?.let { GoalMath.status(it, days, today) } }
+            TrendsScreen(
+                days, today, goalStatus, focus, trendsList, onMetric = { setFocus(null); go("detail:${it.name}") },
+                onGoal = { go("settings", "goal") }, onSettings = { go("settings") },
+                onBack = { setFocus(null); back() },
+            )
+        }
+        key.startsWith("detail:") -> DetailScreen(Series.valueOf(key.removePrefix("detail:")), days, today, onBack = back)
+        key == "settings" -> SettingsScreen(
+            days, today, goal, profile,
+            onBack = back, onGoal = { go("goal") }, onProfile = { go("profile") }, onCoach = { go("claude") },
+            onMorning = { go("morning") }, onKnows = { go("knows") }, onApps = { go("apps") },
+            updated = updated, refreshing = loading, onRefresh = onRefresh,
+            onAccess = { openHealthConnectSettings(context) }, onPrivacy = { go("privacy") },
+        )
+        key == "claude" -> CoachAiScreen(days, today, onBack = back, onChanged = onCoachChanged, onAdvanced = { go("advanced") })
+        key == "goal" -> GoalScreen(days, today, onBack = back, onSaved = onGoalSaved)
+        key == "profile" -> ProfileScreen(days, onBack = back, onSaved = onProfileSaved)
+        key == "knows" -> KnowsScreen(onBack = back)
+        key == "apps" -> AppsScreen(days, updated, onBack = back)
+        key == "sees" -> AiSeesScreen(days, today, onBack = back)
+        key == "requests" -> RequestsScreen(onBack = back)
+        key == "advanced" -> CoachAdvancedScreen(onBack = back)
+        key == "morning" -> MorningScreen(onBack = back, onCoach = { swapTop("claude") })
+        key == "privacy" -> PrivacyScreen(
+            onBack = back, onSees = { go("sees") }, onRequests = { go("requests") },
+            exportNote = exportNote, canShare = canShare, onExport = onExport, onShare = onShare,
+        )
     }
 }

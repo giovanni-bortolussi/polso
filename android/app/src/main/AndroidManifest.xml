@@ -3,7 +3,7 @@
 
     <!-- Internet only for Claude, when the user asks the coach. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Only to say that Gemini Nano was updated, if the user allows it. -->
+    <!-- To say the morning note is ready, the plan changed, or Gemini Nano was updated, if the user allows it. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Read-only access to Health Connect. Polso never writes health data. -->
     <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
@@ -40,6 +40,8 @@
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
     <uses-permission android:name="android.permission.health.READ_WHEELCHAIR_PUSHES" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
+    <!-- For the morning note: looks whether last night's sleep is in while Polso is closed. Still read-only. -->
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
@@ -57,6 +59,7 @@
         <activity
             android:name=".MainActivity"
             android:windowSoftInputMode="adjustResize"
+            android:launchMode="singleTask"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -88,7 +91,5 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/polso_widget_info" />
         </receiver>
 
-        <!-- Shows the widget inside the app; used for screenshots on an emulator. -->
-        <activity android:name=".WidgetPreviewActivity" android:exported="true" android:theme="@style/PolsoTheme" />
     </application>
 </manifest>

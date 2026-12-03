@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -48,17 +57,84 @@ val Inter = FontFamily(
     Font(R.font.inter_bold, FontWeight.Bold),
 )
 
-private fun TextStyle.inter() = copy(fontFamily = Inter)
+/**
+ * Polso's type scale: Material 3's named roles, in Inter, at the sizes Polso's screens use.
+ * Screens pick a role (`style = MaterialTheme.typography.bodySmall`) instead of a size, so every page shares one rhythm.
+ */
+private fun role(size: Float, line: Float, weight: FontWeight = FontWeight.Normal, tracking: Float = 0f) =
+    TextStyle(fontFamily = Inter, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = tracking.sp)
 
-val PolsoType = Typography().let { t ->
-    Typography(
-        displayLarge = t.displayLarge.inter(), displayMedium = t.displayMedium.inter(), displaySmall = t.displaySmall.inter(),
-        headlineLarge = t.headlineLarge.inter(), headlineMedium = t.headlineMedium.inter(), headlineSmall = t.headlineSmall.inter(),
-        titleLarge = t.titleLarge.inter(), titleMedium = t.titleMedium.inter(), titleSmall = t.titleSmall.inter(),
-        bodyLarge = t.bodyLarge.inter(), bodyMedium = t.bodyMedium.inter(), bodySmall = t.bodySmall.inter(),
-        labelLarge = t.labelLarge.inter(), labelMedium = t.labelMedium.inter(), labelSmall = t.labelSmall.inter(),
+val PolsoType = Typography(
+    displayLarge = role(57f, 64f, tracking = -1f),
+    displayMedium = role(52f, 58f, FontWeight.Bold, -1f),      // the big number on a metric's page
+    displaySmall = role(34f, 40f, FontWeight.Bold, -0.8f),
+    headlineLarge = role(30f, 36f, FontWeight.Bold, -0.6f),    // page titles: Coach, Trends
+    headlineMedium = role(26f, 32f, FontWeight.Bold, -0.4f),   // numbers on trend cards
+    headlineSmall = role(24f, 30f, FontWeight.Bold, -0.4f),    // sub-page titles
+    titleLarge = role(21f, 26f, FontWeight.Bold, -0.3f),       // the note's headline, sheet titles
+    titleMedium = role(18f, 24f, FontWeight.SemiBold),
+    titleSmall = role(16f, 22f, FontWeight.SemiBold),          // card titles
+    bodyLarge = role(15f, 22f, tracking = 0.15f),              // running text
+    bodyMedium = role(14f, 20f, tracking = 0.15f),
+    bodySmall = role(13f, 18f, tracking = 0.2f),               // quiet lines under a title
+    labelLarge = role(14f, 20f, FontWeight.Medium, 0.1f),      // buttons
+    labelMedium = role(12.5f, 16f, tracking = 0.2f),   // captions, small labels
+    labelSmall = role(11f, 16f, tracking = 0.3f),      // the smallest labels
+)
+
+/** False for a page kept ready under the one on screen: it must not react to Back or grab focus. */
+val LocalPageOnTop = androidx.compose.runtime.compositionLocalOf { true }
+
+/** Polso's corners, from small to large, used by every Material component and card. */
+val PolsoShapes = androidx.compose.material3.Shapes(
+    extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(28.dp),
+)
+
+/**
+ * Polso's pill button: a Material 3 Expressive button (it squeezes a little when pressed, has a 48 dp touch area and reads as a button
+ * to TalkBack): filled in the theme's primary colour, or [soft] on the page's own background.
+ */
+@Composable
+internal fun PolsoButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, soft: Boolean = false, small: Boolean = false, softColor: Color? = null) {
+    val cs = MaterialTheme.colorScheme
+    androidx.compose.material3.Button(
+        onClick = onClick, modifier = if (small) modifier.heightIn(min = 32.dp) else modifier.heightIn(min = 44.dp),
+        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+            containerColor = if (soft) softColor ?: cs.background else cs.primary, contentColor = if (soft) cs.onSurface else cs.onPrimary,
+        ),
+        contentPadding = if (small) PaddingValues(horizontal = 12.dp, vertical = 4.dp) else PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+    ) {
+        Text(text, fontSize = if (small) 12.5.sp else 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** The outlined version, for a secondary action like "+ Add your own session". */
+@Composable
+internal fun PolsoOutlinedButton(text: String, onClick: () -> Unit, line: Color, modifier: Modifier = Modifier) {
+    androidx.compose.material3.OutlinedButton(
+        onClick = onClick, modifier = modifier, shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+        border = androidx.compose.foundation.BorderStroke(1.5.dp, line),
+        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+    ) { Text(text, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold) }
+}
+
+/** A round icon button on the page's header, in a soft tint; it squeezes into a rounded square when pressed. */
+@Composable
+internal fun HeaderIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    androidx.compose.material3.FilledTonalIconButton(
+        onClick = onClick, modifier = modifier, shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
+        colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = CardColor.copy(alpha = 0.6f), contentColor = MaterialTheme.colorScheme.onBackground,
+        ),
+        content = content,
     )
 }
+
+/** Space at the end of a list: [extra] plus the gesture bar's height, so the last row can scroll clear of it. */
+@Composable
+internal fun endPadding(extra: Dp) = extra + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
 @Composable
 internal fun isDark() = MaterialTheme.colorScheme.background.red < 0.5f
@@ -69,7 +145,8 @@ internal val CardColor @Composable get() = if (isDark()) MaterialTheme.colorSche
 /** Green when a number moves the good way, red the bad way. */
 internal val GoodColor @Composable get() = if (isDark()) Color(0xFF6FD69A) else Color(0xFF1E9457)
 internal val BadColor @Composable get() = if (isDark()) Color(0xFFFF8A9B) else Color(0xFFC4314B)
-internal val FlatColor @Composable get() = MaterialTheme.colorScheme.outline
+/** Steady: a quiet grey that still reads as text (4.5:1 or better). */
+internal val FlatColor @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 
 @Composable
 internal fun toneColor(t: Tone) = when (t) { Tone.GOOD -> GoodColor; Tone.BAD -> BadColor; Tone.FLAT -> FlatColor }
@@ -91,24 +168,24 @@ internal fun BigTitle(title: String, over: String?, onSettings: (() -> Unit)?, o
         Column(Modifier.weight(1f)) {
             // A fixed height, so the Today pill appearing next to the date never makes the header taller (and the gear never moves).
             Row(Modifier.height(26.dp), verticalAlignment = Alignment.CenterVertically) {
-                over?.let { Text(it, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = overColor, maxLines = 1) }
+                over?.let { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = overColor, maxLines = 1) }
                 overPill?.let { Spacer(Modifier.width(8.dp)); it() }
             }
             // The pill sits next to the big title, where there is always room, and never wraps.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp, color = MaterialTheme.colorScheme.onBackground)
+                Text(title, style = MaterialTheme.typography.headlineLarge, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.semantics { heading() })
                 pill?.let { Spacer(Modifier.width(10.dp)); it() }
             }
         }
         // Trends sits just left of the gear, in the same round style.
         onTrends?.let {
-            IconButton(onClick = it, modifier = Modifier.padding(bottom = 2.dp, end = 8.dp).clip(CircleShape).background(CardColor.copy(alpha = 0.6f))) {
-                Icon(TrendIcon, contentDescription = "Trends", tint = MaterialTheme.colorScheme.onBackground)
+            HeaderIconButton(onClick = it, modifier = Modifier.padding(bottom = 2.dp, end = 8.dp)) {
+                Icon(TrendIcon, contentDescription = "Trends")
             }
         }
         onSettings?.let {
-            IconButton(onClick = it, modifier = Modifier.padding(bottom = 2.dp).clip(CircleShape).background(CardColor.copy(alpha = 0.6f))) {
-                Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = MaterialTheme.colorScheme.onBackground)
+            HeaderIconButton(onClick = it, modifier = Modifier.padding(bottom = 2.dp)) {
+                Icon(Icons.Outlined.Settings, contentDescription = "Settings")
             }
         }
     }
@@ -120,25 +197,73 @@ internal fun PageTitle(title: String, onBack: () -> Unit, trailing: (@Composable
     Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground) }
         // One line: long titles like "What the coach knows" fit, and only cut off with "…" as a last resort.
-        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
         trailing?.let { Spacer(Modifier.width(10.dp)); it() }
     }
 }
 
-/** Rows grouped on one rounded surface, like iOS Settings or Apple Health. */
+/** True inside a [ListGroup], where rows are separate tiles and [RowDivider] draws nothing. */
+private val LocalInGroup = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/**
+ * Rows grouped the way Android 16 and Pixel's Settings draw them: each row is its own tile, 2 dp apart, with large
+ * rounded corners on the outside of the group and small ones between rows.
+ */
 @Composable
 internal fun ListGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardColor), content = content)
+    val tile = CardColor
+    // Where the column put each row, recorded while it arranges them, so the tiles can be drawn behind exactly those rows.
+    val rows = androidx.compose.runtime.remember { TileRows() }
+    Column(
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).drawBehind {
+            val outer = 20.dp.toPx(); val inner = 4.dp.toPx()
+            val n = rows.tops.size
+            for (i in 0 until n) {
+                val top = if (i == 0) outer else inner
+                val bottom = if (i == n - 1) outer else inner
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    addRoundRect(androidx.compose.ui.geometry.RoundRect(
+                        0f, rows.tops[i].toFloat(), size.width, (rows.tops[i] + rows.heights[i]).toFloat(),
+                        topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(top), topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(top),
+                        bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(bottom), bottomRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(bottom),
+                    ))
+                }
+                drawPath(path, tile)
+            }
+        },
+        verticalArrangement = rows.arrangement(2.dp),
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalInGroup provides true) { content() }
+    }
+}
+
+/** Remembers the rows' places from the column's arrangement (rows of zero height are skipped). */
+private class TileRows {
+    var tops: List<Int> = emptyList(); var heights: List<Int> = emptyList()
+    fun arrangement(gap: Dp) = object : androidx.compose.foundation.layout.Arrangement.Vertical {
+        override val spacing = gap
+        override fun androidx.compose.ui.unit.Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+            val g = gap.roundToPx(); var y = 0
+            val t = mutableListOf<Int>(); val h = mutableListOf<Int>()
+            sizes.forEachIndexed { i, size ->
+                outPositions[i] = y
+                if (size > 0) { t += y; h += size; y += size + g }
+            }
+            tops = t; heights = h
+        }
+    }
 }
 
 @Composable
 internal fun GroupLabel(text: String) {
-    Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Muted, modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp))
+    Text(text, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = Muted, modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp).semantics { heading() })
 }
 
 @Composable
 internal fun RowDivider() {
+    // Inside a ListGroup the rows are separate tiles; the gap between them is the divider.
+    if (LocalInGroup.current) return
     HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
@@ -146,14 +271,14 @@ internal fun RowDivider() {
 @Composable
 internal fun ListRow(title: String, sub: String? = null, value: String? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }.padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            sub?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = Muted) }
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted) }
         }
-        value?.let { Spacer(Modifier.width(12.dp)); Text(it, fontSize = 14.sp, color = Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp)) }
+        value?.let { Spacer(Modifier.width(12.dp)); Text(it, style = MaterialTheme.typography.bodyMedium, color = Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp)) }
         trailing?.let { Spacer(Modifier.width(12.dp)); it() }
         if (onClick != null && trailing == null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(22.dp))
     }
@@ -180,6 +305,31 @@ internal fun ToggleRow(title: String, sub: String?, on: Boolean, onChange: (Bool
 internal fun ModelPill(model: String, modifier: Modifier = Modifier) {
     val nano = model == Nano.TITLE
     val bg = if (nano) Color(0xFF1A73E8) else Color(0xFFC15F3C)
-    Text(if (nano || model.startsWith("Claude")) model else "Claude $model", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false,
+    Text(if (nano || model.startsWith("Claude")) model else "Claude $model", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false,
         modifier = modifier.clip(androidx.compose.foundation.shape.CircleShape).background(bg).padding(horizontal = 9.dp, vertical = 3.dp))
+}
+
+/**
+ * A quiet grey line under a message: when it was sent or arrived, and for the coach's, which AI wrote it.
+ * "12:14 · by Claude", "by Gemini Nano", or just "12:15" under yours.
+ */
+@Composable
+internal fun ModelBy(model: String?, modifier: Modifier = Modifier, at: java.time.LocalDateTime? = null, end: Boolean = false) {
+    val parts = listOfNotNull(at?.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
+        model?.let { "by " + (if (it == Nano.TITLE) it else "Claude") })
+    if (parts.isEmpty()) return
+    Text(parts.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = Muted, maxLines = 1,
+        modifier = modifier.padding(start = if (end) 0.dp else 6.dp, end = if (end) 6.dp else 0.dp, top = 4.dp))
+}
+
+/**
+ * A Material 3 progress bar as Pixel apps draw it: rounded, with a small gap between the filled part and the track,
+ * and the stop dot at the end of the track that marks 100%.
+ */
+@Composable
+internal fun PolsoProgress(share: Double, color: Color, modifier: Modifier = Modifier) {
+    androidx.compose.material3.LinearProgressIndicator(
+        progress = { share.toFloat().coerceIn(0f, 1f) }, modifier = modifier.fillMaxWidth().height(6.dp),
+        color = color, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    )
 }

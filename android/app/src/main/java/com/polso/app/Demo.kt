@@ -49,14 +49,33 @@ object Demo {
             ClaudeSettings.setLevel(c, Level.SUMMARIES)
         }
         Facts.seed(c, listOf("Knee hurts on long downhills", "Prefers running in the morning"))
-        if (CoachStore.days(c).isNotEmpty()) return
+        // Seeded once a day (and again when these samples change), so the notes always quote this week's sample runs.
+        val prefs = c.getSharedPreferences("demo", Context.MODE_PRIVATE)
+        val mark = "$today/2"
+        if (prefs.getString("seeded", null) == mark) return
+        prefs.edit().putString("seeded", mark).apply()
         fun at(d: LocalDate, h: Int, m: Int) = LocalDateTime.of(d, java.time.LocalTime.of(h, m))
         val model = ClaudeSettings.model(c).title
+        // The notes quote the sample data, so every screen tells the same story (Coach, Plan, Trends, the widget).
+        val sample = days(today)
+        fun weekKm(upTo: LocalDate): Double {
+            val monday = upTo.with(java.time.DayOfWeek.MONDAY)
+            return sample.filter { !it.date.isBefore(monday) && !it.date.isAfter(upTo) }.sumOf { d -> d.workouts.sumOf { it.km ?: 0.0 } }
+        }
+        fun km(v: Double) = if (v % 1.0 == 0.0) "%.0f".format(java.util.Locale.ENGLISH, v) else "%.1f".format(java.util.Locale.ENGLISH, v)
+        val goal = 25.0
+        val done = weekKm(today)
+        val left = (goal - done).coerceAtLeast(0.0)
+        val first = kotlin.math.round(left / 2)
+        val second = left - first
+        val sleepMin = sample.last().sleepMin ?: 0
+        val sleepText = "${sleepMin / 60}h ${"%02d".format(sleepMin % 60)}m"
+        val breathText = "%.1f".format(java.util.Locale.ENGLISH, sample.last().breathing ?: 0.0)
         CoachStore.put(c, CoachDay(today.minusDays(3), CoachNote("A good week to build.", "Rested, go for 7 km easy", "Run 7 km easy.",
             "Sleep and breathing are in your normal, so aim for the full 25 km in three runs.", "rested · steady sleep", "fresh",
             emptyList(), emptyMap(), at(today.minusDays(3), 7, 35), model), emptyList()))
         CoachStore.put(c, CoachDay(today.minusDays(2), CoachNote("Rest, or a 20 minute walk.", "A bit tired, rest today", "Rest today. Two runs in a row and a short night.",
-            "7 of 25 km so far, still easy to reach.", "two runs in a row", "tired", emptyList(), emptyMap(), at(today.minusDays(2), 7, 41), model),
+            "${km(weekKm(today.minusDays(2)))} of 25 km so far, still easy to reach.", "two runs in a row", "tired", emptyList(), emptyMap(), at(today.minusDays(2), 7, 41), model),
             listOf(ChatMsg(true, "Can I do a gym session instead?"),
                 ChatMsg(false, "Yes, keep it light: upper body and core, no legs. Your legs need the day for tomorrow's run."))))
         CoachStore.put(c, CoachDay(today.minusDays(1), CoachNote("Keep it easy today.", "Breathing up, keep it easy", "6 km easy, no speed work.",
@@ -64,20 +83,20 @@ object Demo {
             listOf(ChatMsg(true, "Ran 6 km, felt heavy."),
                 ChatMsg(false, model = model, text = "That fits your short sleep. Tomorrow's note will take it into account. Try to be in bed by 23:00 tonight."))))
         CoachStore.put(c, CoachDay(today, CoachNote(
-            "Split the last 12 km in two.",
-            "Short sleep, run an easy 6 km",
-            "Run an easy 6 km, slow enough to talk. Skip the hills, your knee will thank you.",
-            "You have 13 of 25 km. You slept little and your breathing is up, so two short runs are kinder than one long one. Do the other 6 km on Sunday if you feel good.",
+            "Split the last ${km(left)} km in two.",
+            "Short sleep, run an easy ${km(first)} km",
+            "Run an easy ${km(first)} km, slow enough to talk. Skip the hills, your knee will thank you.",
+            "You have ${km(done)} of 25 km. You slept little and your breathing is up, so two short runs are kinder than one long one. Do the other ${km(second)} km on Sunday if you feel good.",
             "short sleep · breathing up",
             "tired",
-            listOf(Why("Sleep 6h 25m ↓", "SLEEP"), Why("Breathing 15.3 ↑", "BREATHING"), Why("13 of 25 km", "KM")),
+            listOf(Why("Sleep $sleepText ↓", "SLEEP"), Why("Breathing $breathText ↑", "BREATHING"), Why("${km(done)} of 25 km", "KM")),
             mapOf("SLEEP" to "Down for 2 weeks. The late runs may play a part.",
                 "BREATHING" to "Above your normal this week. This often goes with short sleep. Easy days help.",
                 "PACE" to "About 25 seconds per km faster than two months ago. Your base is growing.",
                 "KM" to "Most weeks fall short by one run, not by distance."),
             at(today, 7, 40), model),
-            listOf(ChatMsg(true, "I feel fine actually. Can I do the 12 km today?"),
-                ChatMsg(false, "You can, and you'd likely finish it. But short nights and a higher breathing rate often show up as a heavy run and a slower week after. Six today and six on Sunday gets you to 25 with less risk."),
+            listOf(ChatMsg(true, "I feel fine actually. Can I do the ${km(left)} km today?"),
+                ChatMsg(false, "You can, and you'd likely finish it. But short nights and a higher breathing rate often show up as a heavy run and a slower week after. ${km(first)} today and ${km(second)} on Sunday gets you to 25 with less risk."),
                 ChatMsg(true, "Is my pace improving?"),
                 ChatMsg(false, "Yes. Your runs are about 25 seconds per km faster than two months ago, at a similar effort. Keep most runs easy and it will keep moving.", "PACE")),
         ))

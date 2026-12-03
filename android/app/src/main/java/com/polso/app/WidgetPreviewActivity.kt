@@ -38,7 +38,7 @@ class WidgetPreviewActivity : ComponentActivity() {
         val w = intent.getIntExtra("w", 360); val h = intent.getIntExtra("h", 190)
         frame.addView(view, FrameLayout.LayoutParams(dp(w.toFloat()), dp(h.toFloat())).apply { leftMargin = dp(16f); topMargin = dp(160f) })
         lifecycleScope.launch {
-            if (intent.getBooleanExtra("demo", false)) WidgetData.refresh(this@WidgetPreviewActivity, Demo.days(today), today)
+            if (intent.getBooleanExtra("demo", false)) WidgetData.refresh(this@WidgetPreviewActivity, Demo.days(today), today, force = true)
             else PolsoWidget().update(this@WidgetPreviewActivity, androidx.glance.appwidget.GlanceAppWidgetManager(this@WidgetPreviewActivity).getGlanceIdBy(id))
         }
     }

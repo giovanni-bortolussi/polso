@@ -1,5 +1,8 @@
 package com.polso.app
 
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
@@ -94,7 +97,7 @@ import java.util.Locale
 
 /* ---------------- icons ---------------- */
 
-private fun icon(name: String, path: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+internal fun icon(name: String, path: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
     .addPath(addPathNodes(path), fill = SolidColor(Color.Black)).build()
 
 val SparkleIcon = icon("Sparkle", "M19,9l1.25,-2.75L23,5l-2.75,-1.25L19,1l-1.25,2.75L15,5l2.75,1.25L19,9zM11.5,9.5L9,4 6.5,9.5 1,12l5.5,2.5L9,20l2.5,-5.5L17,12l-5.5,-2.5zM19,15l-1.25,2.75L15,19l2.75,1.25L19,23l1.25,-2.75L23,19l-2.75,-1.25L19,15z")
@@ -143,7 +146,7 @@ private fun skyColor(hour: Int): Color {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: Boolean, onWhy: (String) -> Unit, onSettings: () -> Unit, onClaude: () -> Unit, onTrends: () -> Unit, onGoal: () -> Unit) {
+fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: Boolean, autoNote: Boolean, onWhy: (String) -> Unit, onSettings: () -> Unit, onClaude: () -> Unit, onTrends: () -> Unit, onGoal: () -> Unit) {
     val context = LocalContext.current
     // Calls run in CoachJobs, outside this screen, so they finish even if you switch tabs.
     val version by CoachJobs.version.collectAsState()
@@ -156,7 +159,8 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
     val plans = remember(version) { PlanStore.all(context) }
     val pending = remember(version) { PlanStore.pendingDates(context) }
     val day = all.firstOrNull { it.date == today } ?: CoachDay(today, null, emptyList())
-    var input by remember { mutableStateOf("") }
+    val inputField = androidx.compose.foundation.text.input.rememberTextFieldState()
+    val input = inputField.text.toString()
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
@@ -178,7 +182,7 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
     // Any change to the plan, a note or the chat redraws the home screen widget.
     LaunchedEffect(version) { WidgetData.refresh(context, days, today) }
     // Back on another day returns to today, before leaving the app.
-    androidx.activity.compose.BackHandler(enabled = shown != today) { go(today) }
+    androidx.activity.compose.BackHandler(enabled = LocalPageOnTop.current && shown != today) { go(today) }
 
     var adding by remember { mutableStateOf<LocalDate?>(null) }
     var moving by remember { mutableStateOf<PlanItem?>(null) }
@@ -189,7 +193,7 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
     fun send() {
         // On a day ahead, the question goes to today's chat about that day.
         val text = if (shown.isAfter(today) && input.isNotBlank()) "About ${dayFull(shown)}: $input" else input
-        if (CoachJobs.send(context, days, today, text)) { input = ""; if (shown != today) go(today) }
+        if (CoachJobs.send(context, days, today, text)) { inputField.clearText(); if (shown != today) go(today) }
     }
     fun planDay(d: LocalDate) { if (CoachJobs.send(context, days, today, "Plan ${dayFull(d)} for me.")) go(today) }
     /** The last message is yours and no answer is on its way: offer to ask again. */
@@ -201,15 +205,18 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
         if (day.chat.size > firstSize || sending) list.animateScrollToItem(list.layoutInfo.totalItemsCount.coerceAtLeast(1) - 1)
     }
     LaunchedEffect(askFocus) { if (askFocus && claudeOn) runCatching { focus.requestFocus() } }
+    // Opened from "your morning note is waiting": write it now.
+    LaunchedEffect(autoNote) { if (autoNote && claudeOn && day.note == null) getNote() }
 
     val sky = skyColor(java.time.LocalTime.now().hour)
     val bg = MaterialTheme.colorScheme.background
     // The sky starts behind the status bar, at the very top of the screen.
-    Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to sky, 0.42f to bg, 1f to bg)).statusBarsPadding()) {
+    // On a tablet or an open foldable the sky fills the screen, and the day sits in a column in the middle.
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to sky, 0.42f to bg, 1f to bg)), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = MaxContentWidth).fillMaxSize().statusBarsPadding()) {
         val title = when { shown == today -> "Coach"; shown.isBefore(today) -> "Diary"; else -> "Plan" }
-        BigTitle(title, shown.format(dayLong), onSettings, overColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f),
-            pill = if (claudeOn) { { ModelPill(ClaudeSettings.brainTitle(context), Modifier.clip(CircleShape).clickable(onClick = onClaude)) } } else null,
-            onTrends = onTrends)
+        // No model name up here: it sits in small grey under each note and answer, and in Settings > Coach AI.
+        BigTitle(title, shown.format(dayLong), onSettings, overColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f), onTrends = onTrends)
         WeekStrip(shown, today, first, last, ::hasChat, { d -> plans.any { it.date == d } }, pending, ::go)
         Spacer(Modifier.height(6.dp))
         // The Ask field and the down arrow float over the pages as one bar; each page keeps room at its end for it.
@@ -232,11 +239,11 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
             // Gemini Nano changed on the phone: say so once, until you close it.
             nanoNews?.let { news ->
                 item(key = "nano-news") {
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.tertiaryContainer)
+                    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.tertiaryContainer)
                         .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(SparkleIcon, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                            Text(news.text, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                            Text(news.text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onTertiaryContainer)
                             if (news.needsDownload) TextButton(onClick = { Nano.startDownload(); NanoWatch.dismiss(context); onClaude() },
                                 contentPadding = PaddingValues(0.dp)) { Text("Download it") }
                         }
@@ -253,45 +260,51 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
             item(key = "note") {
                 when {
                     !claudeOn -> Box14 {
-                        Text("Turn on your coach", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("Turn on your coach", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(6.dp))
                         Text("Pick an AI in Coach AI settings: Claude with your own key, or Gemini Nano, which is free and works offline. " +
-                            "The coach writes a note for today and answers your questions, from your data and your goal.", fontSize = 14.sp, lineHeight = 20.sp, color = Muted)
+                            "The coach writes a note for today and answers your questions, from your data and your goal.", style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp, color = Muted)
                         Spacer(Modifier.height(14.dp))
                         Button(onClick = onClaude) { Text("Open Coach AI") }
                     }
                     day.note == null -> Box14 {
                         if (ClaudeSettings.noCredit(context) && !ClaudeSettings.nano(context)) NoCreditBanner()
-                        Text("No note yet today", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("No note yet today", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(6.dp))
                         Text("The coach reads your last nights, your runs and your goal, then tells you what to do today and this week.",
-                            fontSize = 15.sp, lineHeight = 22.sp, color = Muted)
+                            style = MaterialTheme.typography.bodyLarge, lineHeight = 22.sp, color = Muted)
                         Spacer(Modifier.height(14.dp))
                         if (noteBusy) Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Text("  Reading your data…")
+                            androidx.compose.material3.LoadingIndicator(Modifier.size(28.dp)); Text("  Reading your data…")
                         } else Button(onClick = ::getNote) { Text("Get today's note") }
-                        noteError?.let { Text(it, color = WarnText, fontSize = 13.5.sp, modifier = Modifier.padding(top = 8.dp)) }
+                        noteError?.let { Text(it, color = WarnText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
                     }
                     else -> NoteCard(day.note, onWhy, busy = noteBusy, error = noteError, onAgain = ::getNote, today = today)
                 }
             }
+            // Offer the morning note under today's note, until it's set up or closed.
+            if (claudeOn) item(key = "morning") { MorningInvite() }
             items(day.chat.size) { i -> Bubble(day.chat[i], days, today, day.note?.state ?: "steady") }
             if (sending) item { TypingBubble(day.note?.state ?: "steady") }
-            sendError?.let { item { Text(it, color = WarnText, fontSize = 13.5.sp) } }
+            sendError?.let { item { Text(it, color = WarnText, style = MaterialTheme.typography.bodySmall) } }
             if (unanswered && claudeOn) item {
                 OutlinedButton(onClick = { CoachJobs.retry(context, days, today) }) { Text("No answer yet. Ask again") }
             }
             if (nano) item(key = "nano-plans") {
-                Text("Plans need Claude. With Gemini Nano you can still chat and swipe back through past days.", fontSize = 12.5.sp, color = Muted,
+                Text("Plans need Claude. With Gemini Nano you can still chat and swipe back through past days.", style = MaterialTheme.typography.labelMedium, color = Muted,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
             }
         }
             }
         }
         // On any other day, "Today" sits just above the Ask bar, always in the same place.
-        androidx.compose.animation.AnimatedVisibility(shown != today, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(bottom).padding(bottom = 82.dp),
-            enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
-            TodayPill("Today") { go(today) }
+        // It fades by fading each thing it draws (ModulateAlpha), not through a layer cut to its size,
+        // which showed a rectangle around the pill's shadow while it came and went.
+        val todayAlpha by androidx.compose.animation.core.animateFloatAsState(if (shown != today) 1f else 0f, label = "today")
+        if (todayAlpha > 0f) Box(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(bottom).padding(bottom = 82.dp).graphicsLayer {
+            alpha = todayAlpha; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+        }) {
+            TodayPill("Today") { if (shown != today) go(today) }
         }
         // A soft fade of the page colour behind the bar, so the content scrolling under it doesn't fight with it.
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(barRoom + 8.dp)
@@ -302,14 +315,16 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
             // A past day is read-only: a bar of exactly the Ask field's size and place, so nothing around it moves.
             if (shown.isBefore(today)) androidx.compose.material3.Surface(Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(28.dp),
                 color = barColor(), shadowElevation = 10.dp, border = barBorder()) {
-                Box(contentAlignment = Alignment.Center) { Text("A past day · read only", fontSize = 14.sp, color = Muted) }
+                Box(contentAlignment = Alignment.Center) { Text("A past day · read only", style = MaterialTheme.typography.bodyMedium, color = Muted) }
             }
-            else if (claudeOn) AskField(input, { input = it }, !sending, focus, ::send, Modifier.weight(1f),
+            else if (claudeOn) AskField(inputField, !sending, focus, ::send, Modifier.weight(1f),
                 placeholder = if (shown == today) "Ask your coach" else "Ask about ${dayWord(shown)}") else Spacer(Modifier.weight(1f))
             androidx.compose.animation.AnimatedVisibility(
                 shown == today && list.canScrollForward,
-                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandHorizontally(),
-                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkHorizontally(),
+                // Grow and shrink without fading or clipping: a fade or a clip draws the button in a box cut to its size,
+                // which turned its round shadow into a square while it came and went.
+                enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.expandHorizontally(clip = false),
+                exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.shrinkHorizontally(clip = false),
             ) {
                 val cs = MaterialTheme.colorScheme
                 // The Surface's own onClick keeps the touch ripple inside the circle.
@@ -325,6 +340,7 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
         }
         }
     }
+    }
 
     adding?.let { d -> AddSessionSheet(d, onDismiss = { adding = null }, onAdd = { what, km, time, hard -> PlanStore.addYours(context, d, what, km, time, hard); adding = null; changed() }) }
     moving?.let { p -> MoveDialog(p, today, onDismiss = { moving = null }, onMove = { to -> PlanStore.move(context, p, to); moving = null; changed() }) }
@@ -334,7 +350,7 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
 
 /** The floating bar's surface: white by day, a lifted grey by night that stands out from the dark bubbles. */
 @Composable
-private fun barColor() = if (isDark()) Color(0xFF353C3A) else MaterialTheme.colorScheme.surfaceContainerLowest
+private fun barColor() = if (isDark()) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLowest
 
 /** A thin edge so the bar reads as its own layer over any bubble colour. */
 @Composable
@@ -342,8 +358,9 @@ private fun barBorder() = androidx.compose.foundation.BorderStroke(1.dp, if (isD
 
 /** The floating "Ask your coach" field: a soft pill with the send button inside. */
 @Composable
-private fun AskField(input: String, onInput: (String) -> Unit, enabled: Boolean, focus: FocusRequester, onSend: () -> Unit, modifier: Modifier, placeholder: String = "Ask your coach") {
+private fun AskField(field: androidx.compose.foundation.text.input.TextFieldState, enabled: Boolean, focus: FocusRequester, onSend: () -> Unit, modifier: Modifier, placeholder: String = "Ask your coach") {
     val cs = MaterialTheme.colorScheme
+    val input = field.text
     val canSend = input.isNotBlank() && enabled
     androidx.compose.material3.Surface(
         modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
@@ -353,20 +370,21 @@ private fun AskField(input: String, onInput: (String) -> Unit, enabled: Boolean,
             Icon(SparkleIcon, contentDescription = null, tint = cs.tertiary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(12.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (input.isEmpty()) Text(placeholder, fontSize = 15.sp, color = Muted)
+                if (input.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = Muted)
                 androidx.compose.foundation.text.BasicTextField(
-                    value = input, onValueChange = onInput, maxLines = 5,
+                    state = field, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences), lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(maxHeightInLines = 5),
                     textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = 15.sp, lineHeight = 21.sp, color = cs.onSurface),
                     cursorBrush = SolidColor(cs.onSurface), modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier.size(40.dp).clip(CircleShape).background(if (canSend) cs.primary else cs.surfaceContainerHigh)
-                    .clickable(enabled = canSend, onClick = onSend),
-                contentAlignment = Alignment.Center,
+            androidx.compose.material3.FilledIconButton(
+                onClick = onSend, enabled = canSend, shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
+                colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
+                    containerColor = cs.primary, contentColor = cs.onPrimary, disabledContainerColor = cs.surfaceContainerHigh, disabledContentColor = cs.outline,
+                ),
             ) {
-                Icon(ArrowUpIcon, contentDescription = "Send", tint = if (canSend) cs.onPrimary else cs.outline, modifier = Modifier.size(20.dp))
+                Icon(ArrowUpIcon, contentDescription = "Send", modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -380,40 +398,45 @@ private fun NoteCard(n: CoachNote, onWhy: (String) -> Unit, busy: Boolean, error
     val ink = if (dark) Color(0xFFF1F4F3) else Color(0xFF0F1412)
     val chip = if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.75f)
     // The day's note is the coach's first message: a bubble with its tail at the bottom left, like the answers below it.
+    Column(Modifier.fillMaxWidth()) {
     Column(Modifier.fillMaxWidth().padding(end = 20.dp).clip(RoundedCornerShape(26.dp, 26.dp, 26.dp, 6.dp)).background(stateBrush(n.state)).padding(16.dp)) {
         CompositionLocalProvider(LocalContentColor provides ink) {
             if (ClaudeSettings.noCredit(context) && n.model != Nano.TITLE) NoCreditBanner()
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stateWord(n.state), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                Text(stateWord(n.state), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.background(chip, CircleShape).padding(horizontal = 10.dp, vertical = 5.dp))
-                Text("  " + (if (n.at.toLocalDate() == today) "Today" else n.at.format(dayShort)) + ", ${n.at.format(hm)}", fontSize = 13.sp, color = ink.copy(alpha = 0.65f))
+                Text("  " + (if (n.at.toLocalDate() == today) "Today" else n.at.format(dayShort)) + ", ${n.at.format(hm)}", style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.65f))
             }
             Spacer(Modifier.height(12.dp))
-            Text(n.title, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
-            if (n.today.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(n.today, fontSize = 15.sp, lineHeight = 22.sp) }
+            Text(n.title, style = MaterialTheme.typography.titleLarge, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+            if (n.today.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(n.today, style = MaterialTheme.typography.bodyLarge, lineHeight = 22.sp) }
             if (n.week.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
-                Text("This week", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink.copy(alpha = 0.65f))
+                Text("This week", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = ink.copy(alpha = 0.65f))
                 Spacer(Modifier.height(2.dp))
-                Text(n.week, fontSize = 14.sp, lineHeight = 20.sp)
+                Text(n.week, style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
             }
             if (n.why.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     n.why.forEach { w ->
-                        Text(w.label, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.clip(CircleShape).background(chip).clickable { w.key?.let(onWhy) }.padding(horizontal = 11.dp, vertical = 7.dp))
+                        Text(w.label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.minimumInteractiveComponentSize().clip(CircleShape).background(chip).clickable(role = Role.Button, onClickLabel = "Open") { w.key?.let(onWhy) }.padding(horizontal = 11.dp, vertical = 7.dp))
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { ModelPill(n.model) }
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = ink)
-                else onAgain?.let { TextButton(onClick = it) { Text("Write it again", color = ink, fontWeight = FontWeight.SemiBold) } }
+            if (busy || onAgain != null) {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.weight(1f))
+                    if (busy) androidx.compose.material3.LoadingIndicator(Modifier.size(26.dp), color = ink)
+                    else onAgain?.let { TextButton(onClick = it) { Text("Write it again", color = ink, fontWeight = FontWeight.SemiBold) } }
+                }
             }
-            error?.let { Text(it, color = WarnText, fontSize = 13.5.sp) }
+            error?.let { Text(it, color = WarnText, style = MaterialTheme.typography.bodySmall) }
         }
+    }
+    ModelBy(n.model)
     }
 }
 
@@ -432,13 +455,13 @@ private fun Bubble(m: ChatMsg, days: List<Day>, today: LocalDate, state: String,
             Text(m.text, fontSize = if (small) 13.5.sp else 14.5.sp, lineHeight = if (small) 19.sp else 21.sp, color = if (me) cs.onPrimary else cs.onSurface)
             m.chart?.let { key ->
                 Spacer(Modifier.height(10.dp))
-                Column(Modifier.fillMaxWidth().background(CardColor.copy(alpha = 0.7f), RoundedCornerShape(14.dp)).padding(10.dp)) { MiniChart(key, days, today) }
+                Column(Modifier.fillMaxWidth().background(CardColor.copy(alpha = 0.7f), MaterialTheme.shapes.medium).padding(10.dp)) { MiniChart(key, days, today) }
             }
-            // Inside the coach's bubble, at the bottom like on the note: anything it remembered, and which AI wrote it
-            // (saved with the message, so old chats keep the right name after a switch).
-            if (!me) m.noted?.let { Text("Saved to what the coach knows: $it", fontSize = 12.sp, lineHeight = 16.sp, color = cs.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(top = 8.dp)) }
-            if (!me) m.model?.let { ModelPill(it, Modifier.padding(top = 10.dp)) }
+            // Inside the coach's bubble, at the bottom: anything it remembered.
+            if (!me) m.noted?.let { Text("Saved to what the coach knows: $it", style = MaterialTheme.typography.labelMedium, lineHeight = 16.sp, color = cs.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(top = 8.dp)) }
         }
+        // Just under the bubble, in small grey: the time, and for the coach which AI wrote it.
+        ModelBy(if (me) null else m.model, at = m.at, end = me)
         // A plan change the coach proposed with this answer: you choose.
         if (!me) m.proposal?.let { ProposalCard(it) }
     }
@@ -473,29 +496,29 @@ private fun MiniChart(key: String, days: List<Day>, today: LocalDate) {
     }
     val s = runCatching { Series.valueOf(key) }.getOrNull() ?: return
     val t = remember(days) { Trends.all(days, today).firstOrNull { it.series == s } }
-    Text(s.title + " · last 8 weeks", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Muted)
-    TrendLine(Trends.weekly(days, s, today), s.normal(days, today), s, toneColor(t?.tone ?: Tone.FLAT), Modifier.fillMaxWidth().height(90.dp))
+    Text(s.title + " · " + Trends.RANGE.lowercase(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Muted)
+    TrendLine(Trends.points(days, s, today), s.normal(days, today), s, toneColor(t?.tone ?: Tone.FLAT), Modifier.fillMaxWidth().height(90.dp))
 }
 
 @Composable
 private fun PastDay(d: CoachDay, days: List<Day>, today: LocalDate) {
     var open by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().animateContentSize().clip(RoundedCornerShape(20.dp)).background(CardColor)
+        Modifier.fillMaxWidth().animateContentSize().clip(MaterialTheme.shapes.large).background(CardColor)
             .clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(d.date.format(dayShort), fontSize = 12.5.sp, color = Muted)
-                Text(d.note?.title ?: "Chat", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = if (open) 3 else 1, overflow = TextOverflow.Ellipsis)
+                Text(d.date.format(dayShort), style = MaterialTheme.typography.labelMedium, color = Muted)
+                Text(d.note?.title ?: "Chat", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = if (open) 3 else 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(if (d.chat.isEmpty()) "" else "${d.chat.size} messages", fontSize = 12.5.sp, color = Muted, modifier = Modifier.padding(start = 8.dp))
+            Text(if (d.chat.isEmpty()) "" else "${d.chat.size} messages", style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.padding(start = 8.dp))
         }
         if (open) {
             Spacer(Modifier.height(8.dp))
             d.note?.let { n ->
-                if (n.today.isNotBlank()) Text(n.today, fontSize = 14.sp, lineHeight = 20.sp)
-                if (n.week.isNotBlank()) Text(n.week, fontSize = 14.sp, lineHeight = 20.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+                if (n.today.isNotBlank()) Text(n.today, style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
+                if (n.week.isNotBlank()) Text(n.week, style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
             }
             Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 d.chat.forEach { Bubble(it, days, today, d.note?.state ?: "steady", small = true) }
@@ -531,8 +554,8 @@ internal fun TrendLine(values: List<Double?>, n: Normal?, s: Series, line: Color
             pts.lastOrNull()?.let { drawCircle(line, 4.5.dp.toPx(), it) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            Text("8 weeks ago", fontSize = 11.sp, color = label, modifier = Modifier.weight(1f))
-            Text("This week", fontSize = 11.sp, color = label)
+            Text(Trends.FROM, style = MaterialTheme.typography.labelSmall, color = label, modifier = Modifier.weight(1f))
+            Text(Trends.TO, style = MaterialTheme.typography.labelSmall, color = label)
         }
     }
 }
@@ -565,10 +588,10 @@ private fun Sparkline(values: List<Double?>, modifier: Modifier, c: Color, inver
 private fun TrendHeading(title: String, count: Int?, hint: String) {
     Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 24.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            count?.let { Text("  ·  $it", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted) }
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            count?.let { Text("  ·  $it", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Muted) }
         }
-        Text(hint, fontSize = 13.5.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
+        Text(hint, style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -590,15 +613,15 @@ fun TrendsScreen(days: List<Day>, today: LocalDate, goal: GoalStatus?, focus: St
         val i = focus?.let { f -> rows.indexOfFirst { it == "t-$f" || (it == "steady" && steady.any { s -> s.series.name == f }) || (f == "KM" && it == "h-goal") } } ?: -1
         if (i >= 0) list.animateScrollToItem(i)
     }
-    // The title sits outside the list, fixed like on Coach, so the gear stays in the same place on both tabs.
-    Column(Modifier.fillMaxSize()) {
-    // A page opened from Coach, with the same header as Coach so the gear sits in exactly the same place; Back returns to Coach.
-    BigTitle("Trends", "Last 8 weeks", onSettings, onBack = onBack)
-    LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Material's large top bar: the title shrinks as the list scrolls. Settings stays one tap away, top right.
+    CollapsingPage("Trends", onBack, subtitle = Trends.RANGE, actions = {
+        IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Settings") }
+    }) { mod ->
+    LazyColumn(mod, state = list, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, endPadding(24.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items(rows, key = { it }) { r ->
             when {
                 r == "h-moving" -> TrendHeading("What's moving", moving.size, "Out of your normal, or changing for 3 weeks")
-                r == "none" -> Box14 { Text("Nothing is moving. Your sleep, heart rate and breathing are steady and in your normal.", fontSize = 14.sp, lineHeight = 20.sp) }
+                r == "none" -> Box14 { Text("Nothing is moving. Your sleep, heart rate and breathing are steady and in your normal.", style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp) }
                 r.startsWith("t-") -> moving.first { "t-" + it.series.name == r }.let { t ->
                     TrendCard(t, captions[t.series.name], focus == t.series.name) { onMetric(t.series) }
                 }
@@ -613,21 +636,21 @@ fun TrendsScreen(days: List<Day>, today: LocalDate, goal: GoalStatus?, focus: St
                 }
                 r == "foot" -> Text(modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 16.dp), text = "Polso sorts these on your phone. A chart moves to the top when a number leaves your normal or keeps changing for 3 weeks. " +
                     "Green means it is moving the good way, red the other way, grey that it is flat. The grey band is your normal. For pace, faster is drawn higher.",
-                    fontSize = 12.5.sp, lineHeight = 18.sp, color = Muted)
+                    style = MaterialTheme.typography.labelMedium, lineHeight = 18.sp, color = Muted)
             }
         }
     }
     }
 }
 
-private fun Modifier.highlight(on: Boolean, c: Color) = if (on) border(2.dp, c, RoundedCornerShape(20.dp)) else this
+private fun Modifier.highlight(on: Boolean, c: Color) = if (on) border(2.dp, c, PolsoShapes.large) else this
 
 @Composable
 private fun Caption(text: String?) {
     text ?: return
     Row(Modifier.padding(top = 10.dp)) {
         Icon(SparkleIcon, contentDescription = "Coach", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(14.dp).padding(top = 3.dp))
-        Text("  $text", fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("  $text", style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -636,12 +659,12 @@ private fun TrendCard(t: Trend, caption: String?, focused: Boolean, onClick: () 
     val c = toneColor(t.tone)
     Box14(Modifier.highlight(focused, MaterialTheme.colorScheme.primary), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(t.series.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text((if (t.up) "↑ " else "↓ ") + t.series.word(t.up), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c)
+            Text(t.series.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text((if (t.up) "↑ " else "↓ ") + t.series.word(t.up), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = c)
         }
         Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)) {
-            Text(t.last?.let { t.series.format(it) } ?: "No data", fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
-            t.normal?.let { Text("  normal ${t.series.format(it.low)}–${t.series.format(it.high)}", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(bottom = 4.dp)) }
+            Text(t.last?.let { t.series.format(it) } ?: "No data", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+            t.normal?.let { Text("  normal ${t.series.format(it.low)}–${t.series.format(it.high)}", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(bottom = 4.dp)) }
         }
         TrendLine(t.weeks, t.normal, t.series, c, Modifier.fillMaxWidth().height(100.dp))
         Caption(caption)
@@ -656,11 +679,11 @@ private fun SteadyRow(t: Trend, focused: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(t.series.title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            Text("In your normal", fontSize = 13.sp, color = Muted)
+            Text(t.series.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+            Text("In your normal", style = MaterialTheme.typography.bodySmall, color = Muted)
         }
         Sparkline(t.weeks, Modifier.width(64.dp).height(26.dp), toneColor(t.tone), invert = t.series == Series.PACE)
-        Text(t.last?.let { t.series.format(it) } ?: "–", fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+        Text(t.last?.let { t.series.format(it) } ?: "–", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
             textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.widthIn(min = 84.dp))
     }
 }
@@ -669,23 +692,22 @@ private fun SteadyRow(t: Trend, focused: Boolean, onClick: () -> Unit) {
 private fun GoalTrend(days: List<Day>, today: LocalDate, goal: GoalStatus?, caption: String?, focused: Boolean, onGoal: () -> Unit) {
     Box14(Modifier.highlight(focused, MaterialTheme.colorScheme.primary)) {
         if (goal == null) {
-            Text("No goal yet", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text("Set one in Settings, for example 25 km a week or a half marathon time. The coach plans around it.", fontSize = 14.sp, color = Muted)
+            Text("No goal yet", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("Set one in Settings, for example 25 km a week or a half marathon time. The coach plans around it.", style = MaterialTheme.typography.bodyMedium, color = Muted)
             Spacer(Modifier.height(10.dp))
             FilledTonalButton(onClick = onGoal) { Text("Set a goal") }
             return@Box14
         }
-        Text(goal.goal.title(), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        if (goal.subtitle.isNotBlank()) Text(goal.subtitle, fontSize = 13.sp, color = Muted)
+        Text(goal.goal.title(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        if (goal.subtitle.isNotBlank()) Text(goal.subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
         Spacer(Modifier.height(8.dp))
         KmBars(GoalMath.weeklyKm(days, today).map { it.second }, goal.weeklyKm)
         goal.progress.forEach { p ->
             Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                Text(p.label, fontSize = 14.sp, modifier = Modifier.weight(1f)); Text(p.value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(p.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)); Text(p.value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             }
             p.share?.let {
-                LinearProgressIndicator(progress = { it.toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(6.dp).clip(CircleShape),
-                    color = keyColor(), trackColor = MaterialTheme.colorScheme.surfaceContainerHigh, drawStopIndicator = {})
+                PolsoProgress(it, keyColor(), Modifier.padding(top = 6.dp))
             }
         }
         Caption(caption)

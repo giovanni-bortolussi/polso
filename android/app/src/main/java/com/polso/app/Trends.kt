@@ -71,9 +71,10 @@ enum class Series(val title: String, val lowerIsBetter: Boolean, val source: Str
     }
 }
 
-/** One series over the last [WEEKS] weeks, as 7-day averages ending today (oldest first). */
+/** One series as charted: daily values over the last [Trends.DAYS] days, or 7-day averages over [Trends.WEEKS] weeks (oldest first). */
 data class Trend(
     val series: Series,
+    /** The chart's points, oldest first: days or weeks, see [Trends.DAILY]. */
     val weeks: List<Double?>,
     val normal: Normal?,
     /** True when it left your normal or kept moving one way for 3 weeks. */
@@ -83,7 +84,8 @@ data class Trend(
     /** Higher = more worth showing first. */
     val score: Double,
 ) {
-    val last: Double? get() = weeks.lastOrNull()
+    /** The latest point with a value: a run-pace chart on a day without a run still shows the last run. */
+    val last: Double? get() = weeks.lastOrNull { it != null }
     /** Moved in the good direction. */
     val good: Boolean get() = up != series.lowerIsBetter
 }
@@ -94,16 +96,50 @@ enum class Tone { GOOD, FLAT, BAD }
 val Trend.tone: Tone get() {
     if (series == Series.WEIGHT) return Tone.FLAT
     if (moving) return if (good) Tone.GOOD else Tone.BAD
-    val tail = weeks.takeLast(4).filterNotNull()
     val width = normal?.let { it.high - it.low } ?: return Tone.FLAT
-    if (tail.size < 2) return Tone.FLAT
-    val drift = tail.last() - tail.first()
+    val drift = Trends.drift(weeks) ?: return Tone.FLAT
     if (abs(drift) < width * 0.25) return Tone.FLAT
     return if ((drift > 0) != series.lowerIsBetter) Tone.GOOD else Tone.BAD
 }
 
 object Trends {
     const val WEEKS = 8
+    const val DAYS = 14
+
+    /**
+     * True: the charts show one point a day over the last [DAYS] days, for while there are only a few weeks of data.
+     * False: one 7-day average a week over the last [WEEKS] weeks.
+     */
+    const val DAILY = true
+
+    /** The words around the charts, to match. */
+    val RANGE = if (DAILY) "Last $DAYS days" else "Last $WEEKS weeks"
+    val FROM = if (DAILY) "$DAYS days ago" else "$WEEKS weeks ago"
+    val TO = if (DAILY) "Today" else "This week"
+
+    /** The points a chart shows for [s], oldest first. */
+    fun points(days: List<Day>, s: Series, today: LocalDate): List<Double?> = if (DAILY) daily(days, s, today) else weekly(days, s, today)
+
+    /** One value a day for the last [n] days, ending today. A day with no data is null. */
+    fun daily(days: List<Day>, s: Series, today: LocalDate, n: Int = DAYS): List<Double?> {
+        val byDate = days.associateBy { it.date }
+        return (n - 1 downTo 0).map { k -> byDate[today.minusDays(k.toLong())]?.let { s.of(it) } }
+    }
+
+    /**
+     * How far the line moved lately. Weekly: the last 4 weeks, first to last.
+     * Daily, where single days are noisy: the average of the last 4 days with data minus the 4 before them.
+     */
+    fun drift(points: List<Double?>): Double? {
+        val v = points.filterNotNull()
+        if (DAILY) {
+            if (v.size < 6) return null
+            val recent = v.takeLast(4); val before = v.dropLast(4).takeLast(4)
+            return recent.average() - before.average()
+        }
+        val tail = v.takeLast(4)
+        return if (tail.size >= 2) tail.last() - tail.first() else null
+    }
 
     /** 7-day averages for the last [n] weeks, ending today. A week with no data is null. */
     fun weekly(days: List<Day>, s: Series, today: LocalDate, n: Int = WEEKS): List<Double?> = (n - 1 downTo 0).map { w ->
@@ -118,27 +154,28 @@ object Trends {
     }
 
     fun all(days: List<Day>, today: LocalDate): List<Trend> = Series.entries.mapNotNull { s ->
-        val w = weekly(days, s, today)
+        val w = points(days, s, today)
         if (w.count { it != null } < 2) return@mapNotNull null
         val n = s.normal(days, today)
         val last = w.last() ?: w.filterNotNull().last()
         val width = n?.let { (it.high - it.low).coerceAtLeast(0.001) } ?: (abs(last) * 0.05).coerceAtLeast(0.001)
         val mid = n?.let { (it.low + it.high) / 2 } ?: w.filterNotNull().average()
         val outside = n != null && (last < n.low || last > n.high)
-        // Three weeks in a row going the same way, by a real amount.
+        // Weekly: three weeks in a row going the same way, by a real amount. Daily: the last days clearly apart from the days before.
         val tail = w.takeLast(4).filterNotNull()
         val steps = tail.zipWithNext { a, b -> b - a }
-        val oneWay = steps.size >= 3 && (steps.all { it > 0 } || steps.all { it < 0 })
-        val drift = if (tail.size >= 2) tail.last() - tail.first() else 0.0
-        val drifting = oneWay && abs(drift) > width * 0.4
+        val oneWay = DAILY || (steps.size >= 3 && (steps.all { it > 0 } || steps.all { it < 0 }))
+        val drift = drift(w) ?: 0.0
+        val drifting = oneWay && abs(drift) > width * (if (DAILY) 0.6 else 0.4)
         val up = if (outside) last > mid else drift > 0
         val score = abs(last - mid) / width + (if (drifting) abs(drift) / width else 0.0)
         Trend(s, w, n, outside || drifting, up, score)
     }.sortedByDescending { it.score }
 
-    /** Short text for Claude: the weekly averages, so it can talk about trends and pick a chart. */
+    /** Short text for Claude: what the charts show, so it can talk about trends and pick a chart. */
     fun forClaude(days: List<Day>, today: LocalDate): String = buildString {
-        appendLine("Weekly averages for the last $WEEKS weeks (7-day windows ending today, oldest first, – = no data):")
+        appendLine(if (DAILY) "Daily values for the last $DAYS days (oldest first, the last is today, – = no data):"
+            else "Weekly averages for the last $WEEKS weeks (7-day windows ending today, oldest first, – = no data):")
         all(days, today).forEach { t ->
             appendLine("- ${t.series.name} (${t.series.title}): " + t.weeks.joinToString(", ") { it?.let { v -> t.series.format(v) } ?: "–" } +
                 (t.normal?.let { n -> ". Normal ${t.series.format(n.low)}–${t.series.format(n.high)}" } ?: "") +

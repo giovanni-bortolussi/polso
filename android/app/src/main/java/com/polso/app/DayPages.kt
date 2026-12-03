@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -31,7 +33,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,20 +73,21 @@ private val shortDay = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
 
 /** Purple for what you added yourself, in light and dark. */
 @Composable internal fun youColor() = if (isDark()) Color(0xFFA99CF5) else Color(0xFF5B4BC4)
-@Composable private fun planLine() = if (isDark()) Color(0xFF3A423E) else Color(0xFFC9D2CD)
+@Composable private fun planLine() = MaterialTheme.colorScheme.outlineVariant
 
 /** "Today": back to today from any other day. A solid pill with a soft shadow, floating above the bottom bar. */
 @Composable
 internal fun TodayPill(label: String, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     androidx.compose.material3.Surface(onClick = onClick, shape = CircleShape, color = cs.onBackground, shadowElevation = 6.dp) {
-        Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = cs.background, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
+        Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = cs.background, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
     }
 }
 
 /**
- * Mon–Sun of the week shown. The day shown is a solid inverted pill that slides from day to day.
- * A filled dot: a note or chat that day. A ring: something planned. Amber: a change waits for you. Today, when not shown: green, underlined.
+ * Mon–Sun of the week shown, calm: a letter for the day, the date, and one small dot.
+ * The day shown gets a small filled circle (green when it is today). Today, when not shown: a green date.
+ * The dot is grey when there is a note, a chat or a plan, and orange when the coach has something for you to look at.
  */
 @Composable
 internal fun WeekStrip(shown: LocalDate, today: LocalDate, first: LocalDate, last: LocalDate, hasChat: (LocalDate) -> Boolean,
@@ -91,33 +95,27 @@ internal fun WeekStrip(shown: LocalDate, today: LocalDate, first: LocalDate, las
     val cs = MaterialTheme.colorScheme
     val mon = shown.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     val week = (0..6).map { mon.plusDays(it.toLong()) }
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(66.dp)) {
-        val cell = maxWidth / 7
-        val idx = week.indexOf(shown)
-        // The pill, sliding under the days.
-        val x by androidx.compose.animation.core.animateDpAsState(cell * idx, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f), label = "pill")
-        Box(Modifier.offset(x = x).width(cell).fillMaxHeight().padding(horizontal = 2.dp).clip(RoundedCornerShape(16.dp)).background(cs.onBackground))
-        Row(Modifier.fillMaxSize()) {
-            week.forEach { d ->
-                val inRange = !d.isBefore(first) && !d.isAfter(last)
-                val on = d == shown
-                val a = if (inRange) 1f else 0.35f
-                val ink by androidx.compose.animation.animateColorAsState(if (on) cs.background else cs.onBackground, label = "ink")
-                val sub by androidx.compose.animation.animateColorAsState(if (on) cs.background.copy(alpha = 0.8f) else Muted, label = "sub")
-                Column(
-                    Modifier.width(cell).fillMaxHeight().padding(horizontal = 2.dp).clip(RoundedCornerShape(16.dp)).clickable(enabled = inRange) { onPick(d) },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH), fontSize = 11.sp,
-                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = sub.copy(alpha = sub.alpha * a))
-                    Text("${d.dayOfMonth}", fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
-                        color = (if (d == today && !on) GoodColor else ink).copy(alpha = a), modifier = Modifier.padding(top = 1.dp))
-                    // Today, when it isn't the day shown: a short green underline.
-                    Box(Modifier.padding(top = 1.dp).width(12.dp).height(2.dp).clip(CircleShape).background(if (d == today && !on) GoodColor else Color.Transparent))
-                    val dot = when { d in pending -> Warn; hasChat(d) -> ink; else -> Color.Transparent }
-                    val ring = when { d in pending -> Warn; hasPlan(d) && !hasChat(d) -> ink; else -> Color.Transparent }
-                    Box(Modifier.padding(top = 3.dp).size(6.dp).clip(CircleShape).background(dot).border(1.5.dp, ring, CircleShape))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        week.forEach { d ->
+            val inRange = !d.isBefore(first) && !d.isAfter(last)
+            val on = d == shown
+            val isToday = d == today
+            val a = if (inRange) 1f else 0.35f
+            val circle by androidx.compose.animation.animateColorAsState(
+                when { on && isToday -> GoodColor; on -> cs.onBackground; else -> Color.Transparent }, label = "circle")
+            val number by androidx.compose.animation.animateColorAsState(
+                when { on -> cs.background; isToday -> GoodColor; d.isAfter(today) -> Muted; else -> cs.onBackground }, label = "number")
+            Column(
+                Modifier.weight(1f).clip(MaterialTheme.shapes.medium).clickable(enabled = inRange) { onPick(d) }.padding(top = 4.dp, bottom = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(d.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, Locale.ENGLISH), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.3.sp, color = Muted.copy(alpha = a))
+                Box(Modifier.padding(top = 4.dp).size(36.dp).clip(CircleShape).background(circle), contentAlignment = Alignment.Center) {
+                    Text("${d.dayOfMonth}", style = MaterialTheme.typography.titleSmall, fontWeight = if (on || isToday) FontWeight.Bold else FontWeight.Medium, color = number.copy(alpha = a))
                 }
+                val dot = when { d in pending -> Warn; hasChat(d) || hasPlan(d) -> cs.outline.copy(alpha = 0.8f); else -> Color.Transparent }
+                Box(Modifier.padding(top = 4.dp).size(5.dp).clip(CircleShape).background(dot))
             }
         }
     }
@@ -132,22 +130,22 @@ internal fun PlanCard(p: PlanItem, day: Day?, today: LocalDate, pending: Boolean
     val yours = p.source == PlanSource.YOU
     val border = when { past -> Color.Transparent; yours -> youColor().copy(alpha = 0.45f); else -> planLine() }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardColor).border(1.5.dp, border, RoundedCornerShape(20.dp)).padding(14.dp),
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(CardColor).border(1.5.dp, border, MaterialTheme.shapes.large).padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(cs.background), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).clip(MaterialTheme.shapes.small).background(cs.background), contentAlignment = Alignment.Center) {
             Icon(when (p.kind) { PlanKind.REST -> RestIcon; PlanKind.GROUP -> GroupIcon; PlanKind.RUN -> RunIcon; else -> SparkleIcon }, contentDescription = null,
                 tint = cs.onSurface, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             val title = p.title + (p.time?.let { " · $it" } ?: "")
-            Text(if (past) "Planned: $title" else title, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(if (past) "Planned: $title" else title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
             val line = listOfNotNull(p.km?.let { kmText(it) }, p.detail.ifBlank { null }, if (p.hard) "Marked as hard." else null).joinToString(" · ")
-            if (line.isNotBlank()) Text(line, fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
+            if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted)
             if (past) {
                 val runs = day?.workouts?.filter { (it.km ?: 0.0) >= 1.0 } ?: emptyList()
                 runs.firstOrNull()?.let { w ->
-                    Text("Done: ${kmText(w.km ?: 0.0)}" + (w.paceSec?.let { " at ${pace(it)}" } ?: "") + " · ${w.app}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Done: ${kmText(w.km ?: 0.0)}" + (w.paceSec?.let { " at ${pace(it)}" } ?: "") + " · ${w.app}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                 }
             }
             // The small tag: how it went, a pending change, who added it, or where it came from.
@@ -158,7 +156,7 @@ internal fun PlanCard(p: PlanItem, day: Day?, today: LocalDate, pending: Boolean
                 yours -> "Added by you" to youColor()
                 else -> p.origin.ifBlank { "Suggested by the coach" } to Color(0xFFC15F3C)
             }
-            Text(tag, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = col,
+            Text(tag, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = col,
                 modifier = Modifier.padding(top = 4.dp).clip(CircleShape).background(col.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 2.dp))
             if (!past) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SmallAction("Move", onMove); SmallAction(if (p.status == PlanStatus.SKIPPED) "Unskip" else "Skip", onSkip); SmallAction("Edit", onEdit)
@@ -169,24 +167,24 @@ internal fun PlanCard(p: PlanItem, day: Day?, today: LocalDate, pending: Boolean
 
 @Composable
 private fun SmallAction(text: String, onClick: () -> Unit) {
-    Text(text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.background).clickable(onClick = onClick).padding(horizontal = 11.dp, vertical = 6.dp))
+    PolsoButton(text, onClick, soft = true, small = true)
 }
 
 /** "This week, if you follow the plan: 18 of 25 km", with what is done and what is still planned. */
 @Composable
 internal fun WeekBar(done: Double, planned: Double, goal: Double) {
     val cs = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardColor).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(CardColor).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row {
-            Text("This week, if you follow the plan", fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("${kmText(done + planned)} of ${kmText(goal)}", fontSize = 13.sp)
+            Text("This week, if you follow the plan", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("${kmText(done + planned)} of ${kmText(goal)}", style = MaterialTheme.typography.bodySmall)
         }
-        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(cs.outlineVariant)) {
+        // Two parts, which Material's single progress bar can't show: done, and what the plan adds on top. Same colours and ends as PolsoProgress.
+        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(cs.surfaceContainerHighest)) {
             Box(Modifier.fillMaxWidth(((done + planned) / goal).toFloat().coerceIn(0f, 1f)).height(8.dp).clip(CircleShape).background(GoodColor.copy(alpha = 0.35f)))
             Box(Modifier.fillMaxWidth((done / goal).toFloat().coerceIn(0f, 1f)).height(8.dp).clip(CircleShape).background(GoodColor))
         }
-        Text("Done ${kmText(done)} · planned ${kmText(planned)}", fontSize = 12.5.sp, color = Muted)
+        Text("Done ${kmText(done)} · planned ${kmText(planned)}", style = MaterialTheme.typography.labelMedium, color = Muted)
     }
 }
 
@@ -194,13 +192,12 @@ internal fun WeekBar(done: Double, planned: Double, goal: Double) {
 @Composable
 internal fun EmptyDay(title: String, text: String, action: String?, onAction: () -> Unit, soft: Boolean = false) {
     val cs = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardColor).padding(horizontal = 18.dp, vertical = 22.dp),
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(CardColor).padding(horizontal = 18.dp, vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        Text(text, fontSize = 13.sp, lineHeight = 19.sp, color = Muted, textAlign = TextAlign.Center)
+        Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+        Text(text, style = MaterialTheme.typography.bodySmall, lineHeight = 19.sp, color = Muted, textAlign = TextAlign.Center)
         action?.let {
-            Text(it, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = if (soft) cs.onSurface else cs.surface,
-                modifier = Modifier.clip(CircleShape).background(if (soft) cs.background else cs.onSurface).clickable(onClick = onAction).padding(horizontal = 16.dp, vertical = 10.dp))
+            PolsoButton(it, onAction, soft = soft)
         }
     }
 }
@@ -212,26 +209,24 @@ internal fun ProposalCard(id: String) {
     val cs = MaterialTheme.colorScheme
     val p = remember(id, CoachJobs.version.value) { PlanStore.proposal(context, id) } ?: return
     if (p.status != "pending") {
-        Text(if (p.status == "used") "You chose the new plan." else "You kept your plan.", fontSize = 13.sp, color = Muted, textAlign = TextAlign.Center,
+        Text(if (p.status == "used") "You chose the new plan." else "You kept your plan.", style = MaterialTheme.typography.bodySmall, color = Muted, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         return
     }
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(20.dp)).background(CardColor).border(1.5.dp, Warn.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(MaterialTheme.shapes.large).background(CardColor).border(1.5.dp, Warn.copy(alpha = 0.55f), MaterialTheme.shapes.large)
         .padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(p.question, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        if (p.why.isNotBlank()) Text(p.why, fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
+        Text(p.question, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+        if (p.why.isNotBlank()) Text(p.why, style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(p.before, fontSize = 13.sp, lineHeight = 18.sp, color = Muted, textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(cs.background).padding(10.dp))
+            Text(p.before, style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted, textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
+                modifier = Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(cs.background).padding(10.dp))
             Text("→", color = Muted)
             Text(p.changes.joinToString("\n") { "${it.date.format(shortDay)} · ${it.title}${it.km?.takeIf { k -> k > 0 }?.let { k -> " ${kmText(k)}" } ?: ""}" },
-                fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(cs.background).padding(10.dp))
+                style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, modifier = Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(cs.background).padding(10.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Keep mine", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f).clip(CircleShape).background(cs.background).clickable { PlanStore.decide(context, id, false); CoachJobs.version.value++ }.padding(vertical = 11.dp))
-            Text("Use new plan", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, color = cs.surface,
-                modifier = Modifier.weight(1f).clip(CircleShape).background(cs.onSurface).clickable { PlanStore.decide(context, id, true); CoachJobs.version.value++ }.padding(vertical = 11.dp))
+            PolsoButton("Keep mine", { PlanStore.decide(context, id, false); CoachJobs.version.value++ }, Modifier.weight(1f), soft = true)
+            PolsoButton("Use new plan", { PlanStore.decide(context, id, true); CoachJobs.version.value++ }, Modifier.weight(1f))
         }
     }
 }
@@ -250,12 +245,12 @@ internal fun PastPage(date: LocalDate, cd: CoachDay?, day: Day?, items: List<Pla
                 day?.breathing?.let { "breathing ${Metric.BREATHING.format(it)}" },
             ) + runs.map { w -> "run ${kmText(w.km ?: 0.0)}" + (w.paceSec?.let { " at ${pace(it)}" } ?: "") }
             Text(if (bits.isEmpty()) "No data from Health Connect for this day." else "How it went: " + bits.joinToString(" · "),
-                fontSize = 12.5.sp, lineHeight = 18.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                style = MaterialTheme.typography.labelMedium, lineHeight = 18.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
         }
         cd?.note?.let { n -> item(key = "note") { note(n) } }
         cd?.chat?.forEachIndexed { i, m -> item(key = "m$i") { bubble(m, cd.note?.state ?: "steady") } }
         if (cd?.note == null && cd?.chat.isNullOrEmpty()) item(key = "none") {
-            Text("Nothing written with the coach this day.", fontSize = 13.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+            Text("Nothing written with the coach this day.", style = MaterialTheme.typography.bodySmall, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
         }
     }
 }
@@ -279,8 +274,7 @@ internal fun FuturePage(date: LocalDate, items: List<PlanItem>, today: LocalDate
             item(key = "week") { WeekBar(week.first, week.second, goalKm) }
         item(key = "add") {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("+ Add your own session", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(CircleShape).border(1.5.dp, planLine(), CircleShape).clickable(onClick = onAdd).padding(horizontal = 14.dp, vertical = 9.dp))
+                PolsoOutlinedButton("+ Add your own session", onAdd, planLine())
             }
         }
     }
@@ -293,30 +287,35 @@ internal fun AddSessionSheet(date: LocalDate, onDismiss: () -> Unit, onAdd: (Str
     var what by remember { mutableStateOf("") }
     var km by remember { mutableStateOf("") }
     var time by remember { mutableStateOf("") }
+    var picking by remember { mutableStateOf(false) }
     var hard by remember { mutableStateOf(false) }
+    if (picking) SessionTimePicker(time, onDismiss = { picking = false }, onPick = { time = it; picking = false })
     val cs = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cs.background) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = cs.background) {
         Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Add to ${date.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH))}", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Add to ${date.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH))}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             OutlinedTextField(what, { what = it }, label = { Text("What") }, placeholder = { Text("Long run with friends") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(km, { km = it }, label = { Text("Distance (km)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp))
-                OutlinedTextField(time, { time = it }, label = { Text("Time") }, placeholder = { Text("09:30") }, singleLine = true,
-                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp))
+                    modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium)
+                // Tapping the field opens Material's time picker (clock face, or keyboard entry from its toggle). No typing "9.30" by hand.
+                val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                androidx.compose.runtime.LaunchedEffect(press) {
+                    press.interactions.collect { if (it is androidx.compose.foundation.interaction.PressInteraction.Release) picking = true }
+                }
+                OutlinedTextField(time, {}, readOnly = true, label = { Text("Time") }, placeholder = { Text("Any time") }, singleLine = true,
+                    interactionSource = press, modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium,
+                    trailingIcon = if (time.isNotEmpty()) { { androidx.compose.material3.IconButton(onClick = { time = "" }) { Icon(androidx.compose.material.icons.Icons.Filled.Clear, contentDescription = "Clear the time") } } } else null)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Hard session (the coach keeps the day after easy)", fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Text("Hard session (the coach keeps the day after easy)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(10.dp))
                 Switch(hard, { hard = it }, colors = SwitchDefaults.colors(checkedTrackColor = cs.primary, checkedThumbColor = cs.onPrimary, checkedBorderColor = cs.primary))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Cancel", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f).clip(CircleShape).background(CardColor).clickable(onClick = onDismiss).padding(vertical = 13.dp))
-                Text("Add", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, color = cs.surface,
-                    modifier = Modifier.weight(1f).clip(CircleShape).background(cs.onSurface)
-                        .clickable { onAdd(what, km.replace(',', '.').toDoubleOrNull(), time, hard) }.padding(vertical = 13.dp))
+                PolsoButton("Cancel", onDismiss, Modifier.weight(1f).heightIn(min = 48.dp), soft = true, softColor = CardColor)
+                PolsoButton("Add", { onAdd(what, km.replace(',', '.').toDoubleOrNull(), time, hard) }, Modifier.weight(1f).heightIn(min = 48.dp))
             }
         }
     }
@@ -330,7 +329,7 @@ internal fun MoveDialog(p: PlanItem, today: LocalDate, onDismiss: () -> Unit, on
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 (0..7).map { today.plusDays(it.toLong()) }.filter { it != p.date }.forEach { d ->
-                    Text(d.format(dayName), fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    Text(d.format(dayName), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
                         .clickable { onMove(d) }.padding(horizontal = 10.dp, vertical = 10.dp))
                 }
             }
@@ -349,9 +348,9 @@ internal fun EditPlanDialog(p: PlanItem, onDismiss: () -> Unit, onSave: (String,
         onDismissRequest = onDismiss, title = { Text("Edit") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("What") }, singleLine = true, shape = RoundedCornerShape(14.dp))
-                OutlinedTextField(km, { km = it }, label = { Text("Distance (km)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = RoundedCornerShape(14.dp))
-                OutlinedTextField(detail, { detail = it }, label = { Text("How") }, shape = RoundedCornerShape(14.dp))
+                OutlinedTextField(title, { title = it }, label = { Text("What") }, singleLine = true, shape = MaterialTheme.shapes.medium)
+                OutlinedTextField(km, { km = it }, label = { Text("Distance (km)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = MaterialTheme.shapes.medium)
+                OutlinedTextField(detail, { detail = it }, label = { Text("How") }, shape = MaterialTheme.shapes.medium)
                 TextButton(onClick = onDelete) { Text("Remove from the plan", color = BadColor) }
             }
         },
@@ -362,3 +361,29 @@ internal fun EditPlanDialog(p: PlanItem, onDismiss: () -> Unit, onSave: (String,
 
 internal fun dayWord(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH))
 internal fun dayFull(d: LocalDate): String = d.format(dayName)
+
+/** Material's time picker in its dialog, for a session's start time. Follows the phone's 12 or 24 hour setting; keeps "HH:mm". */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SessionTimePicker(current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val start = runCatching { java.time.LocalTime.parse(current) }.getOrNull() ?: java.time.LocalTime.of(9, 0)
+    val state = androidx.compose.material3.rememberTimePickerState(start.hour, start.minute, android.text.format.DateFormat.is24HourFormat(context))
+    var typing by remember { mutableStateOf(false) }
+    androidx.compose.material3.TimePickerDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (typing) "Type a time" else "Pick a time") },
+        confirmButton = { TextButton(onClick = { onPick("%02d:%02d".format(Locale.ENGLISH, state.hour, state.minute)) }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        modeToggleButton = {
+            androidx.compose.material3.IconButton(onClick = { typing = !typing }) {
+                Icon(if (typing) ClockIcon else KeyboardIcon, contentDescription = if (typing) "Use the clock" else "Type the time")
+            }
+        },
+    ) {
+        if (typing) androidx.compose.material3.TimeInput(state) else androidx.compose.material3.TimePicker(state)
+    }
+}
+
+private val ClockIcon = icon("Clock", "M11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12S17.52,2 11.99,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8 8,3.58 8,8 -3.58,8 -8,8zM12.5,7H11v6l5.25,3.15 0.75,-1.23 -4.5,-2.67z")
+private val KeyboardIcon = icon("Keyboard", "M20,5H4c-1.1,0 -1.99,0.9 -1.99,2L2,17c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V7c0,-1.1 -0.9,-2 -2,-2zM11,8h2v2h-2V8zM11,11h2v2h-2v-2zM8,8h2v2H8V8zM8,11h2v2H8v-2zM7,13H5v-2h2v2zM7,10H5V8h2v2zM16,17H8v-2h8v2zM16,13h-2v-2h2v2zM16,10h-2V8h2v2zM19,13h-2v-2h2v2zM19,10h-2V8h2v2z")

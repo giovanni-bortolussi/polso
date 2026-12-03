@@ -2,11 +2,8 @@
 <resources>
     <style name="PolsoTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/polso_bg</item>
-        <item name="android:statusBarColor">@color/polso_bg</item>
-        <item name="android:navigationBarColor">@color/polso_bar</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>
     <color name="polso_bg">#0E1312</color>
-    <color name="polso_bar">#171E1C</color>
 </resources>

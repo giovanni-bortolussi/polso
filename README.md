@@ -13,7 +13,7 @@ Polso is a free Android app that puts it all together:
 3. **Ask the AI you choose.** An AI coach looks at all of it together and gives you insights and a plan for today.
    For now you can use Claude (with your own API key) or Gemini Nano (runs on the phone itself).
 
-Everything stays on your phone, and nothing is sent anywhere unless you ask the coach.
+Everything stays on your phone, and nothing is sent anywhere unless the coach is on.
 
 <p align="center">
   <img src="docs/images/hero.png" width="420" alt="Polso's Coach screen and widget, in light and dark theme">
@@ -26,6 +26,7 @@ Everything stays on your phone, and nothing is sent anywhere unless you ask the 
     <td width="50%" valign="top">
       <b>A coach note every day</b><br>
       Every morning, a short note: what to do today and why, based on how you slept and how your week is going.
+      It arrives by itself as soon as your watch sends last night's sleep (between 7 and 10), with a notification.
     </td>
     <td width="50%" valign="top">
       <b>Chat with the coach</b><br>
@@ -72,7 +73,8 @@ Everything stays on your phone, and nothing is sent anywhere unless you ask the 
 
 - **Everything stays on your phone.** Polso has no server and no account to create.
 - **Everything is encrypted.** Notes, chats and your API key are protected by the phone's safe (Android Keystore).
-- **Nothing leaves without you.** Data leaves the phone only when you ask the coach something.
+- **Nothing leaves without you.** With Claude, data leaves the phone only for the coach: when you ask something, and for the
+  morning note if you leave it on (Settings → Morning note).
 - **You choose the coach:**
   - **Claude**, with your own Anthropic API key: your data goes only to Anthropic, never to anyone else.
   - **Gemini Nano**, which runs entirely on the phone: your data never leaves it.

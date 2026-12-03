@@ -1,5 +1,8 @@
 package com.polso.app
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -72,16 +75,17 @@ private val longDate = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH
 /** A page with rows that scroll and one dark Save button pinned at the bottom. */
 @Composable
 private fun EditorPage(title: String, onBack: () -> Unit, save: String, canSave: Boolean, onSave: () -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    Column(Modifier.fillMaxSize()) {
+    CollapsingPage(title, onBack) { m ->
+    Column(m) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { PageTitle(title, onBack) }
             content()
         }
         Button(
-            onClick = onSave, enabled = canSave, shape = RoundedCornerShape(18.dp),
+            onClick = onSave, enabled = canSave, shape = MaterialTheme.shapes.large,
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).height(54.dp),
-        ) { Text(save, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+        ) { Text(save, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
+    }
     }
 }
 
@@ -89,10 +93,10 @@ private fun EditorPage(title: String, onBack: () -> Unit, save: String, canSave:
 @Composable
 private fun Wheel(label: String, value: String, onUp: () -> Unit, onDown: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, fontSize = 12.sp, color = Muted)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Muted)
         IconButton(onClick = onUp) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "More $label") }
-        Text(value, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-            modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 6.dp))
+        Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+            modifier = Modifier.clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 6.dp))
         IconButton(onClick = onDown) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Less $label") }
     }
 }
@@ -139,13 +143,13 @@ private fun NumberDialog(title: String, value: Int, min: Int, max: Int, unit: St
 
 /** The words of a goal, typed straight into a white card. */
 @Composable
-private fun WordsCard(text: String, onText: (String) -> Unit, hint: String) {
+private fun WordsCard(field: androidx.compose.foundation.text.input.TextFieldState, hint: String) {
     val cs = MaterialTheme.colorScheme
     ListGroup {
         Box(Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(16.dp)) {
-            if (text.isEmpty()) Text(hint, fontSize = 15.sp, lineHeight = 22.sp, color = Muted)
+            if (field.text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, lineHeight = 22.sp, color = Muted)
             androidx.compose.foundation.text.BasicTextField(
-                text, onText, textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = 15.sp, lineHeight = 22.sp, color = cs.onSurface),
+                state = field, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences), textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = 15.sp, lineHeight = 22.sp, color = cs.onSurface),
                 cursorBrush = SolidColor(cs.onSurface), modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -173,7 +177,8 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
     var date by remember { mutableStateOf(if (old?.type == GoalType.RACE) old.date else null) }
     var weekly by remember { mutableIntStateOf(if (old?.type == GoalType.WEEKLY_KM) (old.km ?: 25.0).roundToInt() else 25) }
     var paceSec by remember { mutableIntStateOf(if (old?.type == GoalType.PACE) old.seconds ?: 360 else 360) }
-    var note by remember { mutableStateOf(old?.note ?: "") }
+    val noteField = androidx.compose.foundation.text.input.rememberTextFieldState(old?.note ?: "")
+    val note = noteField.text.toString()
     var dialog by remember { mutableStateOf<String?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
 
@@ -189,15 +194,14 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
         // Where you stand on the goal you have now.
         if (status != null) item {
             Box14 {
-                Text(status.goal.title(), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                if (status.subtitle.isNotBlank()) Text(status.subtitle, fontSize = 13.sp, color = Muted)
+                Text(status.goal.title(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (status.subtitle.isNotBlank()) Text(status.subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
                 status.progress.forEach { p ->
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                        Text(p.label, fontSize = 14.sp, modifier = Modifier.weight(1f)); Text(p.value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(p.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)); Text(p.value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     }
                     p.share?.let {
-                        LinearProgressIndicator(progress = { it.toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(6.dp).clip(CircleShape),
-                            color = GoodColor, trackColor = MaterialTheme.colorScheme.surfaceContainerHigh, drawStopIndicator = {})
+                        PolsoProgress(it, GoodColor, Modifier.padding(top = 6.dp))
                     }
                 }
             }
@@ -210,14 +214,14 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
                         pair.forEach { t ->
                             val on = t == type
                             Column(
-                                Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(CardColor)
-                                    .border(2.dp, if (on) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(18.dp))
+                                Modifier.weight(1f).clip(MaterialTheme.shapes.large).background(CardColor)
+                                    .border(2.dp, if (on) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, MaterialTheme.shapes.large)
                                     .clickable { type = t }.padding(14.dp),
                             ) {
                                 Icon(t.icon(), contentDescription = null, modifier = Modifier.size(22.dp), tint = if (on) MaterialTheme.colorScheme.primary else Muted)
                                 Spacer(Modifier.height(8.dp))
-                                Text(t.label(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                Text(t.line(), fontSize = 12.5.sp, color = Muted)
+                                Text(t.label(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text(t.line(), style = MaterialTheme.typography.labelMedium, color = Muted)
                             }
                         }
                     }
@@ -231,7 +235,7 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
                     when (type) {
                         GoalType.RACE -> {
                             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp)) {
-                                Text("Distance", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                Text("Distance", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
                                     listOf(5.0 to "5K", 10.0 to "10K", 21.0975 to "Half", 42.195 to "Marathon").forEach { (d, t) -> Chip(t, dist == d) { dist = d } }
                                 }
@@ -245,7 +249,7 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
                         GoalType.WEEKLY_KM -> ListRow("Weekly distance", "Monday to Sunday, all your runs together") {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 StepButton("−") { weekly = (weekly - 1).coerceAtLeast(1) }
-                                Text("$weekly km", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.width(64.dp))
+                                Text("$weekly km", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.width(64.dp))
                                 StepButton("+") { weekly = (weekly + 1).coerceAtMost(200) }
                             }
                         }
@@ -256,21 +260,21 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
             }
         }
         item { GroupLabel(if (type == GoalType.OTHER) "Your goal, in your own words" else "In your own words (optional)") }
-        item { WordsCard(note, { note = it }, "For example: first half marathon, I want to finish strong and not injured.") }
+        item { WordsCard(noteField, "For example: first half marathon, I want to finish strong and not injured.") }
         goal?.takeIf { it.type == GoalType.RACE }?.let { g ->
             item {
                 val pace = ((g.seconds ?: 0) / (g.km ?: 1.0)).toInt()
                 val wk = ((g.km ?: 0.0) * 1.2).coerceIn(15.0, 60.0).let { (it / 5).toInt() * 5 }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.tertiaryContainer).padding(14.dp)) {
+                Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.tertiaryContainer).padding(14.dp)) {
                     Icon(SparkleIcon, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(16.dp).padding(top = 2.dp))
-                    Text("  Target pace ${paceText(pace)} · about $wk km a week", fontSize = 14.sp, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                    Text("  Target pace ${paceText(pace)} · about $wk km a week", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
                 }
             }
         }
         if (old != null) item {
             Spacer(Modifier.height(8.dp))
             ListGroup {
-                Text("Remove goal", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = BadColor,
+                Text("Remove goal", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = BadColor,
                     modifier = Modifier.fillMaxWidth().clickable { confirmRemove = true }.padding(horizontal = 16.dp, vertical = 14.dp))
             }
         }
@@ -302,8 +306,13 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
 
 @Composable
 private fun StepButton(text: String, onClick: () -> Unit) {
-    Box(Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(text, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+    // A Material tonal icon button: 48 dp to tap, and it reads "Increase" or "Decrease" to TalkBack.
+    androidx.compose.material3.FilledTonalIconButton(
+        onClick = onClick, shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
+        colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface),
+        modifier = Modifier.semantics { contentDescription = if (text == "+") "Increase" else "Decrease" },
+    ) {
+        Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium, modifier = Modifier.clearAndSetSemantics {})
     }
 }
 
@@ -359,7 +368,7 @@ private fun BirthDialog(date: LocalDate?, month: YearMonth?, onDone: (LocalDate?
                     Wheel("month", Month.of(m).getDisplayName(TextStyle.SHORT, Locale.ENGLISH), { m = m % 12 + 1 }, { m = if (m == 1) 12 else m - 1 })
                     Wheel("year", "$y", { y = (y + 1).coerceAtMost(LocalDate.now().year - 10) }, { y = (y - 1).coerceAtLeast(1920) })
                 }
-                Box(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(14.dp))) {
+                Box(Modifier.padding(top = 8.dp).clip(MaterialTheme.shapes.medium)) {
                     ToggleRow("Add the day too", "Month and year are enough, and more private.", withDay) { withDay = it }
                 }
             }

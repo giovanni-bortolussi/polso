@@ -60,107 +60,162 @@ private val whenFmt = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH
 /** The page frame every settings sub-page uses: title with a back arrow, then the rows. */
 @Composable
 internal fun SubPage(title: String, onBack: () -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { PageTitle(title, onBack) }
-        content()
+    CollapsingPage(title, onBack) { m ->
+        LazyColumn(m.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, endPadding(32.dp)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            content()
+        }
     }
 }
 
 /** A grey line of explanation under a group. */
 @Composable
 internal fun Hint(text: String) {
-    Text(text, fontSize = 12.5.sp, lineHeight = 18.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
-}
-
-/** A row with something on the right and still a chevron, because it opens a page. */
-@Composable
-private fun OpenRow(title: String, sub: String?, onClick: () -> Unit, right: @Composable () -> Unit) {
-    ListRow(title, sub, onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            right()
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(22.dp))
-        }
-    }
+    Text(text, style = MaterialTheme.typography.labelMedium, lineHeight = 18.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
 }
 
 /* ---------------- Settings ---------------- */
 
+/** "14 facts", "1 fact": a count with its word. */
+private fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
+
 @Composable
 fun SettingsScreen(
     days: List<Day>, today: LocalDate, goal: Goal?, profile: Profile,
-    onBack: () -> Unit, onGoal: () -> Unit, onProfile: () -> Unit, onClaude: () -> Unit, onKnows: () -> Unit, onApps: () -> Unit,
-    updated: String?, refreshing: Boolean, onRefresh: () -> Unit, onAccess: () -> Unit,
-    exportNote: String?, canShare: Boolean, onExport: () -> Unit, onShare: () -> Unit,
+    onBack: () -> Unit, onGoal: () -> Unit, onProfile: () -> Unit, onCoach: () -> Unit, onMorning: () -> Unit, onKnows: () -> Unit,
+    onApps: () -> Unit, updated: String?, refreshing: Boolean, onRefresh: () -> Unit, onAccess: () -> Unit, onPrivacy: () -> Unit,
 ) {
     val context = LocalContext.current
     val facts = remember { Facts.all(context).size }
-    var chatDays by remember { mutableIntStateOf(CoachStore.days(context).size) }
-    var confirmDelete by remember { mutableStateOf(false) }
     val on = ClaudeSettings.level(context) != Level.OFF
     val nano = ClaudeSettings.nano(context)
-    val aiLine = when {
-        !on -> "Off. Turn it on to get a daily note and answers."
-        nano -> "On · free, works offline"
-        !ClaudeSettings.hasKey(context) -> "Add your Claude key to start"
-        else -> "On · about $" + "%.2f".format(Locale.ENGLISH, ClaudeSettings.spentThisMonth(context)) + " this month"
+    val coachValue = when {
+        !on -> "Off"
+        nano -> Nano.TITLE
+        !ClaudeSettings.hasKey(context) -> "Add your key"
+        else -> "Claude"
+    }
+    val morningValue = when {
+        !ClaudeSettings.coachOn(context) -> "Needs the coach"
+        MorningBrief.on(context) -> "7 to 10"
+        else -> "Off"
     }
     val apps = sources(days).map { it.first }
+    val w = latestWeight(days)
+    val about = listOfNotNull(profile.age(today)?.toString(), profile.heightCm?.let { "$it cm" }, w?.let { "%.0f kg".format(Locale.ENGLISH, it.kg) })
 
     SubPage("Settings", onBack) {
         item { GroupLabel("You") }
         item {
             ListGroup {
-                ListRow("Goal", goal?.title() ?: "Not set yet. The coach plans around it.", onClick = onGoal)
+                ListRow("Goal", value = goal?.title() ?: "Not set", onClick = onGoal)
                 RowDivider()
-                val w = latestWeight(days)
-                ListRow("About you", listOfNotNull(profile.age(today)?.let { "$it years" }, profile.heightCm?.let { "$it cm" },
-                    w?.let { "%.1f kg".format(Locale.ENGLISH, it.kg) }).joinToString(" · ").ifEmpty { "Age and height help the coach" }, onClick = onProfile)
+                ListRow("About you", value = about.joinToString(" · ").ifEmpty { "Not set" }, onClick = onProfile)
             }
         }
         item { GroupLabel("Coach") }
         item {
             ListGroup {
-                OpenRow("Coach AI", aiLine, onClaude) { if (on) { ModelPill(ClaudeSettings.brainTitle(context)); Spacer(Modifier.width(4.dp)) } }
+                ListRow("Coach", value = coachValue, onClick = onCoach)
                 RowDivider()
-                ListRow("What the coach knows", if (facts == 0) "Nothing yet. Facts about you that the coach remembers." else
-                    "$facts ${if (facts == 1) "fact" else "facts"} the coach remembers about you", onClick = onKnows)
+                ListRow("Morning note", value = morningValue, onClick = onMorning)
                 RowDivider()
-                ListRow("Chat history", "$chatDays ${if (chatDays == 1) "day" else "days"} of notes and chats, encrypted on this phone")
+                ListRow("What the coach remembers", value = if (facts == 0) "Nothing yet" else count(facts, "fact"), onClick = onKnows)
             }
         }
-        item { GroupLabel("Data") }
+        item { GroupLabel("Health data") }
         item {
             ListGroup {
-                ListRow("Connected apps", apps.joinToString(", ").ifEmpty { "No app has written to Health Connect yet" }, onClick = onApps)
+                ListRow("Connected apps", value = apps.joinToString(", ").ifEmpty { "None yet" }, onClick = onApps)
                 RowDivider()
-                ListRow(if (refreshing) "Refreshing…" else "Refresh from Health Connect",
-                    "Reads your latest sleep, runs and heart rate now" + (updated?.let { " · updated $it" } ?: ""), onClick = onRefresh)
-                RowDivider()
-                ListRow("Permissions", "Choose what Polso may read in Health Connect", onClick = onAccess)
+                ListRow("Permissions", onClick = onAccess)
+            }
+        }
+        item {
+            Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (refreshing) "Refreshing…" else updated?.let { "Updated $it." } ?: "Not read yet.", style = MaterialTheme.typography.labelMedium, color = Muted)
+                if (!refreshing) TextButton(onClick = onRefresh, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Refresh now", style = MaterialTheme.typography.labelMedium) }
             }
         }
         item { GroupLabel("Privacy") }
+        item { ListGroup { ListRow("Privacy and your data", value = "Export, delete", onClick = onPrivacy) } }
+    }
+}
+
+/* ---------------- Privacy: what leaves the phone, your copy, and deleting ---------------- */
+
+@Composable
+fun PrivacyScreen(
+    onBack: () -> Unit, onSees: () -> Unit, onRequests: () -> Unit,
+    exportNote: String?, canShare: Boolean, onExport: () -> Unit, onShare: () -> Unit,
+) {
+    val context = LocalContext.current
+    var chatDays by remember { mutableIntStateOf(CoachStore.days(context).size) }
+    var facts by remember { mutableIntStateOf(Facts.all(context).size) }
+    var factsNote by remember { mutableStateOf<String?>(null) }
+    var confirmChats by remember { mutableStateOf(false) }
+    var confirmFacts by remember { mutableStateOf(false) }
+    val log = remember { ClaudeSettings.log(context) }
+    val nano = ClaudeSettings.nano(context)
+
+    SubPage("Privacy", onBack) {
+        item {
+            Hint("Polso sends data only when you tap, straight from this phone. " +
+                if (nano) "With Gemini Nano nothing leaves the phone." else "With Claude it goes to Anthropic, which does not train on API data by default.")
+        }
+        item { GroupLabel("What the coach gets") }
         item {
             ListGroup {
-                ListRow("Export your data", exportNote ?: "Everything Polso can read, as one JSON file in Downloads", onClick = onExport)
-                if (canShare) { RowDivider(); ListRow("Share the export", "Send the file you just saved", onClick = onShare) }
+                ListRow("What the AI sees", "The exact text, word for word", onClick = onSees)
                 RowDivider()
-                Row(Modifier.fillMaxWidth().clickable(enabled = chatDays > 0) { confirmDelete = true }.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    Column {
-                        Text("Delete notes and chats", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (chatDays > 0) BadColor else Muted)
-                        Text("Removes every daily note and chat. Facts the coach knows stay.", fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
-                    }
-                }
+                ListRow("Recent requests", value = if (log.isEmpty()) "None yet" else count(log.size, "kept", "kept"), onClick = onRequests)
             }
         }
+        item { GroupLabel("Your copy") }
+        item {
+            ListGroup {
+                ListRow("Export your health data", exportNote ?: "Everything Polso can read, as one file in Downloads", onClick = onExport)
+                if (canShare) { RowDivider(); ListRow("Share the export", "Send the file you just saved", onClick = onShare) }
+                RowDivider()
+                ListRow("Export what the coach remembers", factsNote ?: "Facts, history, goal and profile, as one file", onClick = {
+                    factsNote = try { Facts.export(context); "Saved in Downloads" } catch (e: Exception) { "Export failed: ${e.message}" }
+                })
+            }
+        }
+        item { GroupLabel("Delete") }
+        item {
+            ListGroup {
+                DangerRow("Delete notes and chats", if (chatDays == 0) "None" else count(chatDays, "day"), chatDays > 0) { confirmChats = true }
+                RowDivider()
+                DangerRow("Delete what the coach remembers", if (facts == 0) "None" else count(facts, "fact"), facts > 0) { confirmFacts = true }
+            }
+        }
+        item { Hint("Notes and chats are encrypted on this phone. Deleting one doesn't touch the other.") }
     }
-    if (confirmDelete) AlertDialog(
-        onDismissRequest = { confirmDelete = false },
+    if (confirmChats) AlertDialog(
+        onDismissRequest = { confirmChats = false },
         title = { Text("Delete all notes and chats?") },
         text = { Text("$chatDays days of notes and chats will be removed from this phone. This can't be undone.") },
-        confirmButton = { TextButton(onClick = { CoachStore.clearChats(context); chatDays = 0; confirmDelete = false }) { Text("Delete", color = BadColor) } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { CoachStore.clearChats(context); chatDays = 0; confirmChats = false }) { Text("Delete", color = BadColor) } },
+        dismissButton = { TextButton(onClick = { confirmChats = false }) { Text("Cancel") } },
     )
+    if (confirmFacts) AlertDialog(
+        onDismissRequest = { confirmFacts = false },
+        title = { Text("Delete everything the coach remembers?") },
+        text = { Text("The coach will forget all $facts facts about you. The history keeps a line saying you did this.") },
+        confirmButton = { TextButton(onClick = { Facts.deleteAll(context); facts = 0; confirmFacts = false }) { Text("Delete", color = BadColor) } },
+        dismissButton = { TextButton(onClick = { confirmFacts = false }) { Text("Cancel") } },
+    )
+}
+
+/** A red row that deletes something, greyed out when there's nothing to delete. */
+@Composable
+private fun DangerRow(title: String, value: String, enabled: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = if (enabled) BadColor else Muted, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = Muted)
+    }
 }
 
 /** Each app seen in the data, with what it gives. */
@@ -205,16 +260,16 @@ fun AiSeesScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit) {
         item {
             ListGroup {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${text.length} characters · ${ClaudeSettings.brainTitle(context)}", fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
+                    Text("${text.length} characters · ${ClaudeSettings.brainTitle(context)}", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.weight(1f))
                     TextButton(onClick = {
                         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("What the AI sees", text))
                         copied = true
                     }) { Text(if (copied) "Copied" else "Copy") }
                 }
                 SelectionContainer {
-                    Text(text, fontSize = 12.5.sp, lineHeight = 18.sp, fontFamily = FontFamily.Monospace,
+                    Text(text, style = MaterialTheme.typography.labelMedium, lineHeight = 18.sp, fontFamily = FontFamily.Monospace,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)).padding(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.small).padding(12.dp))
                 }
             }
         }
@@ -236,12 +291,12 @@ fun RequestsScreen(onBack: () -> Unit) {
                     if (i > 0) RowDivider()
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(s.at, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            Text("%,d characters sent".format(Locale.ENGLISH, s.chars), fontSize = 12.5.sp, color = Muted)
+                            Text(s.at, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text("%,d characters sent".format(Locale.ENGLISH, s.chars), style = MaterialTheme.typography.labelMedium, color = Muted)
                         }
                         ModelPill(s.model)
                         Text(when { s.model == Nano.TITLE -> "free"; s.usd > 0 -> "$" + "%.3f".format(Locale.ENGLISH, s.usd); else -> "failed" },
-                            fontSize = 13.sp, color = if (s.usd <= 0 && s.model != Nano.TITLE) BadColor else Muted,
+                            style = MaterialTheme.typography.bodySmall, color = if (s.usd <= 0 && s.model != Nano.TITLE) BadColor else Muted,
                             textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(64.dp))
                     }
                 }
@@ -261,21 +316,19 @@ fun KnowsScreen(onBack: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var newFact by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Fact?>(null) }
-    var confirmAll by remember { mutableStateOf(false) }
     var allHistory by remember { mutableStateOf(false) }
-    var exportNote by remember { mutableStateOf<String?>(null) }
     val shown = facts.filter { query.isBlank() || it.text.contains(query.trim(), true) }
     // Newest month first; facts from before Polso kept dates go last.
     val groups = shown.groupBy { it.added?.let { a -> YearMonth.from(a) } }
         .toList().sortedWith(compareByDescending<Pair<YearMonth?, List<Fact>>> { it.first ?: YearMonth.of(1, 1) })
 
-    SubPage("What the coach knows", onBack) {
+    SubPage("What the coach remembers", onBack) {
         item { Hint("Lasting things about you that the coach reads every time, like an injury or a preference. Never your data: it sees that fresh each time. Edit or remove anything.") }
         item {
             ListGroup {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                     OutlinedTextField(newFact, { newFact = it }, placeholder = { Text("Add a fact, e.g. Knee hurts downhill") }, singleLine = true,
-                        modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp))
+                        modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium)
                     Spacer(Modifier.width(8.dp))
                     FilledTonalButton(onClick = { Facts.add(context, newFact, FactSource.YOU); newFact = ""; version++ }, enabled = newFact.isNotBlank()) { Text("Add") }
                 }
@@ -283,7 +336,7 @@ fun KnowsScreen(onBack: () -> Unit) {
         }
         if (facts.size > 5) item {
             OutlinedTextField(query, { query = it }, placeholder = { Text("Search ${facts.size} facts") }, singleLine = true,
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
         }
         if (facts.isEmpty()) item { ListGroup { ListRow("Nothing yet", "When you tell the coach something lasting, Claude can write it down here. You can add facts yourself too.") } }
         else if (shown.isEmpty()) item { Hint("No fact matches \"$query\".") }
@@ -296,8 +349,8 @@ fun KnowsScreen(onBack: () -> Unit) {
                         Row(Modifier.fillMaxWidth().clickable { editing = f }.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(f.text, fontSize = 15.5.sp, lineHeight = 21.sp)
-                                Text(listOfNotNull(f.added?.format(dayFmt), Facts.sourceText(f)).joinToString(" · "), fontSize = 12.5.sp, color = Muted)
+                                Text(f.text, style = MaterialTheme.typography.bodyLarge, lineHeight = 21.sp)
+                                Text(listOfNotNull(f.added?.format(dayFmt), Facts.sourceText(f)).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = Muted)
                             }
                             IconButton(onClick = { Facts.delete(context, f.id); version++ }) {
                                 Icon(Icons.Filled.Close, contentDescription = "Remove", tint = Muted, modifier = Modifier.size(18.dp))
@@ -314,27 +367,16 @@ fun KnowsScreen(onBack: () -> Unit) {
                 (if (allHistory) history else history.take(10)).forEachIndexed { i, h ->
                     if (i > 0) RowDivider()
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        Text("${Facts.byText(h.by)} ${h.action} · ${h.at.format(whenFmt)}", fontSize = 12.5.sp, color = Muted)
-                        Text(h.text, fontSize = 14.5.sp, lineHeight = 20.sp)
-                        h.before?.let { Text("Before: $it", fontSize = 12.5.sp, color = Muted) }
+                        Text("${Facts.byText(h.by)} ${h.action} · ${h.at.format(whenFmt)}", style = MaterialTheme.typography.labelMedium, color = Muted)
+                        Text(h.text, style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
+                        h.before?.let { Text("Before: $it", style = MaterialTheme.typography.labelMedium, color = Muted) }
                     }
                 }
                 if (history.size > 10) { RowDivider(); TextButton(onClick = { allHistory = !allHistory }, modifier = Modifier.padding(horizontal = 4.dp)) {
                     Text(if (allHistory) "Show fewer" else "Show all ${history.size} changes") } }
             }
         }
-        item { GroupLabel("Your copy") }
-        item {
-            ListGroup {
-                ListRow("Export what Polso knows about me", exportNote ?: "Facts, history, goal and profile, as one JSON file in Downloads", onClick = {
-                    exportNote = try { Facts.export(context); "Saved in Downloads" } catch (e: Exception) { "Export failed: ${e.message}" }
-                })
-                RowDivider()
-                Row(Modifier.fillMaxWidth().clickable(enabled = facts.isNotEmpty()) { confirmAll = true }.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    Text("Delete all facts", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (facts.isNotEmpty()) BadColor else Muted)
-                }
-            }
-        }
+        item { Hint("To export or delete all of it, go to Settings › Privacy.") }
     }
 
     editing?.let { f ->
@@ -344,19 +386,12 @@ fun KnowsScreen(onBack: () -> Unit) {
             title = { Text("Edit fact") },
             text = {
                 Column {
-                    OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
-                    Text(listOfNotNull(f.added?.format(whenFmt), Facts.sourceText(f)).joinToString(" · "), fontSize = 12.5.sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
+                    OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
+                    Text(listOfNotNull(f.added?.format(whenFmt), Facts.sourceText(f)).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
                 }
             },
             confirmButton = { TextButton(onClick = { Facts.edit(context, f.id, text); editing = null; version++ }, enabled = text.isNotBlank()) { Text("Save") } },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
         )
     }
-    if (confirmAll) AlertDialog(
-        onDismissRequest = { confirmAll = false },
-        title = { Text("Delete all facts?") },
-        text = { Text("The coach will forget all ${facts.size} facts about you. The history keeps a line saying you did this.") },
-        confirmButton = { TextButton(onClick = { Facts.deleteAll(context); confirmAll = false; version++ }) { Text("Delete", color = BadColor) } },
-        dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("Cancel") } },
-    )
 }

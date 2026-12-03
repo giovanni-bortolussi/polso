@@ -142,7 +142,7 @@ fun tabIcon(t: Tab) = when (t) { Tab.COACH -> SparkleIcon; Tab.TRENDS -> TrendIc
 /**
  * Polso's pages as a stack: Coach at the bottom, each page opened on top of the one it was opened from.
  * Keys: "coach", "trends", "detail:<SERIES>", "settings", "claude", "goal", "profile",
- * and the smaller pages "knows", "apps", "sees", "requests", "advanced", "morning", "privacy".
+ * and the smaller pages "knows", "apps", "sees", "requests", "advanced", "morning", "privacy", "whoop".
  */
 private fun startStack(launch: Intent?): List<String> = buildList {
     add("coach")
@@ -154,7 +154,12 @@ private fun startStack(launch: Intent?): List<String> = buildList {
         page == "settings" -> add("settings")
         page in setOf("claude", "goal", "profile") -> { add("settings"); add(page) }
     }
+    // Back from signing in to WHOOP in the browser.
+    if (Whoop.isCallback(launch?.data)) { add("settings"); add("whoop") }
 }
+
+/** What the last WHOOP sign-in said, shown on Settings › WHOOP. */
+private val whoopNote = mutableStateOf<String?>(null)
 
 /** Material's emphasized easing: quick to start, long gentle landing. */
 private val EmphasizedDecelerate = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
@@ -187,8 +192,14 @@ private fun PolsoApp(launch: Intent?) {
     }
     // Opened again from the widget or a notification while Polso is open: go where that intent asks (a plain launcher tap keeps your place).
     androidx.compose.runtime.LaunchedEffect(launch) {
-        if (launch !== first && launch != null && (launch.hasExtra("tab") || launch.hasExtra("page") || launch.hasExtra("ask") || launch.hasExtra("brief"))) {
+        if (launch !== first && launch != null && (launch.hasExtra("tab") || launch.hasExtra("page") || launch.hasExtra("ask") || launch.hasExtra("brief") || Whoop.isCallback(launch.data))) {
             stack.clear(); stack.addAll(startStack(launch))
+        }
+        // Finish the WHOOP sign-in once, then forget the link so turning the phone doesn't try it again.
+        launch?.data?.takeIf { Whoop.isCallback(it) }?.let { uri ->
+            launch.data = null
+            whoopNote.value = "Signing in…"
+            whoopNote.value = Whoop.finishSignIn(context, uri) ?: "Signed in. Tap \"Read from WHOOP\" to test it."
         }
     }
     var focus by rememberSaveable { mutableStateOf(launch?.getStringExtra("focus")) }
@@ -428,7 +439,7 @@ private fun Page(
         key == "settings" -> SettingsScreen(
             days, today, goal, profile,
             onBack = back, onGoal = { go("goal") }, onProfile = { go("profile") }, onCoach = { go("claude") },
-            onMorning = { go("morning") }, onKnows = { go("knows") }, onApps = { go("apps") },
+            onMorning = { go("morning") }, onKnows = { go("knows") }, onApps = { go("apps") }, onWhoop = { go("whoop") },
             updated = updated, refreshing = loading, onRefresh = onRefresh,
             onAccess = { openHealthConnectSettings(context) }, onPrivacy = { go("privacy") },
         )
@@ -437,6 +448,7 @@ private fun Page(
         key == "profile" -> ProfileScreen(days, onBack = back, onSaved = onProfileSaved)
         key == "knows" -> KnowsScreen(onBack = back)
         key == "apps" -> AppsScreen(days, updated, onBack = back)
+        key == "whoop" -> WhoopScreen(whoopNote.value, onBack = back)
         key == "sees" -> AiSeesScreen(days, today, onBack = back)
         key == "requests" -> RequestsScreen(onBack = back)
         key == "advanced" -> CoachAdvancedScreen(onBack = back)

@@ -82,7 +82,7 @@ private fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n =
 fun SettingsScreen(
     days: List<Day>, today: LocalDate, goal: Goal?, profile: Profile,
     onBack: () -> Unit, onGoal: () -> Unit, onProfile: () -> Unit, onCoach: () -> Unit, onMorning: () -> Unit, onKnows: () -> Unit,
-    onApps: () -> Unit, updated: String?, refreshing: Boolean, onRefresh: () -> Unit, onAccess: () -> Unit, onPrivacy: () -> Unit,
+    onApps: () -> Unit, onWhoop: () -> Unit, updated: String?, refreshing: Boolean, onRefresh: () -> Unit, onAccess: () -> Unit, onPrivacy: () -> Unit,
 ) {
     val context = LocalContext.current
     val facts = remember { Facts.all(context).size }
@@ -126,6 +126,8 @@ fun SettingsScreen(
         item {
             ListGroup {
                 ListRow("Connected apps", value = apps.joinToString(", ").ifEmpty { "None yet" }, onClick = onApps)
+                RowDivider()
+                ListRow("WHOOP", value = when { Whoop.signedIn(context) -> "Signed in"; Whoop.hasApp(context) -> "Not signed in"; else -> "Off" }, onClick = onWhoop)
                 RowDivider()
                 ListRow("Permissions", onClick = onAccess)
             }

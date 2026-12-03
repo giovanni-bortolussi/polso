@@ -245,10 +245,15 @@ fun CoachAdvancedScreen(onBack: () -> Unit) {
                         Row {
                             OutlinedTextField(ws, { ws = it; saved = false }, singleLine = true, placeholder = { Text("wrkspc_…") },
                                 modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium)
-                            TextButton(onClick = { ClaudeSettings.setWorkspace(context, ws); saved = true }, modifier = Modifier.padding(start = 4.dp, top = 6.dp)) {
+                            TextButton(onClick = { ClaudeSettings.setWorkspace(context, ws); ws = ClaudeSettings.workspace(context); saved = true },
+                                modifier = Modifier.padding(start = 4.dp, top = 6.dp)) {
                                 Text(if (saved) "Saved" else "Save")
                             }
                         }
+                        if (!ClaudeSettings.looksLikeWorkspace(ws)) Text("A Workspace ID starts with wrkspc_. Copy it from the Workspace ID row on your key's page.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))
+                        else if (saved && ws.isNotEmpty()) Text("Saved. Go back to Coach and tap the button again to retry.",
+                            style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
             }

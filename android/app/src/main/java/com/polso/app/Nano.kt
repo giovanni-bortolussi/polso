@@ -106,5 +106,5 @@ object CoachAI {
     suspend fun ask(c: Context, system: String, turns: List<Pair<Boolean, String>>, chars: Int, nano: Boolean = ClaudeSettings.nano(c)): String =
         if (nano) Nano.ask(c, system, if (turns.size > 7) listOf(turns.first()) + turns.takeLast(6) else turns, chars) else Claude.ask(c, system, turns, chars)
 
-    fun explain(c: Context, e: Throwable) = if (ClaudeSettings.nano(c)) Nano.explain(e) else Claude.explain(e)
+    fun explain(c: Context, e: Throwable) = if (ClaudeSettings.nano(c)) Nano.explain(e) else Claude.explain(e, c)
 }

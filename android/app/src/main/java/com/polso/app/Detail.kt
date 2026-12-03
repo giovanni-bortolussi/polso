@@ -153,7 +153,11 @@ fun DetailScreen(m: Series, days: List<Day>, today: LocalDate, onBack: () -> Uni
     val caption = remember(days) { CoachStore.day(context, today).note?.captions?.get(m.name) }
     var meansOpen by rememberSaveable { mutableStateOf(false) }
 
-    CollapsingPage(m.title, onBack, actions = { SourceChip(m.source); androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp)) }) { mod ->
+    CollapsingPage(m.title, onBack, actions = {
+        // Where these numbers came from: WHOOP's own API, Health Connect, or both over this period.
+        m.sources(days.filter { !it.date.isBefore(today.minusDays(30)) }).forEach { SourceChip(it); androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp)) }
+        androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+    }) { mod ->
     LazyColumn(mod.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, endPadding(32.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
         // The hero: today's number on the day's colour.

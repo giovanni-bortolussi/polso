@@ -44,6 +44,17 @@ enum class Series(val title: String, val lowerIsBetter: Boolean, val source: Str
         else -> ""
     }
 
+    /** Where one day's value came from: WHOOP's API or Health Connect. */
+    fun sourceOf(d: Day): String? = metric?.sourceOf(d) ?: when (this) {
+        PACE -> d.workouts.filter { (it.km ?: 0.0) >= 1.0 && it.paceSec != null }.takeIf { it.isNotEmpty() }
+            ?.let { l -> if (l.all { it.app == SOURCE_WHOOP }) SOURCE_WHOOP else SOURCE_HC }
+        WEIGHT -> d.weightKg?.let { SOURCE_HC }
+        else -> null
+    }
+
+    /** Every source among these days, newest first: one tag, or two when WHOOP's API and Health Connect both fed the chart. */
+    fun sources(days: List<Day>): List<String> = days.reversed().mapNotNull { sourceOf(it) }.distinct().ifEmpty { listOf(SOURCE_HC) }
+
     /** Shown in hours and minutes. */
     val isDuration: Boolean get() = this == SLEEP || this == DEEP_SLEEP
 

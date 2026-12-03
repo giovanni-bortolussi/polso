@@ -52,7 +52,19 @@ data class Day(
     val hrv: Double? = null,
     val recovery: Int? = null,
     val strain: Double? = null,
+    /** The numbers on this day that came straight from WHOOP's API; everything else came through Health Connect. */
+    val fromWhoop: Set<Metric> = emptySet(),
 )
+
+/** Where a day's number came from: "WHOOP" (WHOOP's own API) or "Health Connect" (whichever app wrote it there). */
+fun Metric.sourceOf(d: Day): String? = when {
+    of(d) == null -> null
+    this in d.fromWhoop -> SOURCE_WHOOP
+    else -> SOURCE_HC
+}
+
+const val SOURCE_WHOOP = "WHOOP"
+const val SOURCE_HC = "Health Connect"
 
 /** The numbers Polso shows. Each knows how to read itself from a Day. */
 enum class Metric(val title: String, val unit: String, val lowerIsBetter: Boolean, val source: String, val means: String) {
@@ -229,7 +241,7 @@ fun readiness(days: List<Day>, today: LocalDate): Readiness? {
             z > 0 -> if (m.lowerIsBetter) "lower than usual" else "higher than usual"
             else -> if (m.lowerIsBetter) "higher than usual" else "lower than usual"
         }
-        reasons += Reason("${m.title} ${m.format(v)}, $word (normal ${m.format(n.low)}–${m.format(n.high)})", m.source)
+        reasons += Reason("${m.title} ${m.format(v)}, $word (normal ${m.format(n.low)}–${m.format(n.high)})", m.sourceOf(d) ?: m.source)
     }
     check(Metric.SLEEP, 9.0)
     check(Metric.RESTING_HR, 9.0)
@@ -240,7 +252,7 @@ fun readiness(days: List<Day>, today: LocalDate): Readiness? {
     if (recent.isNotEmpty()) {
         val mins = recent.sumOf { it.minutes }
         score -= (mins / 30.0).coerceAtMost(8.0)
-        reasons += Reason("${recent.size} workout${if (recent.size > 1) "s" else ""} in the last 3 days, $mins min", recent.first().app)
+        reasons += Reason("${recent.size} workout${if (recent.size > 1) "s" else ""} in the last 3 days, $mins min", if (recent.first().app == SOURCE_WHOOP) SOURCE_WHOOP else SOURCE_HC)
     }
     if (reasons.isEmpty()) return null
 

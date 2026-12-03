@@ -172,15 +172,20 @@ object WhoopMerge {
                 val breathing = score.optDouble("respiratory_rate").takeIf { !it.isNaN() && it > 0 }
                 val rec = recoveryBySleep[s.optString("id")]?.takeIf { it.optString("score_state") == "SCORED" }?.optJSONObject("score")
                 upd(d) { day ->
+                    val sleep = asleep?.takeIf { it > 0 }
+                    val rhr = rec?.optDouble("resting_heart_rate")?.takeIf { !it.isNaN() && it > 0 }
+                    val spo2 = if (day.oxygen == null) rec?.optDouble("spo2_percentage")?.takeIf { !it.isNaN() && it > 0 } else null
+                    val br = if (day.breathing == null) breathing else null
+                    val hrv = rec?.optDouble("hrv_rmssd_milli")?.takeIf { !it.isNaN() && it > 0 }
+                    val recovery = rec?.optDouble("recovery_score")?.takeIf { !it.isNaN() }?.toInt()
+                    // sleepApp stays the app that wrote to Health Connect, so Settings › Health Connect lists only what came that way.
                     day.copy(
-                        sleepMin = asleep?.takeIf { it > 0 } ?: day.sleepMin,
-                        sleepApp = if (asleep != null) "WHOOP" else day.sleepApp,
-                        deepMin = deep, remMin = rem,
-                        breathing = day.breathing ?: breathing,
-                        restingHr = rec?.optDouble("resting_heart_rate")?.takeIf { !it.isNaN() && it > 0 } ?: day.restingHr,
-                        oxygen = day.oxygen ?: rec?.optDouble("spo2_percentage")?.takeIf { !it.isNaN() && it > 0 },
-                        hrv = rec?.optDouble("hrv_rmssd_milli")?.takeIf { !it.isNaN() && it > 0 },
-                        recovery = rec?.optDouble("recovery_score")?.takeIf { !it.isNaN() }?.toInt(),
+                        sleepMin = sleep ?: day.sleepMin, deepMin = deep, remMin = rem,
+                        breathing = br ?: day.breathing, restingHr = rhr ?: day.restingHr, oxygen = spo2 ?: day.oxygen,
+                        hrv = hrv, recovery = recovery,
+                        fromWhoop = day.fromWhoop + listOfNotNull(
+                            sleep?.let { Metric.SLEEP }, deep?.let { Metric.DEEP_SLEEP }, rem?.let { Metric.REM_SLEEP }, br?.let { Metric.BREATHING },
+                            rhr?.let { Metric.RESTING_HR }, spo2?.let { Metric.OXYGEN }, hrv?.let { Metric.HRV }, recovery?.let { Metric.RECOVERY }),
                     )
                 }
             }
@@ -206,7 +211,7 @@ object WhoopMerge {
                 if (i >= 0) day.copy(workouts = day.workouts.toMutableList().also { l -> l[i] = l[i].copy(strain = strain, avgHr = avgHr, hardMin = hard) })
                 else {
                     val km = sc?.optDouble("distance_meter")?.takeIf { !it.isNaN() && it > 100 }?.div(1000)
-                    day.copy(workouts = (day.workouts + Workout(start, end, sportName(r.optString("sport_name")), km, "WHOOP", strain, avgHr, hard)).sortedBy { it.start })
+                    day.copy(workouts = (day.workouts + Workout(start, end, sportName(r.optString("sport_name")), km, SOURCE_WHOOP, strain, avgHr, hard)).sortedBy { it.start })
                 }
             }
         }

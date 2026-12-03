@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Internet only for Claude, when the user asks the coach. -->
+    <!-- Internet only for Claude, when the user asks the coach, and for WHOOP if you sign in to it. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- To say the morning note is ready, the plan changed, or Gemini Nano was updated, if the user allows it. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -64,6 +64,13 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- WHOOP sends the browser back here after you sign in (polso://whoop/callback). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="polso" android:host="whoop" />
             </intent-filter>
             <!-- Health Connect shows this when the user asks why Polso needs access. -->
             <intent-filter>

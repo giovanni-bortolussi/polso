@@ -26,6 +26,8 @@ import kotlin.reflect.KClass
 
 data class Workout(
     val start: Instant, val end: Instant, val name: String, val km: Double?, val app: String,
+    /** From WHOOP's own API, when WHOOP saw this workout too: its strain (0-21), average heart rate and minutes in zones 4-5. */
+    val strain: Double? = null, val avgHr: Int? = null, val hardMin: Int? = null,
 ) {
     val minutes: Long get() = Duration.between(start, end).toMinutes()
     /** Seconds per km, when there is a distance. */
@@ -44,7 +46,25 @@ data class Day(
     val workouts: List<Workout> = emptyList(),
     val weightKg: Double? = null,
     val weightApp: String? = null,
+    /** From WHOOP's own API (Health Connect doesn't get these): deep and REM sleep in minutes, HRV in ms, recovery 0-100, day strain 0-21. */
+    val deepMin: Int? = null,
+    val remMin: Int? = null,
+    val hrv: Double? = null,
+    val recovery: Int? = null,
+    val strain: Double? = null,
+    /** The numbers on this day that came straight from WHOOP's API; everything else came through Health Connect. */
+    val fromWhoop: Set<Metric> = emptySet(),
 )
+
+/** Where a day's number came from: "WHOOP" (WHOOP's own API) or "Health Connect" (whichever app wrote it there). */
+fun Metric.sourceOf(d: Day): String? = when {
+    of(d) == null -> null
+    this in d.fromWhoop -> SOURCE_WHOOP
+    else -> SOURCE_HC
+}
+
+const val SOURCE_WHOOP = "WHOOP"
+const val SOURCE_HC = "Health Connect"
 
 /** The numbers Polso shows. Each knows how to read itself from a Day. */
 enum class Metric(val title: String, val unit: String, val lowerIsBetter: Boolean, val source: String, val means: String) {
@@ -55,14 +75,25 @@ enum class Metric(val title: String, val unit: String, val lowerIsBetter: Boolea
     BREATHING("Breathing", "/min", true, "WHOOP",
         "Breaths per minute while asleep. Very stable for most people, so a jump of one or more is worth noticing."),
     OXYGEN("Blood oxygen", "%", false, "WHOOP",
-        "Oxygen in your blood while you sleep. Most healthy people sit between 95% and 99%.");
+        "Oxygen in your blood while you sleep. Most healthy people sit between 95% and 99%."),
+    DEEP_SLEEP("Deep sleep", "", false, "WHOOP",
+        "The deepest sleep, when the body repairs itself. It comes mostly early in the night and drops after late nights, alcohol or hard days."),
+    REM_SLEEP("REM sleep", "", false, "WHOOP",
+        "Dream sleep, which helps the mind recover. It comes mostly late in the night, so a short night cuts it first."),
+    HRV("HRV", "ms", false, "WHOOP",
+        "Heart rate variability: the small changes between heartbeats while you sleep. Higher than your normal means a rested body; lower means stress, hard training or illness."),
+    RECOVERY("Recovery", "%", false, "WHOOP",
+        "WHOOP's own estimate of how ready your body is, from HRV, resting heart rate, sleep and breathing.");
 
     fun of(d: Day): Double? = when (this) {
         SLEEP -> d.sleepMin?.toDouble(); RESTING_HR -> d.restingHr; BREATHING -> d.breathing; OXYGEN -> d.oxygen
+        DEEP_SLEEP -> d.deepMin?.toDouble(); REM_SLEEP -> d.remMin?.toDouble(); HRV -> d.hrv; RECOVERY -> d.recovery?.toDouble()
     }
 
     fun format(v: Double): String = when (this) {
-        SLEEP -> { val m = v.roundToInt(); "${m / 60}h ${"%02d".format(m % 60)}m" }
+        SLEEP, DEEP_SLEEP, REM_SLEEP -> { val m = v.roundToInt(); "${m / 60}h ${"%02d".format(m % 60)}m" }
+        HRV -> "${v.roundToInt()} ms"
+        RECOVERY -> "${v.roundToInt()}%"
         RESTING_HR -> "${v.roundToInt()} bpm"
         BREATHING -> "%.1f /min".format(v)
         OXYGEN -> "%.1f%%".format(v)
@@ -158,7 +189,8 @@ object HealthData {
         return Normal(mean - sd, mean + sd, vals.size)
     }
 
-    private fun minSpread(m: Metric) = when (m) { Metric.SLEEP -> 20.0; Metric.RESTING_HR -> 1.5; Metric.BREATHING -> 0.3; Metric.OXYGEN -> 0.5 }
+    private fun minSpread(m: Metric) = when (m) { Metric.SLEEP -> 20.0; Metric.RESTING_HR -> 1.5; Metric.BREATHING -> 0.3; Metric.OXYGEN -> 0.5
+        Metric.DEEP_SLEEP, Metric.REM_SLEEP -> 10.0; Metric.HRV -> 3.0; Metric.RECOVERY -> 8.0 }
 
     private fun workoutName(type: Int) = when (type) {
         ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "Run"
@@ -209,7 +241,7 @@ fun readiness(days: List<Day>, today: LocalDate): Readiness? {
             z > 0 -> if (m.lowerIsBetter) "lower than usual" else "higher than usual"
             else -> if (m.lowerIsBetter) "higher than usual" else "lower than usual"
         }
-        reasons += Reason("${m.title} ${m.format(v)}, $word (normal ${m.format(n.low)}–${m.format(n.high)})", m.source)
+        reasons += Reason("${m.title} ${m.format(v)}, $word (normal ${m.format(n.low)}–${m.format(n.high)})", m.sourceOf(d) ?: m.source)
     }
     check(Metric.SLEEP, 9.0)
     check(Metric.RESTING_HR, 9.0)
@@ -220,7 +252,7 @@ fun readiness(days: List<Day>, today: LocalDate): Readiness? {
     if (recent.isNotEmpty()) {
         val mins = recent.sumOf { it.minutes }
         score -= (mins / 30.0).coerceAtMost(8.0)
-        reasons += Reason("${recent.size} workout${if (recent.size > 1) "s" else ""} in the last 3 days, $mins min", recent.first().app)
+        reasons += Reason("${recent.size} workout${if (recent.size > 1) "s" else ""} in the last 3 days, $mins min", if (recent.first().app == SOURCE_WHOOP) SOURCE_WHOOP else SOURCE_HC)
     }
     if (reasons.isEmpty()) return null
 

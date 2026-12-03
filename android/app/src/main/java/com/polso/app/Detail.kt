@@ -104,7 +104,7 @@ private fun diffText(m: Series, d: Double): String {
     val sign = if (d >= 0) "+" else "−"
     val a = abs(d)
     return when (m) {
-        Series.SLEEP -> a.roundToInt().let { if (it >= 60) "$sign${it / 60}h ${"%02d".format(it % 60)}m" else "$sign${it}m" }
+        Series.SLEEP, Series.DEEP_SLEEP -> a.roundToInt().let { if (it >= 60) "$sign${it / 60}h ${"%02d".format(it % 60)}m" else "$sign${it}m" }
         Series.PACE -> a.roundToInt().let { "$sign${it / 60}:${"%02d".format(it % 60)} /km" }
         else -> sign + "%.1f".format(Locale.ENGLISH, a) + m.format(0.0).replace(Regex("[-0-9.,:]"), "").let { if (it.startsWith("%")) it else " ${it.trim()}" }.trimEnd()
     }
@@ -112,14 +112,14 @@ private fun diffText(m: Series, d: Double): String {
 
 /** Short numbers for the chart's guide lines: "7h30", "5:30", "52", "14.8". */
 private fun axisText(m: Series, v: Double): String = when (m) {
-    Series.SLEEP -> v.roundToInt().let { if (it % 60 == 0) "${it / 60}h" else "${it / 60}h${"%02d".format(it % 60)}" }
+    Series.SLEEP, Series.DEEP_SLEEP -> v.roundToInt().let { if (it % 60 == 0) "${it / 60}h" else "${it / 60}h${"%02d".format(it % 60)}" }
     Series.PACE -> v.roundToInt().let { "${it / 60}:${"%02d".format(it % 60)}" }
     else -> if (v % 1.0 == 0.0) "${v.toInt()}" else "%.1f".format(Locale.ENGLISH, v)
 }
 
 /** A "nice" step for 2–3 guide lines: 1, 2 or 5 times a power of ten (half hours for sleep). */
 private fun niceStep(m: Series, range: Double): Double {
-    if (m == Series.SLEEP) return listOf(30.0, 60.0, 120.0).firstOrNull { range / it <= 3.5 } ?: 180.0
+    if (m.isDuration) return listOf(30.0, 60.0, 120.0).firstOrNull { range / it <= 3.5 } ?: 180.0
     if (m == Series.PACE) return listOf(15.0, 30.0, 60.0).firstOrNull { range / it <= 3.5 } ?: 120.0
     val raw = range / 3
     val mag = 10.0.pow(floor(log10(raw)))
@@ -153,7 +153,11 @@ fun DetailScreen(m: Series, days: List<Day>, today: LocalDate, onBack: () -> Uni
     val caption = remember(days) { CoachStore.day(context, today).note?.captions?.get(m.name) }
     var meansOpen by rememberSaveable { mutableStateOf(false) }
 
-    CollapsingPage(m.title, onBack, actions = { SourceChip(m.source); androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp)) }) { mod ->
+    CollapsingPage(m.title, onBack, actions = {
+        // Where these numbers came from: WHOOP's own API, Health Connect, or both over this period.
+        m.sources(days.filter { !it.date.isBefore(today.minusDays(30)) }).forEach { SourceChip(it); androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp)) }
+        androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+    }) { mod ->
     LazyColumn(mod.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, endPadding(32.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
         // The hero: today's number on the day's colour.
@@ -310,7 +314,7 @@ private fun ScrubChart(pts: List<Point>, n: Normal?, m: Series, period: Period) 
     val ink = cs.onSurface
 
     val present = pts.mapNotNull { it.value } + listOfNotNull(n?.low, n?.high)
-    val span = ((present.maxOrNull() ?: 1.0) - (present.minOrNull() ?: 0.0)).coerceAtLeast(if (m == Series.SLEEP) 60.0 else 0.5)
+    val span = ((present.maxOrNull() ?: 1.0) - (present.minOrNull() ?: 0.0)).coerceAtLeast(if (m.isDuration) 60.0 else 0.5)
     val hi = (present.maxOrNull() ?: 1.0) + span * 0.12
     val lo = ((present.minOrNull() ?: 0.0) - span * 0.45).coerceAtLeast(0.0)
     val step = niceStep(m, hi - lo)

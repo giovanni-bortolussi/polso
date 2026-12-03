@@ -14,11 +14,14 @@ enum class Series(val title: String, val lowerIsBetter: Boolean, val source: Str
     RESTING_HR("Resting heart rate", true, "WHOOP"),
     BREATHING("Breathing rate", true, "WHOOP"),
     OXYGEN("Blood oxygen", false, "WHOOP"),
+    DEEP_SLEEP("Deep sleep", false, "WHOOP"),
+    HRV("HRV", false, "WHOOP"),
     PACE("Run pace", true, "Garmin"),
     WEIGHT("Weight", false, "Feelfit");
 
     val metric: Metric? get() = when (this) {
-        SLEEP -> Metric.SLEEP; RESTING_HR -> Metric.RESTING_HR; BREATHING -> Metric.BREATHING; OXYGEN -> Metric.OXYGEN; else -> null
+        SLEEP -> Metric.SLEEP; RESTING_HR -> Metric.RESTING_HR; BREATHING -> Metric.BREATHING; OXYGEN -> Metric.OXYGEN
+        DEEP_SLEEP -> Metric.DEEP_SLEEP; HRV -> Metric.HRV; else -> null
     }
 
     /** The value for one day (pace = average of that day's runs, in seconds per km). */
@@ -41,6 +44,20 @@ enum class Series(val title: String, val lowerIsBetter: Boolean, val source: Str
         else -> ""
     }
 
+    /** Where one day's value came from: WHOOP's API or Health Connect. */
+    fun sourceOf(d: Day): String? = metric?.sourceOf(d) ?: when (this) {
+        PACE -> d.workouts.filter { (it.km ?: 0.0) >= 1.0 && it.paceSec != null }.takeIf { it.isNotEmpty() }
+            ?.let { l -> if (l.all { it.app == SOURCE_WHOOP }) SOURCE_WHOOP else SOURCE_HC }
+        WEIGHT -> d.weightKg?.let { SOURCE_HC }
+        else -> null
+    }
+
+    /** Every source among these days, newest first: one tag, or two when WHOOP's API and Health Connect both fed the chart. */
+    fun sources(days: List<Day>): List<String> = days.reversed().mapNotNull { sourceOf(it) }.distinct().ifEmpty { listOf(SOURCE_HC) }
+
+    /** Shown in hours and minutes. */
+    val isDuration: Boolean get() = this == SLEEP || this == DEEP_SLEEP
+
     /** Good, or worth watching, against your normal. */
     fun status(v: Double?, n: Normal?): Status {
         if (v == null || n == null) return Status.UNKNOWN
@@ -51,13 +68,13 @@ enum class Series(val title: String, val lowerIsBetter: Boolean, val source: Str
 
     /** Which way it moved, in plain words. */
     fun word(up: Boolean): String = when (this) {
-        SLEEP -> if (up) "Longer" else "Shorter"
+        SLEEP, DEEP_SLEEP -> if (up) "Longer" else "Shorter"
         PACE -> if (up) "Slower" else "Faster"
         else -> if (up) "Higher" else "Lower"
     }
 
     private val minSpread: Double get() = when (this) {
-        SLEEP -> 20.0; RESTING_HR -> 1.5; BREATHING -> 0.3; OXYGEN -> 0.5; PACE -> 10.0; WEIGHT -> 0.5
+        SLEEP -> 20.0; RESTING_HR -> 1.5; BREATHING -> 0.3; OXYGEN -> 0.5; PACE -> 10.0; WEIGHT -> 0.5; DEEP_SLEEP -> 10.0; HRV -> 3.0
     }
 
     /** Your normal: average ± one spread over up to 30 earlier days with data (not today). */

@@ -82,7 +82,7 @@ private fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n =
 fun SettingsScreen(
     days: List<Day>, today: LocalDate, goal: Goal?, profile: Profile,
     onBack: () -> Unit, onGoal: () -> Unit, onProfile: () -> Unit, onCoach: () -> Unit, onMorning: () -> Unit, onKnows: () -> Unit,
-    onApps: () -> Unit, updated: String?, refreshing: Boolean, onRefresh: () -> Unit, onAccess: () -> Unit, onPrivacy: () -> Unit,
+    onApps: () -> Unit, onWhoop: () -> Unit, updated: String?, refreshing: Boolean, onRefresh: () -> Unit, onAccess: () -> Unit, onPrivacy: () -> Unit,
 ) {
     val context = LocalContext.current
     val facts = remember { Facts.all(context).size }
@@ -125,7 +125,9 @@ fun SettingsScreen(
         item { GroupLabel("Health data") }
         item {
             ListGroup {
-                ListRow("Connected apps", value = apps.joinToString(", ").ifEmpty { "None yet" }, onClick = onApps)
+                ListRow("Health Connect", value = apps.joinToString(", ").ifEmpty { "None yet" }, onClick = onApps)
+                RowDivider()
+                ListRow("WHOOP", value = when { Whoop.signedIn(context) -> "Signed in"; Whoop.hasApp(context) -> "Not signed in"; else -> "Off" }, onClick = onWhoop)
                 RowDivider()
                 ListRow("Permissions", onClick = onAccess)
             }
@@ -223,19 +225,20 @@ internal fun sources(days: List<Day>): List<Pair<String, String>> {
     val m = linkedMapOf<String, MutableSet<String>>()
     days.forEach { d ->
         d.sleepApp?.let { m.getOrPut(it) { linkedSetOf() } += "sleep, heart rate, breathing, oxygen" }
-        d.workouts.forEach { w -> m.getOrPut(w.app) { linkedSetOf() } += if (w.km != null) "runs" else "workouts" }
+        d.workouts.filter { it.app != SOURCE_WHOOP }.forEach { w -> m.getOrPut(w.app) { linkedSetOf() } += if (w.km != null) "runs" else "workouts" }
         d.weightApp?.let { m.getOrPut(it) { linkedSetOf() } += "weight" }
     }
     return m.map { (k, v) -> k to v.joinToString(", ") }
 }
 
-/* ---------------- Connected apps ---------------- */
+/* ---------------- Health Connect: the apps that write there ---------------- */
 
 @Composable
 fun AppsScreen(days: List<Day>, updated: String?, onBack: () -> Unit) {
     val apps = sources(days)
-    SubPage("Connected apps", onBack) {
-        item { Hint("Apps that write to Health Connect, and what Polso reads from each." + (updated?.let { " Updated $it." } ?: "")) }
+    SubPage("Health Connect", onBack) {
+        item { Hint("Apps that write to Health Connect, and what Polso reads from each through it. Numbers tagged Health Connect come from here; " +
+            "numbers tagged WHOOP come straight from WHOOP's own API (Settings › WHOOP)." + (updated?.let { " Updated $it." } ?: "")) }
         item {
             ListGroup {
                 if (apps.isEmpty()) ListRow("Nothing yet", "Open your watch's app so it writes to Health Connect.")

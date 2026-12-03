@@ -30,7 +30,8 @@ object Whoop {
     private const val AUTH = "https://api.prod.whoop.com/oauth/oauth2/auth"
     private const val TOKEN = "https://api.prod.whoop.com/oauth/oauth2/token"
     private const val API = "https://api.prod.whoop.com/developer"
-    private const val SCOPES = "offline read:recovery read:cycles read:workout read:sleep read:profile read:body_measurement"
+    // No read:profile: Polso doesn't need your name, and WHOOP apps often don't have that permission ticked.
+    private const val SCOPES = "offline read:recovery read:cycles read:workout read:sleep read:body_measurement"
     private const val PREFS = "polso_whoop"
 
     private val lock = Mutex()
@@ -141,7 +142,6 @@ object Whoop {
         } catch (e: Exception) { Check(title, false, e.message ?: "Failed.") }
 
         return listOf(
-            one("You", "/v2/user/profile/basic") { listOf(it.optString("first_name"), it.optString("last_name")).joinToString(" ").trim().ifEmpty { "Signed in." } },
             one("Last sleep", "/v2/activity/sleep?limit=1") { r ->
                 val s = r.optJSONObject("score")?.optJSONObject("stage_summary") ?: return@one "Not scored yet."
                 val light = s.optLong("total_light_sleep_time_milli"); val deep = s.optLong("total_slow_wave_sleep_time_milli")

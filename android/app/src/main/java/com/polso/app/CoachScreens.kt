@@ -343,7 +343,7 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
 
 /** The floating bar's surface: white by day, a lifted grey by night that stands out from the dark bubbles. */
 @Composable
-private fun barColor() = if (isDark()) Color(0xFF353C3A) else MaterialTheme.colorScheme.surfaceContainerLowest
+private fun barColor() = if (isDark()) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLowest
 
 /** A thin edge so the bar reads as its own layer over any bubble colour. */
 @Composable

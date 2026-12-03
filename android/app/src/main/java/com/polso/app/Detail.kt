@@ -204,7 +204,7 @@ fun DetailScreen(m: Series, days: List<Day>, today: LocalDate, onBack: () -> Uni
                         },
                         colors = androidx.compose.material3.ToggleButtonDefaults.colors(
                             
-                            containerColor = cs.surfaceContainerHigh, contentColor = Muted, checkedContainerColor = cs.onSurface, checkedContentColor = cs.surface,
+                            containerColor = cs.surfaceContainerHigh, contentColor = Muted, checkedContainerColor = cs.primary, checkedContentColor = cs.onPrimary,
                         ),
                     ) {
                         Text(p.label, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)

@@ -20,6 +20,11 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.appWidgetBackground
+import androidx.glance.LocalSize
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.Dp
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
@@ -130,6 +135,19 @@ object WidgetData {
         save(c, build(c, days, today))
         runCatching { PolsoWidget().updateAll(c) }
     }
+
+    /**
+     * Android 15+: gives the widget picker a live preview of Polso's widget. The system limits how often this may be called,
+     * so it runs once per installed version.
+     */
+    suspend fun publishPreview(c: Context) {
+        if (android.os.Build.VERSION.SDK_INT < 35) return
+        val version = runCatching { c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode }.getOrDefault(0L)
+        val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getLong("previewFor", -1L) == version) return
+        runCatching { androidx.glance.appwidget.GlanceAppWidgetManager(c).setWidgetPreviews(PolsoWidgetReceiver::class) }
+            .onSuccess { if (it == androidx.glance.appwidget.GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS) prefs.edit().putLong("previewFor", version).apply() }
+    }
 }
 
 /* ---------------- the widget: today on the left, the week ring on the right ---------------- */
@@ -138,92 +156,125 @@ class PolsoWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = PolsoWidget()
 }
 
-/** Colours from Polso's own scheme, by day and by night (Glance's theme has no surface-container roles). */
-private val WBg = DayNight(Color(0xFFFFFFFF), Color(0xFF1A1E1D))
-private val WGreen = DayNight(Color(0xFF1A7F4B), Color(0xFF6FD69A))
-private val WPlanned = DayNight(Color(0x591E9457), Color(0x596FD69A))
-private val WTrack = DayNight(Color(0xFFEAEDEB), Color(0xFF2C3230))
-private val WLine = DayNight(Color(0xFFE3E6E4), Color(0xFF2A302D))
+/** Only the colours that carry meaning are fixed: green when a number moves the good way, red the bad way. Everything else follows the wallpaper. */
+private val WGood = DayNight(Color(0xFF1A7F4B), Color(0xFF6FD69A))
 private val WChipGood = DayNight(Color(0xFFDDF2E5), Color(0xFF1F3D2E))
 private val WChipBad = DayNight(Color(0xFFFBE3E7), Color(0xFF45222A))
-private val WChipFlat = DayNight(Color(0xFFF0F2F1), Color(0xFF262B29))
 private val WInkBad = DayNight(Color(0xFFB0283F), Color(0xFFFF8A9B))
 
 class PolsoWidget : GlanceAppWidget() {
+    /** Small (2×2): the week ring, or today alone without a goal. Medium (from 3 cells wide): today and the ring side by side. */
+    override val sizeMode = SizeMode.Responsive(setOf(SMALL, MEDIUM))
+    override val previewSizeMode = SizeMode.Responsive(setOf(SMALL, MEDIUM))
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snap = WidgetData.load(context)
-        provideContent {
-            GlanceTheme(colors = ColorProviders(light = LightColors, dark = DarkColors)) { Content(snap) }
-        }
+        provideContent { Themed { Content(snap) } }
+    }
+
+    /** What the widget picker shows (Android 15+): the real widget with sample numbers, in the phone's own colours. */
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        provideContent { Themed { Content(PREVIEW) } }
+    }
+
+    @Composable
+    private fun Themed(content: @Composable () -> Unit) {
+        // Wallpaper colours on Android 12+ (Glance's default), Polso's own before that.
+        if (android.os.Build.VERSION.SDK_INT >= 31) GlanceTheme(content = content)
+        else GlanceTheme(colors = ColorProviders(light = LightColors, dark = DarkColors), content = content)
     }
 
     @Composable
     private fun Content(s: WidgetSnapshot?) {
         val c = GlanceTheme.colors
-        // Tap anywhere: Polso opens on today.
-        Row(
-            GlanceModifier.fillMaxSize().background(WBg).cornerRadius(26.dp).padding(horizontal = 16.dp, vertical = 14.dp)
-                .clickable(actionStartActivity<MainActivity>()),
-            verticalAlignment = Alignment.CenterVertically,
+        val small = LocalSize.current.width < MEDIUM.width
+        val goal = s?.goal?.takeIf { it > 0 }
+        // The system's widget background and corner radius, so Polso sits flush with the other widgets on the home screen.
+        Box(
+            GlanceModifier.fillMaxSize().appWidgetBackground().background(c.widgetBackground).cornerRadius(android.R.dimen.system_app_widget_background_radius)
+                .padding(horizontal = 16.dp, vertical = 14.dp).clickable(actionStartActivity<MainActivity>()),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
-                Text("TODAY", maxLines = 1, style = TextStyle(color = WGreen, fontSize = 10.5.sp, fontWeight = FontWeight.Bold))
-                Spacer(GlanceModifier.height(2.dp))
-                Text(s?.head ?: if (s == null) "Open Polso once to fill this widget" else "Nothing planned",
-                    maxLines = 2, style = TextStyle(color = c.onSurface, fontSize = 21.sp, fontWeight = FontWeight.Bold))
-                if (s != null && s.chips.isNotEmpty()) {
-                    Spacer(GlanceModifier.height(6.dp))
-                    Row {
-                        s.chips.forEachIndexed { i, ch ->
-                            if (i > 0) Spacer(GlanceModifier.width(4.dp))
-                            val ink = when (ch.tone) { "good" -> WGreen; "bad" -> WInkBad; else -> c.onSurfaceVariant }
-                            // A small icon instead of the word, so the three fit on one line.
-                            Row(GlanceModifier.background(when (ch.tone) { "good" -> WChipGood; "bad" -> WChipBad; else -> WChipFlat })
-                                .cornerRadius(99.dp).padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Image(ImageProvider(when (ch.kind) { "heart" -> R.drawable.ic_w_heart; "breath" -> R.drawable.ic_w_breath; else -> R.drawable.ic_w_sleep }),
-                                    contentDescription = when (ch.kind) { "heart" -> "Resting heart rate"; "breath" -> "Breathing"; else -> "Sleep" },
-                                    modifier = GlanceModifier.size(11.dp), colorFilter = ColorFilter.tint(ink))
-                                Spacer(GlanceModifier.width(3.dp))
-                                Text(ch.text, maxLines = 1, style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium, color = ink))
-                            }
+            when {
+                small && s != null && goal != null -> WeekRing(s.done, s.planned, goal, ringSize = 84.dp)
+                small -> Today(s, chips = false)
+                else -> Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    Today(s, chips = true, modifier = GlanceModifier.defaultWeight().fillMaxHeight())
+                    if (s != null && goal != null) {
+                        Spacer(GlanceModifier.width(10.dp))
+                        Box(GlanceModifier.width(1.dp).fillMaxHeight().background(c.surfaceVariant)) {}
+                        Spacer(GlanceModifier.width(10.dp))
+                        WeekRing(s.done, s.planned, goal, ringSize = 74.dp)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Today's plan or note, last night's numbers and the next planned day. */
+    @Composable
+    private fun Today(s: WidgetSnapshot?, chips: Boolean, modifier: GlanceModifier = GlanceModifier) {
+        val c = GlanceTheme.colors
+        Column(modifier) {
+            Text("TODAY", maxLines = 1, style = TextStyle(color = c.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold))
+            Spacer(GlanceModifier.height(2.dp))
+            Text(s?.head ?: if (s == null) "Open Polso once to fill this widget" else "Nothing planned",
+                maxLines = if (chips) 2 else 3, style = TextStyle(color = c.onSurface, fontSize = if (chips) 21.sp else 17.sp, fontWeight = FontWeight.Bold))
+            if (chips && s != null && s.chips.isNotEmpty()) {
+                Spacer(GlanceModifier.height(6.dp))
+                Row {
+                    s.chips.forEachIndexed { i, ch ->
+                        if (i > 0) Spacer(GlanceModifier.width(4.dp))
+                        val ink = when (ch.tone) { "good" -> WGood; "bad" -> WInkBad; else -> c.onSecondaryContainer }
+                        // A small icon instead of the word, so the three fit on one line.
+                        Row(GlanceModifier.background(when (ch.tone) { "good" -> WChipGood; "bad" -> WChipBad; else -> c.secondaryContainer })
+                            .cornerRadius(99.dp).padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Image(ImageProvider(when (ch.kind) { "heart" -> R.drawable.ic_w_heart; "breath" -> R.drawable.ic_w_breath; else -> R.drawable.ic_w_sleep }),
+                                contentDescription = when (ch.kind) { "heart" -> "Resting heart rate"; "breath" -> "Breathing"; else -> "Sleep" },
+                                modifier = GlanceModifier.size(12.dp), colorFilter = ColorFilter.tint(ink))
+                            Spacer(GlanceModifier.width(3.dp))
+                            Text(ch.text, maxLines = 1, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = ink))
                         }
                     }
                 }
-                Spacer(GlanceModifier.defaultWeight())
-                // The next planned day on two short lines: the day, then what's on it.
-                if (s?.next != null) {
-                    Text(s.nextLabel ?: "NEXT", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 9.5.sp, fontWeight = FontWeight.Bold))
-                    Text(s.next, maxLines = 1, style = TextStyle(color = c.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Medium))
-                }
             }
-            val goal = s?.goal
-            if (s != null && goal != null && goal > 0) {
-                Spacer(GlanceModifier.width(10.dp))
-                Box(GlanceModifier.width(1.dp).fillMaxHeight().background(WLine)) {}
-                Spacer(GlanceModifier.width(10.dp))
-                WeekRing(s.done, s.planned, goal)
+            Spacer(GlanceModifier.defaultWeight())
+            // The next planned day on two short lines: the day, then what's on it.
+            if (s?.next != null) {
+                Text(s.nextLabel ?: "NEXT", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                Text(s.next, maxLines = 1, style = TextStyle(color = c.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium))
             }
         }
     }
 
     @Composable
-    private fun WeekRing(done: Double, planned: Double, goal: Double) {
+    private fun WeekRing(done: Double, planned: Double, goal: Double, ringSize: Dp) {
         val c = GlanceTheme.colors
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically, modifier = GlanceModifier.fillMaxHeight()) {
-            Box(GlanceModifier.size(74.dp), contentAlignment = Alignment.Center) {
-                Image(ImageProvider(ring(1f)), contentDescription = null, modifier = GlanceModifier.size(74.dp), colorFilter = ColorFilter.tint(WTrack))
-                Image(ImageProvider(ring(((done + planned) / goal).toFloat().coerceIn(0f, 1f))), contentDescription = null, modifier = GlanceModifier.size(74.dp),
-                    colorFilter = ColorFilter.tint(WPlanned))
+            Box(GlanceModifier.size(ringSize), contentAlignment = Alignment.Center) {
+                Image(ImageProvider(ring(1f)), contentDescription = null, modifier = GlanceModifier.size(ringSize), colorFilter = ColorFilter.tint(c.surfaceVariant))
+                Image(ImageProvider(ring(((done + planned) / goal).toFloat().coerceIn(0f, 1f))), contentDescription = null, modifier = GlanceModifier.size(ringSize),
+                    colorFilter = ColorFilter.tint(c.primaryContainer))
                 Image(ImageProvider(ring((done / goal).toFloat().coerceIn(0f, 1f))), contentDescription = "${kmText(done)} of ${kmText(goal)} this week",
-                    modifier = GlanceModifier.size(74.dp), colorFilter = ColorFilter.tint(WGreen))
+                    modifier = GlanceModifier.size(ringSize), colorFilter = ColorFilter.tint(c.primary))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(num(done), style = TextStyle(color = c.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold))
-                    Text("of ${num(goal)}", style = TextStyle(color = c.onSurfaceVariant, fontSize = 10.5.sp))
+                    Text(num(done), style = TextStyle(color = c.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold))
+                    Text("of ${num(goal)}", style = TextStyle(color = c.onSurfaceVariant, fontSize = 11.sp))
                 }
             }
             Spacer(GlanceModifier.height(4.dp))
-            Text(if (planned > 0) "${num(planned)} planned" else "km this week", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 10.5.sp))
+            Text(if (planned > 0) "${num(planned)} planned" else "km this week", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 11.sp))
         }
+    }
+
+    companion object {
+        private val SMALL = DpSize(110.dp, 110.dp)
+        private val MEDIUM = DpSize(200.dp, 110.dp)
+        /** Sample numbers for the widget picker. */
+        private val PREVIEW = WidgetSnapshot(
+            "Easy run · 6 km", listOf(WidgetChip("sleep", "7h42", "good"), WidgetChip("heart", "52", "flat"), WidgetChip("breath", "14.8", "flat")),
+            "SATURDAY", "Long run 09:30", 13.0, 6.0, 25.0,
+        )
     }
 
     private fun num(km: Double) = if (km % 1.0 == 0.0 || km >= 10) "${km.roundToInt()}" else "%.1f".format(Locale.ENGLISH, km)

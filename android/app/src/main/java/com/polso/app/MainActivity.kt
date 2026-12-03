@@ -111,8 +111,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
             // Material 3 Expressive: springy motion and Polso's shape scale for every Material component.
+            // Colours come from the wallpaper (Material You) on Android 12 and later, like Pixel's own apps; Polso's calm neutrals before that.
+            // Green, red and the coach's note colours stay fixed everywhere, because they carry meaning.
+            val ctx = LocalContext.current
+            val scheme = when {
+                android.os.Build.VERSION.SDK_INT >= 31 -> if (dark) androidx.compose.material3.dynamicDarkColorScheme(ctx) else androidx.compose.material3.dynamicLightColorScheme(ctx)
+                else -> if (dark) DarkColors else LightColors
+            }
             androidx.compose.material3.MaterialExpressiveTheme(
-                colorScheme = if (dark) DarkColors else LightColors, typography = PolsoType, shapes = PolsoShapes,
+                colorScheme = scheme, typography = PolsoType, shapes = PolsoShapes,
                 motionScheme = androidx.compose.material3.MotionScheme.expressive(),
             ) { PolsoApp() }
         }
@@ -224,6 +231,7 @@ private fun PolsoApp() {
     // Read Health Connect again every time Polso comes back to the screen, and look whether Gemini Nano changed.
     LifecycleResumeEffect(Unit) {
         val job = scope.launch {
+            runCatching { WidgetData.publishPreview(context) }
             if (!demo) { MorningBrief.schedule(context); NanoWatch.load(context); NanoWatch.schedule(context); runCatching { NanoWatch.check(context, notify = false) } }
             reload()
         }

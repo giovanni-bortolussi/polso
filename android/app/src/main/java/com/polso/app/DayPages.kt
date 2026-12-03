@@ -71,7 +71,7 @@ private val shortDay = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
 
 /** Purple for what you added yourself, in light and dark. */
 @Composable internal fun youColor() = if (isDark()) Color(0xFFA99CF5) else Color(0xFF5B4BC4)
-@Composable private fun planLine() = if (isDark()) Color(0xFF3A423E) else Color(0xFFC9D2CD)
+@Composable private fun planLine() = MaterialTheme.colorScheme.outlineVariant
 
 /** "Today": back to today from any other day. A solid pill with a soft shadow, floating above the bottom bar. */
 @Composable

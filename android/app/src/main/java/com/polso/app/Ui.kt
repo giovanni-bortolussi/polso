@@ -70,7 +70,7 @@ val PolsoShapes = androidx.compose.material3.Shapes(
 
 /**
  * Polso's pill button: a Material 3 Expressive button (it squeezes a little when pressed, has a 48 dp touch area and reads as a button
- * to TalkBack) in Polso's colours: near-black with light text, or [soft] on the page's own background.
+ * to TalkBack): filled in the theme's primary colour, or [soft] on the page's own background.
  */
 @Composable
 internal fun PolsoButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, soft: Boolean = false, small: Boolean = false, softColor: Color? = null) {
@@ -79,7 +79,7 @@ internal fun PolsoButton(text: String, onClick: () -> Unit, modifier: Modifier =
         onClick = onClick, modifier = if (small) modifier.heightIn(min = 32.dp) else modifier.heightIn(min = 44.dp),
         shapes = androidx.compose.material3.ButtonDefaults.shapes(),
         colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-            containerColor = if (soft) softColor ?: cs.background else cs.onSurface, contentColor = if (soft) cs.onSurface else cs.surface,
+            containerColor = if (soft) softColor ?: cs.background else cs.primary, contentColor = if (soft) cs.onSurface else cs.onPrimary,
         ),
         contentPadding = if (small) PaddingValues(horizontal = 12.dp, vertical = 4.dp) else PaddingValues(horizontal = 18.dp, vertical = 10.dp),
     ) {

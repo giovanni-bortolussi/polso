@@ -237,7 +237,11 @@ fun CoachAdvancedScreen(onBack: () -> Unit) {
                     var saved by remember { mutableStateOf(false) }
                     Column(Modifier.padding(16.dp)) {
                         Text("Workspace ID (optional)", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                        Text("Only if Claude says the key isn't inside a workspace.", fontSize = 13.sp, color = Muted)
+                        Text("Only needed if Claude says your key isn't inside a workspace. A workspace is a folder for your keys in the Claude Console. " +
+                            "To make one: open the workspaces page, tap Create workspace, then copy its ID (it starts with wrkspc_) and paste it here.", fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
+                        val uri = androidx.compose.ui.platform.LocalUriHandler.current
+                        TextButton(onClick = { runCatching { uri.openUri("https://platform.claude.com/settings/workspaces") } },
+                            contentPadding = PaddingValues(horizontal = 0.dp)) { Text("Open workspaces in the Claude Console") }
                         Spacer(Modifier.height(8.dp))
                         Row {
                             OutlinedTextField(ws, { ws = it; saved = false }, singleLine = true, placeholder = { Text("wrkspc_…") },

@@ -59,10 +59,13 @@ seen 2 "Looked at"
 seen 2 "Running distance, week by week"
 seen 2 "Heart rate and pace along your last run"
 
-# Settings and its pages.
+# Settings and its pages. The keyboard is put away first, so it does not cover half of each page.
+if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent 4; sleep 2; fi
 page settings
 shot 3-settings
 ui dump > "$out/3a.txt"
+up
+ui dump > "$out/3b.txt"
 seen 3 "What is on this phone"
 seen 3 "WHOOP"
 seen 3 "Garmin"

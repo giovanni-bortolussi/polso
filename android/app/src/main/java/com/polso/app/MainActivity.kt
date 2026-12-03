@@ -173,7 +173,7 @@ private fun PolsoApp() {
     val subPage = profilePage || goalPage || claudePage || extra != null
     BackHandler(enabled = subPage || settingsPage || detail != null || tab != Tab.COACH) {
         when {
-            extra != null -> extra = null
+            extra != null -> extra = if (extra == "sees" || extra == "requests") "privacy" else null
             profilePage -> profilePage = false
             goalPage -> goalPage = false
             claudePage -> claudePage = false
@@ -206,25 +206,12 @@ private fun PolsoApp() {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 extra == "knows" -> KnowsScreen(onBack = { extra = null })
                 extra == "apps" -> AppsScreen(days!!, updated, onBack = { extra = null })
-                extra == "sees" -> AiSeesScreen(days!!, today, onBack = { extra = null })
-                extra == "requests" -> RequestsScreen(onBack = { extra = null })
-                profilePage -> ProfileScreen(days!!, onBack = { profilePage = false }, onSaved = { profile = Profiles.load(context); profilePage = false })
-                goalPage -> GoalScreen(days!!, today, onBack = { goalPage = false }, onSaved = {
-                    goal = Goals.load(context); goalPage = false
-                    scope.launch { WidgetData.refresh(context, days!!, today) }
-                })
-                claudePage -> CoachAiScreen(days!!, today, onBack = { claudePage = false }, onChanged = {
-                    claudeOn = ClaudeSettings.coachOn(context)
-                    NanoWatch.schedule(context); MorningBrief.schedule(context)
-                    scope.launch { WidgetData.refresh(context, days!!, today) }
-                }, onSees = { extra = "sees" }, onRequests = { extra = "requests" })
-                detail != null -> DetailScreen(detail!!, days!!, today, onBack = { detail = null })
-                settingsPage -> SettingsScreen(
-                    days!!, today, goal, profile,
-                    onBack = { settingsPage = false }, onGoal = { goalPage = true }, onProfile = { profilePage = true }, onClaude = { claudePage = true },
-                    onKnows = { extra = "knows" }, onApps = { extra = "apps" },
-                    updated = updated, refreshing = loading, onRefresh = { scope.launch { reload() } },
-                    onAccess = { openHealthConnectSettings(context) },
+                extra == "sees" -> AiSeesScreen(days!!, today, onBack = { extra = "privacy" })
+                extra == "requests" -> RequestsScreen(onBack = { extra = "privacy" })
+                extra == "advanced" -> CoachAdvancedScreen(onBack = { extra = null })
+                extra == "morning" -> MorningScreen(onBack = { extra = null }, onCoach = { extra = null; claudePage = true })
+                extra == "privacy" -> PrivacyScreen(
+                    onBack = { extra = null }, onSees = { extra = "sees" }, onRequests = { extra = "requests" },
                     exportNote = exportNote, canShare = exportFile != null,
                     onExport = {
                         scope.launch {
@@ -246,6 +233,24 @@ private fun PolsoApp() {
                             context.startActivity(Intent.createChooser(send, "Share the export"))
                         }
                     },
+                )
+                profilePage -> ProfileScreen(days!!, onBack = { profilePage = false }, onSaved = { profile = Profiles.load(context); profilePage = false })
+                goalPage -> GoalScreen(days!!, today, onBack = { goalPage = false }, onSaved = {
+                    goal = Goals.load(context); goalPage = false
+                    scope.launch { WidgetData.refresh(context, days!!, today) }
+                })
+                claudePage -> CoachAiScreen(days!!, today, onBack = { claudePage = false }, onChanged = {
+                    claudeOn = ClaudeSettings.coachOn(context)
+                    NanoWatch.schedule(context); MorningBrief.schedule(context)
+                    scope.launch { WidgetData.refresh(context, days!!, today) }
+                }, onAdvanced = { extra = "advanced" })
+                detail != null -> DetailScreen(detail!!, days!!, today, onBack = { detail = null })
+                settingsPage -> SettingsScreen(
+                    days!!, today, goal, profile,
+                    onBack = { settingsPage = false }, onGoal = { goalPage = true }, onProfile = { profilePage = true }, onCoach = { claudePage = true },
+                    onMorning = { extra = "morning" }, onKnows = { extra = "knows" }, onApps = { extra = "apps" },
+                    updated = updated, refreshing = loading, onRefresh = { scope.launch { reload() } },
+                    onAccess = { openHealthConnectSettings(context) }, onPrivacy = { extra = "privacy" },
                 )
                 else -> {
                     val goalStatus = remember(goal, days) { goal?.let { GoalMath.status(it, days!!, today) } }

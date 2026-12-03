@@ -316,12 +316,12 @@ fun MorningSettings() {
     val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> tell = ok; MorningBrief.setNotifyOn(context, ok) }
     val nano = ClaudeSettings.nano(context)
     ListGroup {
-        ToggleRow("Write it by itself", "Between 7 and 10, as soon as last night's sleep is in. At 10 the coach writes it anyway and says the sleep is missing.", on) { v ->
+        ToggleRow("Write it by itself", "Between 7 and 10, once last night's sleep is in", on) { v ->
             on = v; MorningBrief.setOn(context, v)
         }
         if (on) {
             RowDivider()
-            ToggleRow("Notifications", "When the note is ready, on the lock screen too, and when the coach plans your coming days.", tell) { v ->
+            ToggleRow("Notify me", "When the note is ready, and when the coach plans your coming days", tell) { v ->
                 tell = v; MorningBrief.setNotifyOn(context, v)
                 if (v && !MorningBrief.canNotify(context)) notif.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
@@ -338,6 +338,22 @@ fun MorningSettings() {
                     "Remove the key in Coach AI if you'd rather not."
                 else "Gemini Nano only works while Polso is open, so Polso tells you when your sleep is in, and the note is written when you tap.",
                 fontSize = 13.sp, lineHeight = 18.sp, color = Muted, modifier = Modifier.padding(16.dp))
+        }
+    }
+}
+
+/** Settings › Morning note. Stays reachable when the coach is off, and says why it can't be turned on. */
+@Composable
+fun MorningScreen(onBack: () -> Unit, onCoach: () -> Unit) {
+    val context = LocalContext.current
+    val coachOn = ClaudeSettings.coachOn(context)
+    SubPage("Morning note", onBack) {
+        if (!coachOn) {
+            item { Hint("The coach writes the morning note, and the coach is off.") }
+            item { ListGroup { ListRow("Turn on the coach", onClick = onCoach) } }
+        } else {
+            item { MorningSettings() }
+            item { Hint("At 10 the coach writes it anyway and says last night's sleep is missing.") }
         }
     }
 }

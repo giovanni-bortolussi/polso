@@ -487,8 +487,8 @@ private fun MiniChart(key: String, days: List<Day>, today: LocalDate) {
     }
     val s = runCatching { Series.valueOf(key) }.getOrNull() ?: return
     val t = remember(days) { Trends.all(days, today).firstOrNull { it.series == s } }
-    Text(s.title + " · last 8 weeks", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Muted)
-    TrendLine(Trends.weekly(days, s, today), s.normal(days, today), s, toneColor(t?.tone ?: Tone.FLAT), Modifier.fillMaxWidth().height(90.dp))
+    Text(s.title + " · " + Trends.RANGE.lowercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Muted)
+    TrendLine(Trends.points(days, s, today), s.normal(days, today), s, toneColor(t?.tone ?: Tone.FLAT), Modifier.fillMaxWidth().height(90.dp))
 }
 
 @Composable
@@ -545,8 +545,8 @@ internal fun TrendLine(values: List<Double?>, n: Normal?, s: Series, line: Color
             pts.lastOrNull()?.let { drawCircle(line, 4.5.dp.toPx(), it) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            Text("8 weeks ago", fontSize = 11.sp, color = label, modifier = Modifier.weight(1f))
-            Text("This week", fontSize = 11.sp, color = label)
+            Text(Trends.FROM, fontSize = 11.sp, color = label, modifier = Modifier.weight(1f))
+            Text(Trends.TO, fontSize = 11.sp, color = label)
         }
     }
 }
@@ -607,7 +607,7 @@ fun TrendsScreen(days: List<Day>, today: LocalDate, goal: GoalStatus?, focus: St
     // The title sits outside the list, fixed like on Coach, so the gear stays in the same place on both tabs.
     Column(Modifier.fillMaxSize()) {
     // A page opened from Coach, with the same header as Coach so the gear sits in exactly the same place; Back returns to Coach.
-    BigTitle("Trends", "Last 8 weeks", onSettings, onBack = onBack)
+    BigTitle("Trends", Trends.RANGE, onSettings, onBack = onBack)
     LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items(rows, key = { it }) { r ->
             when {

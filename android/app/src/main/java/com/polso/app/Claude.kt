@@ -79,7 +79,7 @@ object Vault {
 
 enum class Level(val title: String, val means: String) {
     OFF("Off", "Nothing is sent. Polso works only on this phone."),
-    SUMMARIES("Summaries", "One line per day for the last 14 days (sleep, resting HR, breathing, oxygen, workouts), " +
+    SUMMARIES("Summaries", "One line per day for the last 14 days (sleep, resting HR, breathing, oxygen, workouts, and from WHOOP deep and REM sleep, HRV, recovery and strain), " +
         "weekly averages for 8 weeks, your normal ranges, your goal, your age, height and latest weight if you added them, " +
         "what the coach knows about you, the last few days' notes and today's chat. " +
         "No times of day, no samples, no name or email, never your exact birth date."),
@@ -177,8 +177,10 @@ object ClaudeData {
             appendLine(GoalMath.status(g, days, today).forClaude)
             appendLine()
         }
+        // Only what this person's watches measure: without WHOOP's API there are no deep sleep or HRV lines.
+        val shown = Metric.entries.filter { m -> days.any { m.of(it) != null } }
         appendLine("Normal ranges (average ± one spread of up to 30 earlier days):")
-        Metric.entries.forEach { m ->
+        shown.forEach { m ->
             val n = HealthData.normal(days, m, today)
             appendLine("- ${m.title}: " + (n?.let { "${m.format(it.low)} to ${m.format(it.high)} (${it.days} days)" } ?: "not enough days yet"))
         }
@@ -186,10 +188,13 @@ object ClaudeData {
         appendLine("Last $back days (– means no data):")
         val recent = days.filter { it.date.isAfter(today.minusDays(back.toLong())) }
         for (d in recent) {
-            val parts = Metric.entries.map { m -> "${m.title} " + (m.of(d)?.let { m.format(it) } ?: "–") }
+            val parts = shown.map { m -> "${m.title} " + (m.of(d)?.let { m.format(it) } ?: "–") } +
+                listOfNotNull(d.strain?.let { "Day strain %.1f".format(java.util.Locale.ENGLISH, it) })
             val w = d.workouts.joinToString("; ") { wk ->
                 listOfNotNull(wk.name, wk.km?.let { "%.1f km".format(java.util.Locale.ENGLISH, it) }, "${wk.minutes} min",
-                    wk.paceSec?.let { "${it / 60}:${"%02d".format(it % 60)} /km" }).joinToString(" ")
+                    wk.paceSec?.let { "${it / 60}:${"%02d".format(it % 60)} /km" },
+                    wk.strain?.let { "strain %.1f".format(java.util.Locale.ENGLISH, it) }, wk.avgHr?.let { "avg HR $it" },
+                    wk.hardMin?.let { "$it min in HR zones 4-5" }).joinToString(" ")
             }
             appendLine("- ${d.date.format(dayFmt)}: ${parts.joinToString(", ")}" + if (w.isNotEmpty()) ". Workouts: $w" else "")
         }

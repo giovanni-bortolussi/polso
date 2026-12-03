@@ -141,3 +141,89 @@ object WhoopSync {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 }
+
+/**
+ * The "best source" step: puts WHOOP's own records into Polso's days.
+ * WHOOP's API wins for sleep and heart (it has stages and HRV); Health Connect keeps runs' distance (Garmin) and weight.
+ * A workout both Garmin and WHOOP saw becomes one: Garmin's distance with WHOOP's strain and heart rate.
+ */
+object WhoopMerge {
+    fun apply(days: List<Day>, w: WhoopData): List<Day> {
+        if (w.sleeps.isEmpty() && w.cycles.isEmpty() && w.workouts.isEmpty()) return days
+        val zone = java.time.ZoneId.systemDefault()
+        fun inst(s: String) = runCatching { Instant.parse(s) }.getOrNull()
+        fun date(i: Instant) = i.atZone(zone).toLocalDate()
+        val byDate = days.associateBy { it.date }.toMutableMap()
+        fun upd(d: java.time.LocalDate, f: (Day) -> Day) { byDate[d] = f(byDate[d] ?: Day(d)) }
+
+        // Nights: the main sleep of each day (naps left out), with its recovery.
+        val recoveryBySleep = w.recoveries.associateBy { it.optString("sleep_id") }
+        w.sleeps.filter { !it.optBoolean("nap") && it.optString("score_state") == "SCORED" }
+            .mapNotNull { s -> inst(s.optString("end"))?.let { e -> date(e) to s } }
+            .groupBy({ it.first }, { it.second })
+            .forEach { (d, list) ->
+                val s = list.maxBy { it.optJSONObject("score")?.optJSONObject("stage_summary")?.optLong("total_in_bed_time_milli") ?: 0 }
+                val score = s.optJSONObject("score") ?: return@forEach
+                val st = score.optJSONObject("stage_summary")
+                val deep = st?.optLong("total_slow_wave_sleep_time_milli")?.div(60_000)?.toInt()
+                val rem = st?.optLong("total_rem_sleep_time_milli")?.div(60_000)?.toInt()
+                val light = st?.optLong("total_light_sleep_time_milli")?.div(60_000)?.toInt()
+                val asleep = if (deep != null && rem != null && light != null) deep + rem + light else null
+                val breathing = score.optDouble("respiratory_rate").takeIf { !it.isNaN() && it > 0 }
+                val rec = recoveryBySleep[s.optString("id")]?.takeIf { it.optString("score_state") == "SCORED" }?.optJSONObject("score")
+                upd(d) { day ->
+                    day.copy(
+                        sleepMin = asleep?.takeIf { it > 0 } ?: day.sleepMin,
+                        sleepApp = if (asleep != null) "WHOOP" else day.sleepApp,
+                        deepMin = deep, remMin = rem,
+                        breathing = day.breathing ?: breathing,
+                        restingHr = rec?.optDouble("resting_heart_rate")?.takeIf { !it.isNaN() && it > 0 } ?: day.restingHr,
+                        oxygen = day.oxygen ?: rec?.optDouble("spo2_percentage")?.takeIf { !it.isNaN() && it > 0 },
+                        hrv = rec?.optDouble("hrv_rmssd_milli")?.takeIf { !it.isNaN() && it > 0 },
+                        recovery = rec?.optDouble("recovery_score")?.takeIf { !it.isNaN() }?.toInt(),
+                    )
+                }
+            }
+
+        // Days: a WHOOP cycle runs from falling asleep to the next sleep, so it belongs to the day you woke up in.
+        w.cycles.forEach { c ->
+            val start = inst(c.optString("start")) ?: return@forEach
+            val strain = c.optJSONObject("score")?.optDouble("strain")?.takeIf { !it.isNaN() } ?: return@forEach
+            upd(date(start.plus(Duration.ofHours(12)))) { it.copy(strain = strain) }
+        }
+
+        // Workouts: add WHOOP's strain and heart rate to the same workout from Garmin; keep WHOOP-only ones too.
+        w.workouts.forEach { r ->
+            val start = inst(r.optString("start")) ?: return@forEach
+            val end = inst(r.optString("end")) ?: return@forEach
+            val sc = r.optJSONObject("score")
+            val strain = sc?.optDouble("strain")?.takeIf { !it.isNaN() }
+            val avgHr = sc?.optInt("average_heart_rate")?.takeIf { it > 0 }
+            val hard = sc?.optJSONObject("zone_durations")?.let { z -> ((z.optLong("zone_four_milli") + z.optLong("zone_five_milli")) / 60_000).toInt() }
+            val d = date(start)
+            upd(d) { day ->
+                val i = day.workouts.indexOfFirst { overlap(it.start, it.end, start, end) }
+                if (i >= 0) day.copy(workouts = day.workouts.toMutableList().also { l -> l[i] = l[i].copy(strain = strain, avgHr = avgHr, hardMin = hard) })
+                else {
+                    val km = sc?.optDouble("distance_meter")?.takeIf { !it.isNaN() && it > 100 }?.div(1000)
+                    day.copy(workouts = (day.workouts + Workout(start, end, sportName(r.optString("sport_name")), km, "WHOOP", strain, avgHr, hard)).sortedBy { it.start })
+                }
+            }
+        }
+        return byDate.values.sortedBy { it.date }
+    }
+
+    /** Same workout if they overlap for at least half of the shorter one. */
+    private fun overlap(a1: Instant, a2: Instant, b1: Instant, b2: Instant): Boolean {
+        val shared = Duration.between(maxOf(a1, b1), minOf(a2, b2)).seconds
+        val shorter = minOf(Duration.between(a1, a2).seconds, Duration.between(b1, b2).seconds).coerceAtLeast(1)
+        return shared >= shorter / 2
+    }
+
+    private fun sportName(s: String) = when (s.lowercase()) {
+        "running" -> "Run"; "cycling" -> "Ride"; "walking" -> "Walk"; "hiking/rucking", "hiking" -> "Hike"
+        "weightlifting", "functional fitness", "strength trainer" -> "Strength"; "yoga" -> "Yoga"; "swimming" -> "Swim"
+        "" -> "Workout"
+        else -> s.replaceFirstChar { it.uppercase() }
+    }
+}

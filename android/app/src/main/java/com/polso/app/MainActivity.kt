@@ -234,7 +234,7 @@ private fun PolsoApp(launch: Intent?) {
         allowed = HealthData.permissions.any { it in granted }
         if (allowed == true) {
             loading = true
-            days = try { HealthData.load(c) } catch (e: Exception) { days ?: emptyList() }
+            days = try { WhoopMerge.apply(HealthData.load(c), WhoopStore.load(context)) } catch (e: Exception) { days ?: emptyList() }
             updated = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
             loading = false
             days?.let { WidgetData.refresh(context, it, LocalDate.now()) }
@@ -247,7 +247,12 @@ private fun PolsoApp(launch: Intent?) {
             if (!demo) { MorningBrief.schedule(context); NanoWatch.load(context); NanoWatch.schedule(context); runCatching { NanoWatch.check(context, notify = false) } }
             reload()
             // New nights, recoveries and workouts from WHOOP, at most every 15 minutes.
-            if (!demo) WhoopSync.maybe(context)
+            if (!demo) {
+                val before = WhoopSync.lastOk(context)
+                WhoopSync.maybe(context)
+                // Something new arrived: read the days again so Coach and Trends use it.
+                if (WhoopSync.lastOk(context) != before) reload()
+            }
         }
         onPauseOrDispose { job.cancel() }
     }

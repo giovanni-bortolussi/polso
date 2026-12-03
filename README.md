@@ -1,40 +1,116 @@
 # Polso
 
-Polso is an Android app that brings your health data from Health Connect to an AI coach.
-It reads sleep, heart rate, breathing and workouts that apps like WHOOP and Garmin write to
-Health Connect, and lets a coach (Claude with your own API key, or Gemini Nano on the phone)
-write a short daily note, chat with you, and plan your week around your goal.
+**Your personal coach for sleep, heart and training, right on your Android phone.**
 
-Everything stays on the phone, encrypted. Nothing is sent anywhere unless you tap to ask the coach.
+Your health data is spread across many apps: sleep in one, runs in another, weight in a third.
+Each app only sees its own part, and none of them tells you what to *do* with it.
 
-The app lives in [`android/`](android/): Kotlin and Jetpack Compose.
+Polso is a free Android app that puts it all together:
 
-## Install
+1. **Connect many sources.** Polso reads from all the apps you already use (WHOOP, Garmin, a smart scale and more).
+   For now it does this through Health Connect, Android's shared health data store.
+2. **Combine them.** Sleep, heart rate, breathing, workouts and weight end up in one place, compared with your normal and your goal.
+3. **Ask the AI you choose.** An AI coach looks at all of it together and gives you insights and a plan for today.
+   For now you can use Claude (with your own API key) or Gemini Nano (runs on the phone itself).
 
-Download `Polso-<version>.apk` from the latest [release](../../releases/latest) on an Android phone
-(Android 10 or newer) and open it. Android asks once to allow installing apps from your browser.
-To update, install the new release's APK the same way: it replaces the old one and keeps your data.
+Everything stays on your phone, and nothing is sent anywhere unless you ask the coach.
 
-Polso is a fitness app, not a medical device: it never diagnoses or predicts anything.
+<p align="center">
+  <img src="docs/images/hero.png" width="420" alt="Polso's Coach screen and widget, in light and dark theme">
+</p>
 
-## Build
+## What it does today
 
-Open `android/` in Android Studio, or from the repository root (needs Java 17 or 21):
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <b>A coach note every day</b><br>
+      Every morning, a short note: what to do today and why, based on how you slept and how your week is going.
+    </td>
+    <td width="50%" valign="top">
+      <b>Chat with the coach</b><br>
+      Ask about the day's note ("can I run 12 km today?") and get an answer that takes your data into account.
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/coach.png" width="160" alt="The coach's note for today"></td>
+    <td align="center"><img src="docs/images/chat.png" width="160" alt="Chat with the coach"></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <b>Trends</b><br>
+      The last 8 weeks in clear charts, showing only what is changing.
+    </td>
+    <td width="50%" valign="top">
+      <b>Weekly plan</b><br>
+      The coach plans your days around your goal (for example 25 km a week). You can add your own sessions too.
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/trends.png" width="160" alt="Trends screen"></td>
+    <td align="center"><img src="docs/images/plan.png" width="160" alt="Plan for a day of the week"></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <b>Home screen widget</b><br>
+      A 4×2 widget with today's advice, your key numbers and your km this week.
+    </td>
+    <td width="50%" valign="top">
+      <b>Swipe between days</b><br>
+      Swipe left and right to read past days again or look at the days ahead.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><img src="docs/images/widget.png" width="240" alt="Polso widget"></td>
+    <td align="center"><img src="docs/images/coach-swipe.gif" width="160" alt="Swiping between days on the Coach screen"></td>
+  </tr>
+</table>
 
-    ./android/gradlew -p android :app:assembleRelease
+> The images use sample data, not a real person's data.
 
-Releases are signed with a private key that is not in this repository: GitHub keeps it as an Actions secret, and the
-maintainer's computer keeps the original. The APK uses key rotation from the old public test key (`android/test-signing.jks`)
-to the private key, described by the public lineage in `android/signing/`. Phones with a release refuse anything signed with
-the test key alone.
+## Your data stays yours
 
-## Releasing
+- **Everything stays on your phone.** Polso has no server and no account to create.
+- **Everything is encrypted.** Notes, chats and your API key are protected by the phone's safe (Android Keystore).
+- **Nothing leaves without you.** Data leaves the phone only when you ask the coach something.
+- **You choose the coach:**
+  - **Claude**, with your own Anthropic API key: your data goes only to Anthropic, never to anyone else.
+  - **Gemini Nano**, which runs entirely on the phone: your data never leaves it.
+- Polso only **reads** from Health Connect: it never writes or changes your health data.
 
-Any of these builds `Polso-<version>.apk`, signs it and publishes a GitHub Release with it:
+## Install in 3 steps
 
-- **From a browser**: Actions → Release → Run workflow → type the version (e.g. `0.17.0`). Untick "Publish" to only build and sign.
-- **With a tag**: `git tag v0.17.0 && git push origin v0.17.0`.
-- **From the maintainer's Mac**, without GitHub Actions: `./android/polso.sh release 0.17.0` (or `./android/polso.sh install`
-  to put a signed build on a phone over USB).
+1. On your Android phone, open the [latest release](https://github.com/giovanni-bortolussi/polso/releases/latest)
+   and download the `Polso-<version>.apk` file.
+2. Open the downloaded file. The first time, Android asks you to allow installing apps from your browser: allow it.
+3. Open Polso and let it read your data from Health Connect.
 
-The secrets are set once with `./android/set-release-secrets.sh` on the computer that has the key.
+**Automatic updates (recommended):** install [Obtainium](https://obtainium.imranr.dev/), tap "Add app" and paste
+`https://github.com/giovanni-bortolussi/polso`. Obtainium tells you when a new version is out and installs it for you.
+Updates keep all your data.
+
+## What you need
+
+- A phone with **Android 10 or newer**, with **Health Connect**.
+- An app that writes your data to Health Connect, for example **WHOOP**, **Garmin Connect** or a smart scale.
+- For the coach, one of these:
+  - a **Claude API key** (create one at [console.anthropic.com](https://console.anthropic.com/); you pay for what you use);
+  - a phone that supports **Gemini Nano**, for example a **Pixel 9** or newer.
+
+## Not a medical device
+
+Polso is a fitness and wellbeing app. It does not diagnose anything, does not predict illness and does not replace a doctor.
+If something doesn't feel right, ask a doctor.
+
+## Coming next
+
+- Have an idea or found a problem? [Tell us here](https://github.com/giovanni-bortolussi/polso/issues).
+
+## License
+
+Polso is free software, released under the [GNU General Public License v3.0](LICENSE).
+You can use, study, change and share it. If you share a changed version, it must stay open source under the same license.
+
+---
+
+Want to build the app or publish a new version? Read [docs/DEVELOPING.md](docs/DEVELOPING.md).

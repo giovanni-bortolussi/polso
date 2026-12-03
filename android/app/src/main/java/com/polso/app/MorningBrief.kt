@@ -149,6 +149,8 @@ object MorningBrief {
 
         // Fetch last night from WHOOP too: it has the sleep stages and HRV the note can use.
         runCatching { WhoopSync.maybe(c) }
+        // And yesterday's run from Garmin.
+        runCatching { GarminSync.maybe(c) }
 
         val late = !now.isBefore(SAFETY)
         val client = if (HealthConnectClient.getSdkStatus(c) == HealthConnectClient.SDK_AVAILABLE) HealthConnectClient.getOrCreate(c) else null

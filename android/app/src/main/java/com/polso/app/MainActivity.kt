@@ -252,6 +252,10 @@ private fun PolsoApp(launch: Intent?) {
                 WhoopSync.maybe(context)
                 // Something new arrived: read the days again so Coach and Trends use it.
                 if (WhoopSync.lastOk(context) != before) reload()
+                // New activities from Garmin, same rhythm.
+                val garminBefore = GarminSync.lastOk(context)
+                GarminSync.maybe(context)
+                if (GarminSync.lastOk(context) != garminBefore) reload()
             }
         }
         onPauseOrDispose { job.cancel() }

@@ -38,7 +38,7 @@ object Garmin {
         Vault.put(c, "garmin_key", key.filterNot { it.isWhitespace() })
         dropPass(c)
     }
-    fun remove(c: Context) { Vault.put(c, "garmin_key", null); dropPass(c); p(c).edit().clear().apply() }
+    fun remove(c: Context) { Vault.put(c, "garmin_key", null); dropPass(c); p(c).edit().clear().apply(); GarminStore.clear(c); GarminSync.forget(c) }
     private fun dropPass(c: Context) { Vault.put(c, "garmin_token", null); p(c).edit().remove("expires").apply() }
 
     /* ---------- the 24 hour pass ---------- */
@@ -138,11 +138,14 @@ object Garmin {
         val bits = mutableListOf<String>()
         a.optDouble("distance").takeIf { !it.isNaN() && it > 0 }?.let { bits += "%.1f km".format(Locale.ENGLISH, it / 1000) }
         a.optDouble("duration").takeIf { !it.isNaN() && it > 0 }?.let { bits += "in " + hm((it * 1000).toLong()) }
+        val km = a.optDouble("distance") / 1000; val secs = a.optDouble("movingDuration").takeIf { !it.isNaN() && it > 0 } ?: a.optDouble("duration")
+        if (type.contains("running") && km > 0.5 && !secs.isNaN()) (secs / km).toInt().let { bits += "%d:%02d /km".format(Locale.ENGLISH, it / 60, it % 60) }
         val avg = a.optDouble("averageHR"); val max = a.optDouble("maxHR")
         if (!avg.isNaN()) bits += "heart ${avg.toInt()} avg" + if (!max.isNaN()) " / ${max.toInt()} max" else ""
         listOf("averageRunningCadenceInStepsPerMinute", "averageBikingCadenceInRevPerMinute").firstNotNullOfOrNull { k -> a.optDouble(k).takeIf { !it.isNaN() } }
             ?.let { bits += "cadence ${it.toInt()}" }
         a.optDouble("aerobicTrainingEffect").takeIf { !it.isNaN() }?.let { bits += "training effect %.1f".format(Locale.ENGLISH, it) }
+        a.optDouble("vO2MaxValue").takeIf { !it.isNaN() && it > 0 }?.let { bits += "VO2max ${it.toInt()}" }
         return "$name${if (day.isNotEmpty()) ", $day" else ""}" + if (bits.isEmpty()) "." else ": " + bits.joinToString(", ") + "."
     }
 

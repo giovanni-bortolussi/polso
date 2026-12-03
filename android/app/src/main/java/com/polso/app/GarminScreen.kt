@@ -38,10 +38,16 @@ fun GarminScreen(onBack: () -> Unit) {
     var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Garmin.Test?>(null) }
     var copied by remember { mutableStateOf(false) }
+    var syncing by remember { mutableStateOf(false) }
 
     fun runTest() {
         testing = true; result = null
-        scope.launch { result = Garmin.test(context); testing = false }
+        scope.launch {
+            result = Garmin.test(context)
+            // It worked: save the last 90 days (or the newest ones) right away.
+            if (result?.ok == true) GarminSync.maybe(context, force = true)
+            testing = false; version++
+        }
     }
 
     SubPage("Garmin", onBack) {
@@ -73,7 +79,7 @@ fun GarminScreen(onBack: () -> Unit) {
                     Column(Modifier.padding(16.dp)) {
                         Text(when {
                             testing -> "Asking Garmin…"
-                            result == null -> "Reads your 5 latest activities. Nothing is saved yet."
+                            result == null -> "Checks your key and reads your 5 latest activities."
                             result!!.ok -> "Garmin works."
                             else -> "Something went wrong."
                         }, style = MaterialTheme.typography.bodyMedium)
@@ -97,6 +103,36 @@ fun GarminScreen(onBack: () -> Unit) {
                                 copied = true
                             }, contentPadding = PaddingValues(0.dp)) { Text(if (copied) "Copied" else "Copy the list") }
                         }
+                    }
+                }
+            }
+            item { GroupLabel("3. Saved on this phone") }
+            item {
+                val all = remember(version) { GarminStore.load(context) }
+                val runs = remember(version) { GarminStore.runs(all) }
+                val last = remember(version) { GarminSync.lastOk(context) }
+                val err = remember(version) { GarminSync.lastError(context) }
+                ListGroup {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("${runs.size} runs" + (if (all.size > runs.size) " and ${all.size - runs.size} other activities" else "") + ", encrypted on this phone. " +
+                            "Your name and where you ran are left out.", style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
+                        Text(when {
+                            syncing || testing -> "Updating from Garmin…"
+                            err != null -> "Last update failed: $err"
+                            last > 0 -> "Updated " + java.time.Instant.ofEpochMilli(last).atZone(java.time.ZoneId.systemDefault())
+                                .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ENGLISH)) +
+                                ". Polso updates when you open it and before the morning note."
+                            else -> "Not updated yet."
+                        }, style = MaterialTheme.typography.labelMedium, color = if (err != null && !syncing) BadColor else Muted, modifier = Modifier.padding(top = 4.dp))
+                        FilledTonalButton(onClick = {
+                            syncing = true
+                            scope.launch { GarminSync.maybe(context, force = true); syncing = false; version++ }
+                        }, enabled = !syncing && !testing, modifier = Modifier.padding(top = 8.dp)) { Text(if (syncing) "Updating…" else "Update now") }
+                    }
+                    runs.take(3).forEach { a ->
+                        RowDivider()
+                        Text(Garmin.describe(a), style = MaterialTheme.typography.bodyLarge, lineHeight = 21.sp,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp))
                     }
                 }
             }

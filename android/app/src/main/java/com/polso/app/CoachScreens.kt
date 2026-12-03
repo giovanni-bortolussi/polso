@@ -311,8 +311,10 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
                 placeholder = if (shown == today) "Ask your coach" else "Ask about ${dayWord(shown)}") else Spacer(Modifier.weight(1f))
             androidx.compose.animation.AnimatedVisibility(
                 shown == today && list.canScrollForward,
-                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandHorizontally(),
-                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkHorizontally(),
+                // Grow and shrink without fading or clipping: a fade or a clip draws the button in a box cut to its size,
+                // which turned its round shadow into a square while it came and went.
+                enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.expandHorizontally(clip = false),
+                exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.shrinkHorizontally(clip = false),
             ) {
                 val cs = MaterialTheme.colorScheme
                 // The Surface's own onClick keeps the touch ripple inside the circle.

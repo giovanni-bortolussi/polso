@@ -292,9 +292,13 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
             }
         }
         // On any other day, "Today" sits just above the Ask bar, always in the same place.
-        androidx.compose.animation.AnimatedVisibility(shown != today, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(bottom).padding(bottom = 82.dp),
-            enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
-            TodayPill("Today") { go(today) }
+        // It fades by fading each thing it draws (ModulateAlpha), not through a layer cut to its size,
+        // which showed a rectangle around the pill's shadow while it came and went.
+        val todayAlpha by androidx.compose.animation.core.animateFloatAsState(if (shown != today) 1f else 0f, label = "today")
+        if (todayAlpha > 0f) Box(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(bottom).padding(bottom = 82.dp).graphicsLayer {
+            alpha = todayAlpha; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+        }) {
+            TodayPill("Today") { if (shown != today) go(today) }
         }
         // A soft fade of the page colour behind the bar, so the content scrolling under it doesn't fight with it.
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(barRoom + 8.dp)

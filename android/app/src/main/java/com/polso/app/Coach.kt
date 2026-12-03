@@ -38,7 +38,8 @@ data class CoachNote(
 
 /** One chat message. [chart] is a chart key the coach asked Polso to draw under its answer. */
 data class ChatMsg(val fromMe: Boolean, val text: String, val chart: String? = null, val noted: String? = null, /** Which AI wrote it, e.g. "Opus 5.5" or "Gemini Nano". */ val model: String? = null,
-    /** A plan change the coach proposed with this message, shown as a card with "Keep mine" / "Use new plan". */ val proposal: String? = null)
+    /** A plan change the coach proposed with this message, shown as a card with "Keep mine" / "Use new plan". */ val proposal: String? = null,
+    /** When it was sent (yours) or arrived (the coach's). Null on messages saved before times were kept. */ val at: LocalDateTime? = LocalDateTime.now())
 
 /** Everything the coach and you said on one day. */
 data class CoachDay(val date: LocalDate, val note: CoachNote?, val chat: List<ChatMsg>)
@@ -82,13 +83,14 @@ object CoachStore {
 
     private fun dayJson(d: CoachDay) = JSONObject().put("date", d.date.toString()).apply { d.note?.let { put("note", noteJson(it)) } }
         .put("chat", JSONArray(d.chat.map { m ->
-            JSONObject().put("me", m.fromMe).put("text", m.text).apply { m.chart?.let { put("chart", it) }; m.noted?.let { put("noted", it) }; m.model?.let { put("model", it) }; m.proposal?.let { put("proposal", it) } }
+            JSONObject().put("me", m.fromMe).put("text", m.text).apply { m.chart?.let { put("chart", it) }; m.noted?.let { put("noted", it) }; m.model?.let { put("model", it) }; m.proposal?.let { put("proposal", it) }; m.at?.let { put("at", it.toString()) } }
         }))
 
     private fun dayFrom(o: JSONObject): CoachDay {
         val chat = o.optJSONArray("chat")?.let { a ->
             (0 until a.length()).map { a.getJSONObject(it) }.map {
-                ChatMsg(it.getBoolean("me"), it.getString("text"), it.optString("chart").ifEmpty { null }, it.optString("noted").ifEmpty { null }, it.optString("model").ifEmpty { null }, it.optString("proposal").ifEmpty { null })
+                ChatMsg(it.getBoolean("me"), it.getString("text"), it.optString("chart").ifEmpty { null }, it.optString("noted").ifEmpty { null }, it.optString("model").ifEmpty { null }, it.optString("proposal").ifEmpty { null },
+                    it.optString("at").ifEmpty { null }?.let { t -> runCatching { LocalDateTime.parse(t) }.getOrNull() })
             }
         } ?: emptyList()
         return CoachDay(LocalDate.parse(o.getString("date")), o.optJSONObject("note")?.let { noteFrom(it) }, chat)

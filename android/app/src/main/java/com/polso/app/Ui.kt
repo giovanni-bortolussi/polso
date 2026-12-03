@@ -184,9 +184,15 @@ internal fun ModelPill(model: String, modifier: Modifier = Modifier) {
         modifier = modifier.clip(androidx.compose.foundation.shape.CircleShape).background(bg).padding(horizontal = 9.dp, vertical = 3.dp))
 }
 
-/** A quiet grey line under a note or answer saying which AI wrote it: "by Claude" or "by Gemini Nano". */
+/**
+ * A quiet grey line under a message: when it was sent or arrived, and for the coach's, which AI wrote it.
+ * "12:14 · by Claude", "by Gemini Nano", or just "12:15" under yours.
+ */
 @Composable
-internal fun ModelBy(model: String, modifier: Modifier = Modifier) {
-    Text("by " + (if (model == Nano.TITLE) model else "Claude"), fontSize = 11.5.sp, color = Muted, maxLines = 1,
-        modifier = modifier.padding(start = 6.dp, top = 4.dp))
+internal fun ModelBy(model: String?, modifier: Modifier = Modifier, at: java.time.LocalDateTime? = null, end: Boolean = false) {
+    val parts = listOfNotNull(at?.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
+        model?.let { "by " + (if (it == Nano.TITLE) it else "Claude") })
+    if (parts.isEmpty()) return
+    Text(parts.joinToString(" · "), fontSize = 11.5.sp, color = Muted, maxLines = 1,
+        modifier = modifier.padding(start = if (end) 0.dp else 6.dp, end = if (end) 6.dp else 0.dp, top = 4.dp))
 }

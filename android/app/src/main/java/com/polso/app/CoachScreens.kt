@@ -451,8 +451,8 @@ private fun Bubble(m: ChatMsg, days: List<Day>, today: LocalDate, state: String,
             // Inside the coach's bubble, at the bottom: anything it remembered.
             if (!me) m.noted?.let { Text("Saved to what the coach knows: $it", fontSize = 12.sp, lineHeight = 16.sp, color = cs.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(top = 8.dp)) }
         }
-        // Just under the bubble, in small grey: which AI wrote it (saved with the message, so old chats keep the right name after a switch).
-        if (!me) m.model?.let { ModelBy(it) }
+        // Just under the bubble, in small grey: the time, and for the coach which AI wrote it.
+        ModelBy(if (me) null else m.model, at = m.at, end = me)
         // A plan change the coach proposed with this answer: you choose.
         if (!me) m.proposal?.let { ProposalCard(it) }
     }

@@ -82,8 +82,9 @@ internal fun TodayPill(label: String, onClick: () -> Unit) {
 }
 
 /**
- * Mon–Sun of the week shown. The day shown is a solid inverted pill that slides from day to day.
- * A filled dot: a note or chat that day. A ring: something planned. Amber: a change waits for you. Today, when not shown: green, underlined.
+ * Mon–Sun of the week shown, calm: a letter for the day, the date, and one small dot.
+ * The day shown gets a small filled circle (green when it is today). Today, when not shown: a green date.
+ * The dot is grey when there is a note, a chat or a plan, and orange when the coach has something for you to look at.
  */
 @Composable
 internal fun WeekStrip(shown: LocalDate, today: LocalDate, first: LocalDate, last: LocalDate, hasChat: (LocalDate) -> Boolean,
@@ -91,33 +92,27 @@ internal fun WeekStrip(shown: LocalDate, today: LocalDate, first: LocalDate, las
     val cs = MaterialTheme.colorScheme
     val mon = shown.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     val week = (0..6).map { mon.plusDays(it.toLong()) }
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(66.dp)) {
-        val cell = maxWidth / 7
-        val idx = week.indexOf(shown)
-        // The pill, sliding under the days.
-        val x by androidx.compose.animation.core.animateDpAsState(cell * idx, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f), label = "pill")
-        Box(Modifier.offset(x = x).width(cell).fillMaxHeight().padding(horizontal = 2.dp).clip(RoundedCornerShape(16.dp)).background(cs.onBackground))
-        Row(Modifier.fillMaxSize()) {
-            week.forEach { d ->
-                val inRange = !d.isBefore(first) && !d.isAfter(last)
-                val on = d == shown
-                val a = if (inRange) 1f else 0.35f
-                val ink by androidx.compose.animation.animateColorAsState(if (on) cs.background else cs.onBackground, label = "ink")
-                val sub by androidx.compose.animation.animateColorAsState(if (on) cs.background.copy(alpha = 0.8f) else Muted, label = "sub")
-                Column(
-                    Modifier.width(cell).fillMaxHeight().padding(horizontal = 2.dp).clip(RoundedCornerShape(16.dp)).clickable(enabled = inRange) { onPick(d) },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH), fontSize = 11.sp,
-                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = sub.copy(alpha = sub.alpha * a))
-                    Text("${d.dayOfMonth}", fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
-                        color = (if (d == today && !on) GoodColor else ink).copy(alpha = a), modifier = Modifier.padding(top = 1.dp))
-                    // Today, when it isn't the day shown: a short green underline.
-                    Box(Modifier.padding(top = 1.dp).width(12.dp).height(2.dp).clip(CircleShape).background(if (d == today && !on) GoodColor else Color.Transparent))
-                    val dot = when { d in pending -> Warn; hasChat(d) -> ink; else -> Color.Transparent }
-                    val ring = when { d in pending -> Warn; hasPlan(d) && !hasChat(d) -> ink; else -> Color.Transparent }
-                    Box(Modifier.padding(top = 3.dp).size(6.dp).clip(CircleShape).background(dot).border(1.5.dp, ring, CircleShape))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        week.forEach { d ->
+            val inRange = !d.isBefore(first) && !d.isAfter(last)
+            val on = d == shown
+            val isToday = d == today
+            val a = if (inRange) 1f else 0.35f
+            val circle by androidx.compose.animation.animateColorAsState(
+                when { on && isToday -> GoodColor; on -> cs.onBackground; else -> Color.Transparent }, label = "circle")
+            val number by androidx.compose.animation.animateColorAsState(
+                when { on -> cs.background; isToday -> GoodColor; d.isAfter(today) -> Muted; else -> cs.onBackground }, label = "number")
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(enabled = inRange) { onPick(d) }.padding(top = 4.dp, bottom = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(d.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, Locale.ENGLISH), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.3.sp, color = Muted.copy(alpha = a))
+                Box(Modifier.padding(top = 4.dp).size(36.dp).clip(CircleShape).background(circle), contentAlignment = Alignment.Center) {
+                    Text("${d.dayOfMonth}", fontSize = 16.sp, fontWeight = if (on || isToday) FontWeight.Bold else FontWeight.Medium, color = number.copy(alpha = a))
                 }
+                val dot = when { d in pending -> Warn; hasChat(d) || hasPlan(d) -> cs.outline.copy(alpha = 0.8f); else -> Color.Transparent }
+                Box(Modifier.padding(top = 4.dp).size(5.dp).clip(CircleShape).background(dot))
             }
         }
     }

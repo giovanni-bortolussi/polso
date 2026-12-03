@@ -1,0 +1,345 @@
+package com.polso.core
+
+import org.json.JSONObject
+import java.time.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class LoaderTest {
+    private val day = LocalDate.of(2026, 11, 10) // a Tuesday
+
+    private fun one(db: Sql, sql: String) = db.query(sql).rows.first()
+
+    @Test fun `a night becomes one day row with the right units`() {
+        val db = Fixtures.db(Raw(whoopSleeps = listOf(Fixtures.sleep("a", day)), whoopRecoveries = listOf(Fixtures.recovery("a")), whoopCycles = listOf(Fixtures.cycle(day))))
+        val t = db.query("SELECT * FROM day")
+        assertEquals(1, t.rows.size)
+        fun v(c: String) = t.rows[0][t.col(c)]
+        assertEquals("2026-11-10", v("date"))
+        assertEquals(420L, v("sleep_min")); assertEquals(90L, v("deep_min")); assertEquals(100L, v("rem_min")); assertEquals(230L, v("light_min"))
+        assertEquals(450L, v("in_bed_min")); assertEquals(30L, v("awake_min")); assertEquals(7L, v("disturbances"))
+        assertEquals("23:30", v("sleep_start_local")); assertEquals("07:00", v("sleep_end_local"))
+        assertEquals(480L, v("sleep_need_min")); assertEquals(93.3, v("sleep_efficiency_pct")); assertEquals(14.83, v("breathing_rpm"))
+        assertEquals(62.4, v("hrv_ms")); assertEquals(50.0, v("resting_hr_bpm")); assertEquals(70L, v("recovery_pct"))
+        assertEquals(11.2, v("strain")); assertEquals(2500L, v("day_kcal")); assertEquals(171L, v("day_hr_max_bpm"))
+        assertNull(v("nap_min"))
+    }
+
+    @Test fun `naps add up apart, unscored sleeps are left out, missing is null not zero`() {
+        val db = Fixtures.db(Raw(whoopSleeps = listOf(
+            Fixtures.sleep("n1", day, asleepMin = 30, deep = 5, rem = 5, nap = true), Fixtures.sleep("n2", day, asleepMin = 20, deep = 0, rem = 0, nap = true),
+            Fixtures.sleep("p", day.plusDays(1), scored = false))))
+        val t = db.query("SELECT date, nap_min, sleep_min, hrv_ms, strain FROM day")
+        assertEquals(listOf(listOf<Any?>("2026-11-10", 50L, null, null, null)), t.rows)
+    }
+
+    @Test fun `the longest sleep of a date is the night`() {
+        val db = Fixtures.db(Raw(whoopSleeps = listOf(Fixtures.sleep("short", day, asleepMin = 120, deep = 20, rem = 20, bedHour = 22), Fixtures.sleep("long", day, asleepMin = 400)),
+            whoopRecoveries = listOf(Fixtures.recovery("long", hrv = 71.0), Fixtures.recovery("short", hrv = 30.0))))
+        assertEquals(listOf<Any?>(400L, 71.0), one(db, "SELECT sleep_min, hrv_ms FROM day"))
+    }
+
+    @Test fun `a garmin run becomes a workout row`() {
+        val db = Fixtures.db(Raw(garminActivities = listOf(Fixtures.run(7, day.atTime(18, 15)))))
+        val t = db.query("SELECT * FROM workout")
+        fun v(c: String) = t.rows[0][t.col(c)]
+        assertEquals("2026-11-10", v("date")); assertEquals("2026-11-10 18:15", v("start_local")); assertEquals("Tue", v("weekday"))
+        assertEquals("Garmin", v("source")); assertEquals("run", v("type")); assertEquals("running", v("garmin_type")); assertEquals("7", v("garmin_id"))
+        assertEquals(10.0, v("distance_km")); assertEquals(55.0, v("moving_min")); assertEquals(57.0, v("elapsed_min")); assertEquals(330L, v("pace_sec_per_km"))
+        assertEquals(323L, v("gap_sec_per_km")); assertEquals(150L, v("hr_avg_bpm")); assertEquals(170L, v("hr_max_bpm"))
+        assertEquals(172L, v("cadence_spm")); assertEquals(1.05, v("stride_m")); assertEquals(82L, v("climb_m"))
+        assertEquals(3.2, v("effect_aerobic")); assertEquals(0.0, v("effect_anaerobic")); assertEquals("Aerobic base", v("effect_label"))
+        assertEquals(30.0, v("hr_zone2_min")); assertEquals(4.0, v("hr_zone4_min")); assertEquals(1.21, v("m_per_beat"))
+        assertNull(v("strain")); assertNull(v("power_avg_w")); assertEquals(0L, v("has_km"))
+    }
+
+    @Test fun `the same workout on both watches is one row, others stay apart`() {
+        val start = day.atTime(18, 15)
+        val db = Fixtures.db(Raw(garminActivities = listOf(Fixtures.run(7, start)),
+            whoopWorkouts = listOf(Fixtures.whoopWorkout("w1", start.plusMinutes(3), 52, km = 9.8), Fixtures.whoopWorkout("w2", day.atTime(7, 0), 40, sport = "weightlifting", strain = 5.5))))
+        val t = db.query("SELECT source, type, strain, distance_km, hr_avg_bpm, whoop_id, hr_zone1_min FROM workout ORDER BY start_local")
+        assertEquals(listOf<Any?>("WHOOP", "strength", 5.5, null, 141L, "w2", 10.0), t.rows[0])
+        assertEquals(listOf<Any?>("Garmin+WHOOP", "run", 12.6, 10.0, 150L, "w1", 5.0), t.rows[1])
+        assertEquals(2, t.rows.size)
+    }
+
+    @Test fun `km splits and samples come from garmin detail`() {
+        val db = Fixtures.db(Raw(garminActivities = listOf(Fixtures.run(7, day.atTime(18, 15))), garminDetails = mapOf("7" to Fixtures.detail())))
+        assertEquals(listOf<Any?>(1L, 1L), one(db, "SELECT has_km, has_samples FROM workout"))
+        assertEquals(10L, one(db, "SELECT count(*) FROM workout_km")[0])
+        assertEquals(listOf<Any?>(3L, 1.0, 327L, 143L, 153L, 170L, 8L, 6L), one(db, "SELECT km, split_km, pace_sec_per_km, hr_avg_bpm, hr_max_bpm, cadence_spm, climb_m, descent_m FROM workout_km WHERE km = 3"))
+        assertEquals(661L, one(db, "SELECT count(*) FROM workout_sample")[0])
+        assertEquals(listOf<Any?>(1.0, 141L, 10.9, 330L, 170L), one(db, "SELECT distance_km, hr_bpm, speed_kmh, pace_sec_per_km, cadence_spm FROM workout_sample WHERE t_sec = 330"))
+    }
+
+    @Test fun `without laps the km splits are worked out from the samples`() {
+        val d = Fixtures.detail(km = 5).also { it.remove("splits") }
+        val db = Fixtures.db(Raw(garminActivities = listOf(Fixtures.run(7, day.atTime(18, 15), km = 5.0, movingSec = 1650.0)), garminDetails = mapOf("7" to d)))
+        val t = db.query("SELECT km, split_km, pace_sec_per_km FROM workout_km ORDER BY km")
+        assertEquals(5, t.rows.size)
+        t.rows.forEach { assertEquals(1.0, it[1]); assertEquals(330L, it[2]) }
+    }
+
+    @Test fun `odd garmin detail gives nothing rather than failing`() {
+        listOf(JSONObject(), JSONObject("""{"splits":"x","details":[]}"""), JSONObject("""{"splits":{"lapDTOs":[{"distance":null}]},"details":{"metricDescriptors":[],"activityDetailMetrics":[{"metrics":[1]}]}}""")).forEach {
+            assertTrue(GarminDetail.km(it).isEmpty()); assertTrue(GarminDetail.samples(it).isEmpty())
+        }
+    }
+
+    @Test fun `long recordings are thinned`() {
+        val s = GarminDetail.samples(Fixtures.detail(km = 42))
+        assertEquals(GarminDetail.MAX_SAMPLES, s.size)
+        assertEquals(0, s.first()["t_sec"])
+    }
+
+    @Test fun `nine months load, with normals, coverage, notes and loading twice gives the same`() {
+        val raw = Fixtures.nineMonths()
+        val db = Fixtures.db(raw)
+        fun counts() = listOf("day", "workout", "workout_km", "workout_sample", "note", "normal", "coverage").map { db.query("SELECT count(*) FROM $it").rows[0][0] }
+        val first = counts()
+        assertEquals(270L, first[0]); assertEquals(2L, first[4]); assertEquals(10L, first[5]); assertEquals(6L, first[6])
+        Loader.load(db, raw, Fixtures.zone, Fixtures.today)
+        assertEquals(first, counts())
+        // Sunday long runs were seen by both watches; Wednesday strength only by the strap.
+        assertEquals(0L, one(db, "SELECT count(*) FROM workout WHERE weekday = 'Sun' AND source <> 'Garmin+WHOOP'")[0])
+        assertEquals(0L, one(db, "SELECT count(*) FROM workout WHERE type = 'strength' AND source <> 'WHOOP'")[0])
+        val n = one(db, "SELECT avg, low, high, days FROM normal WHERE metric = 'hrv_ms'")
+        assertEquals(28L, n[3]); assertTrue((n[1] as Double) < (n[0] as Double) && (n[0] as Double) < (n[2] as Double))
+        val c = one(db, "SELECT first_date, last_date, rows FROM coverage WHERE what LIKE 'nights%'")
+        assertEquals(listOf<Any?>("2026-03-09", "2026-12-03", 270L), c)
+    }
+}
+
+class ViewsTest {
+    private val db = Fixtures.db()
+
+    @Test fun `weeks start on monday and cover every date`() {
+        val t = db.query("SELECT week_start, days, strftime('%w', week_start) FROM week ORDER BY week_start")
+        t.rows.forEach { assertEquals("1", it[2]) }
+        assertEquals(270L, t.rows.sumOf { it[1] as Long })
+        assertEquals(270L, db.query("SELECT count(*) FROM calendar").rows[0][0])
+    }
+
+    @Test fun `a week's numbers match the rows they are made from`() {
+        val w = db.query("SELECT * FROM week WHERE week_start = '2026-11-16'")
+        fun v(c: String) = w.rows[0][w.col(c)]
+        val runs = db.query("SELECT distance_km, moving_min, hr_avg_bpm FROM workout WHERE type = 'run' AND date BETWEEN '2026-11-16' AND '2026-11-22'").rows
+        assertEquals(3L, v("runs")); assertEquals(4L, v("workouts")); assertEquals(7L, v("days")); assertEquals(7L, v("nights"))
+        assertEquals(34.0, v("run_km")); assertEquals(18.0, v("longest_run_km"))
+        val km = runs.sumOf { it[0] as Double }; val min = runs.sumOf { it[1] as Double }
+        assertEquals(Math.round(min * 60 / km), v("run_pace_sec_per_km"))
+        assertEquals(Math.round(runs.sumOf { (it[2] as Long) * (it[1] as Double) } / min), v("run_hr_avg_bpm"))
+        val sleep = db.query("SELECT avg(sleep_min) FROM day WHERE date BETWEEN '2026-11-16' AND '2026-11-22'").rows[0][0] as Double
+        assertEquals(Math.round(sleep), v("sleep_avg_min"))
+        // 3 runs x 5 hard minutes from Garmin's zones; the strap's zones are only used where Garmin had none (the strength session: 2 min).
+        assertEquals(17.0, v("hard_min"))
+    }
+
+    @Test fun `months add up to the same total as the runs`() {
+        val total = db.query("SELECT round(sum(distance_km), 1) FROM run").rows[0][0] as Double
+        val months = db.query("SELECT sum(run_km), count(*) FROM month").rows[0]
+        assertEquals(total, (months[0] as Double), 0.01)
+        assertEquals(10L, months[1])
+    }
+
+    @Test fun `a week without runs or nights shows empty, not zero`() {
+        val d = LocalDate.of(2026, 11, 2)
+        val db = Fixtures.db(Raw(whoopSleeps = listOf(Fixtures.sleep("a", d), Fixtures.sleep("b", d.plusDays(14)))))
+        val t = db.query("SELECT week_start, runs, run_km, run_pace_sec_per_km, nights, sleep_avg_min, hard_min FROM week ORDER BY week_start")
+        assertEquals(3, t.rows.size)
+        assertEquals(listOf<Any?>("2026-11-09", 0L, null, null, 0L, null, null), t.rows[1])
+    }
+}
+
+class QueryTest {
+    private val db = Fixtures.db()
+
+    @Test fun `only reading is allowed`() {
+        listOf("DELETE FROM day", "select 1; drop table day", "UPDATE day SET strain = 0", "PRAGMA table_info(day)", "with x as (select 1) insert into note values (1,2,3)",
+            "attach database 'x' as y", "", "-- nothing", "select load_extension('x')", "REPLACE INTO note VALUES (1,2,3)", "create table x(a)").forEach {
+            assertTrue(Query.check(it).isFailure, it)
+        }
+        listOf("select * from day", "  WITH a AS (SELECT 1) SELECT * FROM a;", "SELECT text FROM note WHERE text LIKE '%update; delete%'", "select 1 -- a comment with drop",
+            "/* create */ select replace(date, '-', '/') from day", "SELECT \"date\" FROM day").forEach {
+            assertTrue(Query.check(it).isSuccess, it)
+        }
+    }
+
+    @Test fun `results are text with a header, and long ones are cut with a hint`() {
+        val (text, l) = Query.run(db, "SELECT date, sleep_min, hrv_ms FROM day ORDER BY date LIMIT 2", "First nights")
+        assertEquals("date | sleep_min | hrv_ms\n2026-03-09 | 401 | 56\n2026-03-10 | 402 | 57", text)
+        assertEquals(2, l.rows); assertNull(l.error); assertEquals("First nights", l.why)
+        val (long, l2) = Query.run(db, "SELECT * FROM day", "All days")
+        assertEquals(Query.MAX_ROWS, l2.rows)
+        assertTrue(long.length <= Query.MAX_CHARS + 200); assertTrue("Only the first" in long)
+        assertTrue(Query.run(db, "SELECT date FROM day WHERE date > '2030-01-01'", "x").first.startsWith("No rows"))
+    }
+
+    @Test fun `mistakes come back as text claude can read`() {
+        val (text, l) = Query.run(db, "SELECT sleep_hours FROM day", "x")
+        assertTrue(text.startsWith("Error:")); assertTrue("sleep_hours" in text); assertNotNull(l.error)
+        val (t2, l2) = Query.run(db, "DROP TABLE day", "x")
+        assertTrue("not allowed" in t2 || "Only SELECT" in t2); assertNotNull(l2.error)
+        assertEquals(270L, db.query("SELECT count(*) FROM day").rows[0][0])
+    }
+
+    @Test fun `the dictionary names every column, and only columns that exist`() {
+        val text = Dictionary.text
+        Schema.readable.forEach { name ->
+            assertTrue(Regex("\\b$name\\b").containsMatchIn(text), "dictionary does not mention $name")
+            db.query("SELECT * FROM $name LIMIT 1").columns.forEach { c ->
+                val known = Regex("\\b$c\\b").containsMatchIn(text) || Regex("hr_zone1_min \\.\\.\\. hr_zone5_min").containsMatchIn(text) && c.matches(Regex("hr_zone[1-5]_min"))
+                assertTrue(known, "dictionary does not mention $name.$c")
+            }
+        }
+        // Every word in the dictionary that looks like a column (has a unit ending) must be a real column.
+        val all = Schema.readable.flatMap { db.query("SELECT * FROM $it LIMIT 1").columns }.toSet()
+        Regex("\\b[a-z0-9]+(?:_[a-z0-9]+)*_(?:min|bpm|km|pct|ms|rpm|spm|kmh|m|c|w|cm|local|id)\\b").findAll(text).map { it.value }.toSet().filter { it !in Schema.readable }.forEach {
+            assertTrue(it in all, "dictionary names $it, which is not a column")
+        }
+    }
+
+    @Test fun `the examples a coach would write all run`() {
+        listOf(
+            "SELECT month, run_km, run_pace_sec_per_km, run_hr_avg_bpm, hrv_avg_ms FROM month ORDER BY month",
+            "SELECT k.km, k.pace_sec_per_km, k.hr_avg_bpm FROM workout_km k JOIN run r ON r.id = k.workout_id WHERE r.date = (SELECT max(date) FROM run WHERE has_km = 1) ORDER BY k.km",
+            "SELECT CAST(distance_km AS INTEGER) AS km, round(avg(hr_bpm)) FROM workout_sample WHERE workout_id = (SELECT max(id) FROM workout WHERE has_samples = 1) GROUP BY 1",
+            "SELECT date, hrv_ms, avg(hrv_ms) OVER (ORDER BY date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS hrv_7d FROM day ORDER BY date DESC LIMIT 30",
+            "SELECT c.date FROM calendar c LEFT JOIN day d ON d.date = c.date WHERE d.sleep_min IS NULL",
+            "SELECT d.date, d.recovery_pct, w.distance_km FROM day d JOIN workout w ON w.date = date(d.date, '-1 day') WHERE w.type = 'run' AND w.distance_km > 15",
+            "SELECT weekday, count(*), round(avg(distance_km), 1) FROM run GROUP BY weekday",
+            "SELECT n.metric, n.low, n.high FROM normal n", "SELECT * FROM coverage", "SELECT * FROM note",
+        ).forEach { val (text, l) = Query.run(db, it, "x"); assertNull(l.error, "$it -> $text"); assertTrue(l.rows > 0 || "LEFT JOIN day" in it, it) }
+    }
+}
+
+class ChartTest {
+    private val db = Fixtures.db()
+    private fun recipe(s: String) = JSONObject(s)
+
+    @Test fun `bars per month, pace as m ss`() {
+        val (c, l) = Charts.build(db, recipe("""{"title":"Running by month","kind":"bars","sql":"SELECT month, run_km, run_pace_sec_per_km FROM month ORDER BY month","x":"month",
+            "y":[{"column":"run_km","label":"Distance","unit":"km"},{"column":"run_pace_sec_per_km","label":"Pace"}]}"""))
+        assertNull(l.error); assertNotNull(c)
+        assertEquals(10, c.x.size); assertEquals("2026-03", c.x.first()); assertEquals("bars", c.kind)
+        assertEquals(listOf("number", "pace"), c.series.map { it.format })
+        assertEquals(c, ChartData.fromJson(JSONObject(c.toJson().toString())))
+        assertTrue("Running by month" in Charts.describe(c))
+    }
+
+    @Test fun `a line along a run is thinned to fit a phone, sleep is h mm, gaps stay gaps`() {
+        val (c, _) = Charts.build(db, recipe("""{"title":"Heart rate","kind":"line","sql":"SELECT t_sec / 60.0 AS minute, hr_bpm FROM workout_sample ORDER BY t_sec","x":"minute","y":[{"column":"hr_bpm","label":"Heart rate","unit":"bpm"}]}"""))
+        assertEquals(Charts.MAX_LINE_POINTS, c!!.x.size)
+        val (s, _) = Charts.build(db, recipe("""{"title":"Sleep","kind":"line","sql":"SELECT c.date, d.sleep_min FROM calendar c LEFT JOIN (SELECT * FROM day WHERE date <> '2026-11-30') d ON d.date = c.date WHERE c.date >= '2026-11-24' ORDER BY 1","x":"date","y":[{"column":"sleep_min","label":"Sleep"}]}"""))
+        assertEquals("duration", s!!.series[0].format); assertEquals(10, s.x.size); assertNull(s.series[0].values[6]); assertNotNull(s.series[0].values[5])
+        assertEquals(s, ChartData.fromJson(JSONObject(s.toJson().toString())))
+    }
+
+    @Test fun `bad recipes are explained, not drawn`() {
+        fun err(r: String) = Charts.build(db, recipe(r)).also { assertNull(it.first) }.second.error!!
+        assertTrue("not in the result" in err("""{"title":"t","kind":"line","sql":"SELECT date, hrv_ms FROM day","x":"date","y":[{"column":"hrv","label":"HRV"}]}"""))
+        assertTrue("too many" in err("""{"title":"t","kind":"bars","sql":"SELECT date, hrv_ms FROM day","x":"date","y":[{"column":"hrv_ms","label":"HRV"}]}"""))
+        assertTrue("at least 2" in err("""{"title":"t","kind":"line","sql":"SELECT date, hrv_ms FROM day LIMIT 1","x":"date","y":[{"column":"hrv_ms","label":"HRV"}]}"""))
+        assertTrue("kind" in err("""{"title":"t","kind":"pie","sql":"SELECT date, hrv_ms FROM day","x":"date","y":[{"column":"hrv_ms","label":"HRV"}]}"""))
+        assertTrue("allowed" in err("""{"title":"t","kind":"line","sql":"DELETE FROM day","x":"date","y":[{"column":"hrv_ms","label":"HRV"}]}"""))
+        assertTrue("no numbers" in err("""{"title":"t","kind":"line","sql":"SELECT date, sleep_start_local FROM day","x":"date","y":[{"column":"sleep_start_local","label":"Bed"}]}"""))
+        assertTrue("1 to 3" in err("""{"title":"t","kind":"line","sql":"SELECT date FROM day","x":"date","y":[]}"""))
+    }
+}
+
+class SummaryTest {
+    @Test fun `the summary shows coverage, normal, recent days, weeks and runs`() {
+        val s = Summary.build(Fixtures.db(), Fixtures.today)
+        println(s.lines().take(60).joinToString("\n"))
+        assertTrue(s.startsWith("Today is Thursday 3 December 2026 (2026-12-03)."))
+        assertTrue("- WHOOP nights (sleep, HRV, recovery): 270, from 2026-03-09 to 2026-12-03" in s)
+        assertTrue("- hrv_ms: " in s); assertTrue("- sleep_min: 6:47 to 7:04 (28 days)" in s)
+        assertEquals(14, s.substringAfter("LAST 14 DAYS").substringBefore("WEEK BY WEEK").lines().count { it.startsWith("2026-") })
+        assertTrue("2026-11-22 | " in s && "run 18.0 km" in s && "strain 12.6" in s)
+        assertEquals(39, s.substringAfter("WEEK BY WEEK").substringBefore("EVERY RUN").lines().count { it.startsWith("2026-") })
+        assertTrue(Regex("\\d+ \\| 2026-12-03 \\| Thu \\| 8 \\| \\d:\\d\\d \\| \\d+ \\| Tempo \\| 82 \\| yes").containsMatchIn(s))
+        assertTrue(s.length < 30_000, "summary is ${s.length} characters")
+    }
+
+    @Test fun `an empty database says so and does not fail`() {
+        val s = Summary.build(Fixtures.db(Raw()), Fixtures.today)
+        assertTrue("Nothing yet" in s); assertTrue("(no data in these days)" in s); assertFalse("EVERY RUN" in s)
+    }
+
+    @Test fun `times are written the way people read them`() {
+        assertEquals("7:05", Summary.hm(425)); assertEquals("5:30", Summary.pace(330L)); assertEquals("", Summary.hm(null))
+    }
+}
+
+class AgentTest {
+    private val db = Fixtures.db()
+    private fun use(id: String, name: String, json: String) = Part.ToolUse(id, name, JSONObject(json))
+    private fun ask(q: String) = listOf(Msg(true, listOf(Part.Text(q))))
+
+    /** A pretend Claude that plays back [turns] and records what it was sent. */
+    private class Script(vararg val turns: Reply) : Llm {
+        val seen = mutableListOf<List<Msg>>(); val toolCounts = mutableListOf<Int>()
+        override fun send(system: String, messages: List<Msg>, tools: List<ToolDef>): Reply {
+            seen += messages.toList(); toolCounts += tools.size
+            return turns[minOf(seen.size - 1, turns.size - 1)]
+        }
+    }
+
+    @Test fun `claude looks up, draws, then answers`() {
+        val raw1 = Any()
+        val llm = Script(
+            Reply(listOf(Part.Text("Let me look."), use("t1", "query", """{"why":"Running, month by month","sql":"SELECT month, run_km FROM month ORDER BY month"}"""),
+                use("t2", "chart", """{"title":"Km per month","kind":"bars","sql":"SELECT month, run_km FROM month ORDER BY month","x":"month","y":[{"column":"run_km","label":"Distance","unit":"km"}]}""")), "tool_use", raw1, 1000, 50, 0, 900),
+            Reply(listOf(Part.Text("You ran most in August.")), "end_turn", null, 1200, 30, 900, 0),
+        )
+        val a = Agent.run(llm, db, "sys", ask("How is my running going?"))
+        assertEquals("You ran most in August.", a.text)
+        assertEquals(listOf("Running, month by month", "Km per month"), a.lookups.map { it.why })
+        assertEquals(1, a.charts.size); assertEquals(2, a.requests)
+        assertEquals(listOf(2200L, 80L, 900L, 900L), listOf(a.inputTokens, a.outputTokens, a.cacheReadTokens, a.cacheWriteTokens))
+        // The second request carries Claude's own turn untouched, then both tool results in one message.
+        val second = llm.seen[1]
+        assertEquals(3, second.size); assertTrue(second[1].raw === raw1); assertFalse(second[1].fromPerson)
+        val results = second[2].parts.filterIsInstance<Part.ToolResult>()
+        assertEquals(listOf("t1", "t2"), results.map { it.id }); assertTrue(second[2].fromPerson)
+        assertTrue(results[0].text.startsWith("month | run_km")); assertTrue(results[1].text.startsWith("Chart drawn"))
+    }
+
+    @Test fun `a wrong query is sent back so claude can fix it`() {
+        val llm = Script(
+            Reply(listOf(use("a", "query", """{"why":"Sleep","sql":"SELECT sleep_hours FROM day"}""")), "tool_use", null),
+            Reply(listOf(use("b", "query", """{"why":"Sleep","sql":"SELECT avg(sleep_min) FROM day"}""")), "tool_use", null),
+            Reply(listOf(Part.Text("About seven hours.")), "end_turn", null),
+        )
+        val a = Agent.run(llm, db, "sys", ask("How much do I sleep?"))
+        assertEquals("About seven hours.", a.text)
+        assertTrue((llm.seen[1].last().parts[0] as Part.ToolResult).error)
+        assertFalse((llm.seen[2].last().parts[0] as Part.ToolResult).error)
+        assertEquals(listOf(true, false), a.lookups.map { it.error != null })
+    }
+
+    @Test fun `lookups and charts are capped, and a claude that never stops is stopped`() {
+        val llm = Script(Reply(listOf(Part.Text("Looking."), use("q", "query", """{"why":"Days","sql":"SELECT count(*) FROM day"}"""),
+            use("c", "chart", """{"title":"HRV","kind":"line","sql":"SELECT date, hrv_ms FROM day ORDER BY date","x":"date","y":[{"column":"hrv_ms","label":"HRV","unit":"ms"}]}""")), "tool_use", null))
+        val a = Agent.run(llm, db, "sys", ask("x"), maxLookups = 3)
+        assertEquals(10, a.requests); assertEquals(Agent.MAX_CHARTS, a.charts.size); assertEquals("Looking.", a.text)
+        assertEquals(3, a.lookups.count { it.why == "Days" })
+    }
+
+    @Test fun `without tools it is one plain request, and a refusal or an empty answer is an error`() {
+        val llm = Script(Reply(listOf(Part.Text("Good morning.")), "end_turn", null))
+        assertEquals("Good morning.", Agent.run(llm, db, "sys", ask("note"), withTools = false).text)
+        assertEquals(listOf(0), llm.toolCounts)
+        assertTrue(runCatching { Agent.run(Script(Reply(emptyList(), "refusal", null)), db, "s", ask("x")) }.exceptionOrNull()!!.message!!.contains("declined"))
+        assertTrue(runCatching { Agent.run(Script(Reply(emptyList(), "end_turn", null)), db, "s", ask("x")) }.isFailure)
+        assertTrue((Agent.run(Script(Reply(listOf(use("z", "delete_all", "{}")), "tool_use", null), Reply(listOf(Part.Text("ok")), "end_turn", null)), db, "s", ask("x"))).text == "ok")
+    }
+
+    @Test fun `the tool schemas are valid json objects`() {
+        Agent.tools.forEach { assertEquals("object", it.schema.getString("type")); assertTrue(it.schema.getJSONArray("required").length() >= 2) }
+    }
+}

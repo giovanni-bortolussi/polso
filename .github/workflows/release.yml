@@ -1,0 +1,78 @@
+name: Release
+# Builds Polso, signs it with the private release key (from this repository's Actions secrets) and publishes a GitHub Release
+# with Polso-<version>.apk attached. Start it by pushing a tag (v0.17.0), or from the Actions page: Release → Run workflow → version.
+#
+# Secrets (set once with the commands in README.md):
+#   POLSO_KEYSTORE_B64  the private key file (polso-release.jks), base64
+#   POLSO_KEY_PASSWORD  its password
+# The rotation lineage (test key → private key) is public and lives in android/signing/.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, e.g. 0.17.0'
+        required: true
+      publish:
+        description: 'Publish the release (off: only build and sign, to test)'
+        type: boolean
+        default: true
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+
+      - name: Version
+        id: v
+        env: { INPUT_VERSION: '${{ inputs.version }}' }
+        run: |
+          V="${INPUT_VERSION:-${GITHUB_REF_NAME}}"; V="${V#v}"
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a version: $V"; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      # versionName is the version; versionCode keeps counting minutes like every other build, so it is always higher than before.
+      - name: Build
+        env: { RELEASE_VERSION: 'v${{ steps.v.outputs.version }}' }
+        run: gradle -p android :app:assembleRelease --stacktrace
+
+      - name: Sign with key rotation (old test key → private key, from Android 10)
+        env:
+          POLSO_KEYSTORE_B64: ${{ secrets.POLSO_KEYSTORE_B64 }}
+          POLSO_PW: ${{ secrets.POLSO_KEY_PASSWORD }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          [ -n "$POLSO_KEYSTORE_B64" ] && [ -n "$POLSO_PW" ] || { echo "The release key secrets are not set"; exit 1; }
+          KS="$RUNNER_TEMP/polso-release.jks"
+          echo "$POLSO_KEYSTORE_B64" | base64 -d > "$KS"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$BT/apksigner" sign \
+            --ks android/test-signing.jks --ks-key-alias polsotest --ks-pass pass:polsotest \
+            --next-signer --ks "$KS" --ks-key-alias polso --ks-pass env:POLSO_PW \
+            --lineage android/signing/polso-lineage.bin --rotation-min-sdk-version 29 \
+            --in android/app/build/outputs/apk/release/app-release.apk --out "Polso-$V.apk"
+          rm -f "$KS"
+          "$BT/apksigner" verify --min-sdk-version 29 --print-certs "Polso-$V.apk" | grep "SHA-256"
+
+      - uses: actions/upload-artifact@v4
+        with: { name: 'Polso-${{ steps.v.outputs.version }}', path: 'Polso-${{ steps.v.outputs.version }}.apk' }
+
+      - name: Publish the release
+        if: github.event_name == 'push' || inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          if gh release view "v$V" >/dev/null 2>&1; then
+            gh release upload "v$V" "Polso-$V.apk" --clobber
+          else
+            gh release create "v$V" "Polso-$V.apk" --target "$GITHUB_SHA" --title "Polso $V" --generate-notes
+          fi

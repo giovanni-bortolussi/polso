@@ -23,8 +23,18 @@ Open `android/` in Android Studio, or from the repository root (needs Java 17 or
 
     ./android/gradlew -p android :app:assembleRelease
 
-Releases are signed with a private key that is not in this repository. `android/polso.sh` builds,
-signs and installs (`polso.sh install`) or publishes a release (`polso.sh release 0.16.0`) on the
-maintainer's computer. `android/test-signing.jks` is an old, public test key: release APKs keep it
-only as the first link of their key rotation, and phones with a release no longer accept anything
-signed with it alone.
+Releases are signed with a private key that is not in this repository: GitHub keeps it as an Actions secret, and the
+maintainer's computer keeps the original. The APK uses key rotation from the old public test key (`android/test-signing.jks`)
+to the private key, described by the public lineage in `android/signing/`. Phones with a release refuse anything signed with
+the test key alone.
+
+## Releasing
+
+Any of these builds `Polso-<version>.apk`, signs it and publishes a GitHub Release with it:
+
+- **From a browser**: Actions → Release → Run workflow → type the version (e.g. `0.17.0`). Untick "Publish" to only build and sign.
+- **With a tag**: `git tag v0.17.0 && git push origin v0.17.0`.
+- **From the maintainer's Mac**, without GitHub Actions: `./android/polso.sh release 0.17.0` (or `./android/polso.sh install`
+  to put a signed build on a phone over USB).
+
+The secrets are set once with `./android/set-release-secrets.sh` on the computer that has the key.

@@ -4,7 +4,7 @@
 #   ./android/polso.sh install            build and install on the phone connected over USB (keeps the app's data)
 #   ./android/polso.sh release 0.16.0     build Polso-0.16.0.apk and create the GitHub Release v0.16.0 with it
 #
-# The key lives outside the repository, in ~/polso-release-key (polso-release.jks and polso-lineage.bin), and its password
+# The key lives outside the repository, in ~/polso-release-key/polso-release.jks, and its password
 # in the macOS Keychain (service "polso-release-key"). The APK is signed with key rotation: the old test key, then the
 # private key, with the lineage between them (from Android 10 up, Polso's minimum), so phones that had a test-key build update in place and keep their data,
 # and builds signed only with the public test key are refused from then on.
@@ -24,7 +24,8 @@ case "$cmd" in
   release) [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Usage: $0 release 1.2.3"; exit 1; } ;;
   *) echo "Usage: $0 install | release <version>"; exit 1 ;;
 esac
-[[ -f "$key_dir/polso-release.jks" && -f "$key_dir/polso-lineage.bin" ]] || { echo "The release key is missing from $key_dir"; exit 1; }
+lineage="$here/signing/polso-lineage.bin"
+[[ -f "$key_dir/polso-release.jks" ]] || { echo "The release key is missing from $key_dir"; exit 1; }
 POLSO_PW="$(security find-generic-password -a polso-release -s polso-release-key -w)" || { echo "The key's password is not in the Keychain"; exit 1; }
 export POLSO_PW
 
@@ -38,7 +39,7 @@ apk="$out_dir/Polso-${version:-dev}.apk"
 "$build_tools/apksigner" sign \
   --ks "$here/test-signing.jks" --ks-key-alias polsotest --ks-pass pass:polsotest \
   --next-signer --ks "$key_dir/polso-release.jks" --ks-key-alias polso --ks-pass env:POLSO_PW \
-  --lineage "$key_dir/polso-lineage.bin" --rotation-min-sdk-version 29 \
+  --lineage "$lineage" --rotation-min-sdk-version 29 \
   --in "$here/app/build/outputs/apk/release/app-release.apk" --out "$apk"
 "$build_tools/apksigner" verify --min-sdk-version 29 "$apk"
 echo "Signed: $apk"

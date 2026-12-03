@@ -194,7 +194,10 @@ object ClaudeData {
                 listOfNotNull(wk.name, wk.km?.let { "%.1f km".format(java.util.Locale.ENGLISH, it) }, "${wk.minutes} min",
                     wk.paceSec?.let { "${it / 60}:${"%02d".format(it % 60)} /km" },
                     wk.strain?.let { "strain %.1f".format(java.util.Locale.ENGLISH, it) }, wk.avgHr?.let { "avg HR $it" },
-                    wk.hardMin?.let { "$it min in HR zones 4-5" }).joinToString(" ")
+                    wk.maxHr?.let { "max HR $it" }, wk.hardMin?.let { "$it min in HR zones 4-5" },
+                    wk.cadence?.let { "cadence $it" }, wk.climbM?.let { "climb $it m" },
+                    wk.effect?.let { "training effect %.1f".format(java.util.Locale.ENGLISH, it) + (wk.effectLabel?.let { l -> " ($l)" } ?: "") },
+                    wk.vo2max?.let { "VO2max %.0f".format(java.util.Locale.ENGLISH, it) }).joinToString(" ")
             }
             appendLine("- ${d.date.format(dayFmt)}: ${parts.joinToString(", ")}" + if (w.isNotEmpty()) ". Workouts: $w" else "")
         }

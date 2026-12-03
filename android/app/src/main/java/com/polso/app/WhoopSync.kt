@@ -145,7 +145,7 @@ object WhoopSync {
 /**
  * The "best source" step: puts WHOOP's own records into Polso's days.
  * WHOOP's API wins for sleep and heart (it has stages and HRV); Health Connect keeps runs' distance (Garmin) and weight.
- * A workout both Garmin and WHOOP saw becomes one: Garmin's distance with WHOOP's strain and heart rate.
+ * A workout both Garmin and WHOOP saw becomes one: Garmin's details (heart rate from Garmin's API when there) with WHOOP's strain.
  */
 object WhoopMerge {
     fun apply(days: List<Day>, w: WhoopData): List<Day> {
@@ -208,7 +208,7 @@ object WhoopMerge {
             val d = date(start)
             upd(d) { day ->
                 val i = day.workouts.indexOfFirst { overlap(it.start, it.end, start, end) }
-                if (i >= 0) day.copy(workouts = day.workouts.toMutableList().also { l -> l[i] = l[i].copy(strain = strain, avgHr = avgHr, hardMin = hard) })
+                if (i >= 0) day.copy(workouts = day.workouts.toMutableList().also { l -> l[i] = l[i].copy(strain = strain, avgHr = l[i].avgHr ?: avgHr, hardMin = l[i].hardMin ?: hard) })
                 else {
                     val km = sc?.optDouble("distance_meter")?.takeIf { !it.isNaN() && it > 100 }?.div(1000)
                     day.copy(workouts = (day.workouts + Workout(start, end, sportName(r.optString("sport_name")), km, SOURCE_WHOOP, strain, avgHr, hard)).sortedBy { it.start })

@@ -106,6 +106,7 @@ private fun diffText(m: Series, d: Double): String {
     return when (m) {
         Series.SLEEP, Series.DEEP_SLEEP -> a.roundToInt().let { if (it >= 60) "$sign${it / 60}h ${"%02d".format(it % 60)}m" else "$sign${it}m" }
         Series.PACE -> a.roundToInt().let { "$sign${it / 60}:${"%02d".format(it % 60)} /km" }
+        Series.EFFICIENCY -> sign + "%.2f m/beat".format(Locale.ENGLISH, a)
         else -> sign + "%.1f".format(Locale.ENGLISH, a) + m.format(0.0).replace(Regex("[-0-9.,:]"), "").let { if (it.startsWith("%")) it else " ${it.trim()}" }.trimEnd()
     }
 }
@@ -114,6 +115,7 @@ private fun diffText(m: Series, d: Double): String {
 private fun axisText(m: Series, v: Double): String = when (m) {
     Series.SLEEP, Series.DEEP_SLEEP -> v.roundToInt().let { if (it % 60 == 0) "${it / 60}h" else "${it / 60}h${"%02d".format(it % 60)}" }
     Series.PACE -> v.roundToInt().let { "${it / 60}:${"%02d".format(it % 60)}" }
+    Series.EFFICIENCY -> "%.2f".format(Locale.ENGLISH, v)
     else -> if (v % 1.0 == 0.0) "${v.toInt()}" else "%.1f".format(Locale.ENGLISH, v)
 }
 

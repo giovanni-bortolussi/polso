@@ -28,10 +28,22 @@ data class Workout(
     val start: Instant, val end: Instant, val name: String, val km: Double?, val app: String,
     /** From WHOOP's own API, when WHOOP saw this workout too: its strain (0-21), average heart rate and minutes in zones 4-5. */
     val strain: Double? = null, val avgHr: Int? = null, val hardMin: Int? = null,
+    /** From Garmin's own API: max heart rate, steps per minute, aerobic training effect (0-5) and its label ("Tempo"),
+     *  the VO2max Garmin estimated, metres climbed, and the time actually moving (pauses left out). */
+    val maxHr: Int? = null, val cadence: Int? = null, val effect: Double? = null, val effectLabel: String? = null,
+    val vo2max: Double? = null, val climbM: Int? = null, val movingSec: Long? = null,
+    /** True when it came straight from Garmin's API (Settings › Garmin), not through Health Connect. */
+    val viaApi: Boolean = false,
 ) {
     val minutes: Long get() = Duration.between(start, end).toMinutes()
-    /** Seconds per km, when there is a distance. */
-    val paceSec: Int? get() = km?.takeIf { it > 0.2 }?.let { (Duration.between(start, end).seconds / it).roundToInt() }
+    /** Seconds per km, when there is a distance. Uses the moving time when Garmin gave it, so stops don't slow the pace. */
+    val paceSec: Int? get() = km?.takeIf { it > 0.2 }?.let { ((movingSec ?: Duration.between(start, end).seconds) / it).roundToInt() }
+    /** Metres run per heartbeat: goes up as you get fitter (same pace at a lower heart rate). */
+    val metresPerBeat: Double? get() {
+        val k = km?.takeIf { it >= 1.0 } ?: return null; val hr = avgHr ?: return null
+        val secs = (movingSec ?: Duration.between(start, end).seconds).takeIf { it > 0 } ?: return null
+        return k * 1000 / (secs / 60.0) / hr
+    }
 }
 
 /** One calendar day. A night's sleep belongs to the day you woke up. */
@@ -65,6 +77,7 @@ fun Metric.sourceOf(d: Day): String? = when {
 
 const val SOURCE_WHOOP = "WHOOP"
 const val SOURCE_HC = "Health Connect"
+const val SOURCE_GARMIN = "Garmin"
 
 /** The numbers Polso shows. Each knows how to read itself from a Day. */
 enum class Metric(val title: String, val unit: String, val lowerIsBetter: Boolean, val source: String, val means: String) {
@@ -252,7 +265,7 @@ fun readiness(days: List<Day>, today: LocalDate): Readiness? {
     if (recent.isNotEmpty()) {
         val mins = recent.sumOf { it.minutes }
         score -= (mins / 30.0).coerceAtMost(8.0)
-        reasons += Reason("${recent.size} workout${if (recent.size > 1) "s" else ""} in the last 3 days, $mins min", if (recent.first().app == SOURCE_WHOOP) SOURCE_WHOOP else SOURCE_HC)
+        reasons += Reason("${recent.size} workout${if (recent.size > 1) "s" else ""} in the last 3 days, $mins min", when { recent.first().viaApi -> SOURCE_GARMIN; recent.first().app == SOURCE_WHOOP -> SOURCE_WHOOP; else -> SOURCE_HC })
     }
     if (reasons.isEmpty()) return null
 

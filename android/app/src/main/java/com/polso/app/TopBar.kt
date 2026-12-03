@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -64,6 +65,7 @@ internal fun CollapsingPage(
             ),
             scrollBehavior = scroll,
         )
-        content(Modifier.weight(1f).widthIn(max = MaxContentWidth).nestedScroll(scroll.nestedScrollConnection))
+        // imePadding: the list ends above the keyboard, so a focused field (like the Claude key) scrolls into view.
+        content(Modifier.weight(1f).widthIn(max = MaxContentWidth).imePadding().nestedScroll(scroll.nestedScrollConnection))
     }
 }

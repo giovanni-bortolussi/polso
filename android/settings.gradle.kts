@@ -6,3 +6,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "polso-android"
 include(":app")
+include(":baselineprofile")

@@ -128,6 +128,10 @@ fun SettingsScreen(
                 ListRow("Chat history", "$chatDays ${if (chatDays == 1) "day" else "days"} of notes and chats, encrypted on this phone")
             }
         }
+        if (ClaudeSettings.coachOn(context)) {
+            item { GroupLabel("Morning note") }
+            item { MorningSettings() }
+        }
         item { GroupLabel("Data") }
         item {
             ListGroup {

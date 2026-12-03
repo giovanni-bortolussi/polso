@@ -108,6 +108,8 @@ private fun PolsoApp() {
     val startPage = remember { launch?.getStringExtra("page") }
     /** Opened from the widget's "Ask your coach": Coach tab with the keyboard up. */
     val askFocus = remember { launch?.getBooleanExtra("ask", false) == true }
+    /** Opened from a "your note is waiting" notification: write today's note straight away. */
+    val autoNote = remember { launch?.getBooleanExtra("brief", false) == true }
     val sdk = remember { HealthConnectClient.getSdkStatus(context) }
     val client = remember { if (sdk == HealthConnectClient.SDK_AVAILABLE) HealthConnectClient.getOrCreate(context) else null }
 
@@ -157,7 +159,7 @@ private fun PolsoApp() {
     // Read Health Connect again every time Polso comes back to the screen, and look whether Gemini Nano changed.
     LifecycleResumeEffect(Unit) {
         val job = scope.launch {
-            if (!demo) { NanoWatch.load(context); NanoWatch.schedule(context); runCatching { NanoWatch.check(context, notify = false) } }
+            if (!demo) { MorningBrief.schedule(context); NanoWatch.load(context); NanoWatch.schedule(context); runCatching { NanoWatch.check(context, notify = false) } }
             reload()
         }
         onPauseOrDispose { job.cancel() }
@@ -213,7 +215,7 @@ private fun PolsoApp() {
                 })
                 claudePage -> CoachAiScreen(days!!, today, onBack = { claudePage = false }, onChanged = {
                     claudeOn = ClaudeSettings.coachOn(context)
-                    NanoWatch.schedule(context)
+                    NanoWatch.schedule(context); MorningBrief.schedule(context)
                     scope.launch { WidgetData.refresh(context, days!!, today) }
                 }, onSees = { extra = "sees" }, onRequests = { extra = "requests" })
                 detail != null -> DetailScreen(detail!!, days!!, today, onBack = { detail = null })
@@ -249,7 +251,7 @@ private fun PolsoApp() {
                     val goalStatus = remember(goal, days) { goal?.let { GoalMath.status(it, days!!, today) } }
                     when (tab) {
                         Tab.COACH -> CoachScreen(
-                            days!!, today, claudeOn, askFocus,
+                            days!!, today, claudeOn, askFocus, autoNote,
                             // A chip under the note opens that metric's page; Back comes back to Coach. Weekly km has no page: it opens Trends at the goal.
                             onWhy = { key -> runCatching { Series.valueOf(key) }.getOrNull()?.let { detail = it } ?: run { focus = key; tab = Tab.TRENDS } },
                             onSettings = { settingsPage = true },

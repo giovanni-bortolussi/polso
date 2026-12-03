@@ -143,7 +143,7 @@ private fun skyColor(hour: Int): Color {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: Boolean, onWhy: (String) -> Unit, onSettings: () -> Unit, onClaude: () -> Unit, onTrends: () -> Unit, onGoal: () -> Unit) {
+fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: Boolean, autoNote: Boolean, onWhy: (String) -> Unit, onSettings: () -> Unit, onClaude: () -> Unit, onTrends: () -> Unit, onGoal: () -> Unit) {
     val context = LocalContext.current
     // Calls run in CoachJobs, outside this screen, so they finish even if you switch tabs.
     val version by CoachJobs.version.collectAsState()
@@ -201,6 +201,8 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
         if (day.chat.size > firstSize || sending) list.animateScrollToItem(list.layoutInfo.totalItemsCount.coerceAtLeast(1) - 1)
     }
     LaunchedEffect(askFocus) { if (askFocus && claudeOn) runCatching { focus.requestFocus() } }
+    // Opened from "your morning note is waiting": write it now.
+    LaunchedEffect(autoNote) { if (autoNote && claudeOn && day.note == null) getNote() }
 
     val sky = skyColor(java.time.LocalTime.now().hour)
     val bg = MaterialTheme.colorScheme.background
@@ -275,6 +277,8 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
                     else -> NoteCard(day.note, onWhy, busy = noteBusy, error = noteError, onAgain = ::getNote, today = today)
                 }
             }
+            // Offer the morning note under today's note, until it's set up or closed.
+            if (claudeOn) item(key = "morning") { MorningInvite() }
             items(day.chat.size) { i -> Bubble(day.chat[i], days, today, day.note?.state ?: "steady") }
             if (sending) item { TypingBubble(day.note?.state ?: "steady") }
             sendError?.let { item { Text(it, color = WarnText, fontSize = 13.5.sp) } }

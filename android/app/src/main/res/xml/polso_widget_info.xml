@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One size only: 4 × 2. Recovery and last night on top; today, tomorrow and the week below. -->
+<!-- 4 × 2 by default; resizable down to 3 × 2 (three chips) and 4 × 1 (one line). -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
     android:previewImage="@drawable/widget_preview"
@@ -8,6 +8,8 @@
     android:minHeight="110dp"
     android:targetCellWidth="4"
     android:targetCellHeight="2"
-    android:resizeMode="none"
+    android:resizeMode="horizontal|vertical"
+    android:minResizeWidth="170dp"
+    android:minResizeHeight="40dp"
     android:updatePeriodMillis="3600000"
     android:widgetCategory="home_screen" />

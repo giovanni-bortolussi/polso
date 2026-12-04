@@ -41,8 +41,7 @@ class AndroidSql(private val db: SQLiteDatabase) : Sql {
     /** A query that runs longer than [TIMEOUT_MS] is stopped, so a careless one can't hang the coach. */
     override fun query(sql: String, args: List<Any?>, maxRows: Int): Table {
         val signal = CancellationSignal()
-        val watchdog = Timer(true)
-        watchdog.schedule(TIMEOUT_MS) { signal.cancel() }
+        val stop = watchdog.schedule(TIMEOUT_MS) { signal.cancel() }
         var cursor: Cursor? = null
         try {
             cursor = db.rawQueryWithFactory({ _, driver, editTable, q ->
@@ -78,7 +77,7 @@ class AndroidSql(private val db: SQLiteDatabase) : Sql {
         } catch (e: android.os.OperationCanceledException) {
             throw IllegalStateException("The query took longer than ${TIMEOUT_MS / 1000} seconds and was stopped. Make it smaller: fewer rows, or a simpler join.")
         } finally {
-            watchdog.cancel()
+            stop.cancel()
             runCatching { cursor?.close() }
         }
     }
@@ -88,7 +87,17 @@ class AndroidSql(private val db: SQLiteDatabase) : Sql {
         try { val r = block(); db.setTransactionSuccessful(); return r } finally { db.endTransaction() }
     }
 
-    companion object { const val TIMEOUT_MS = 5000L }
+    /**
+     * Asks SQLite itself to refuse every change (its "query only" switch). The coach's queries are already checked
+     * word by word before they run; this is the second lock, inside the database, in case a query ever slips past that check.
+     */
+    fun readOnly(on: Boolean) = db.execSQL("PRAGMA query_only = " + if (on) "1" else "0")
+
+    companion object {
+        const val TIMEOUT_MS = 5000L
+        /** One shared clock for stopping slow queries, instead of a new thread for every query. */
+        private val watchdog = Timer("polso-query-timeout", true)
+    }
 }
 
 /* ---------------- the clean tables, built from what WHOOP and Garmin sent ---------------- */
@@ -124,8 +133,14 @@ object Data {
         val have = sql
         if (have != null && stamp == now) return have
         val db = have ?: AndroidSql(SQLiteDatabase.create(null)).also { Schema.create(it); sql = it }
-        Loader.load(db, raw(app), ZoneId.systemDefault(), today)
-        stamp = now
+        // Writing is switched on only while Polso itself refills the tables, and off again before anyone reads them.
+        db.readOnly(false)
+        try {
+            Loader.load(db, raw(app), ZoneId.systemDefault(), today)
+            stamp = now
+        } finally {
+            runCatching { db.readOnly(true) }
+        }
         return db
     }
 

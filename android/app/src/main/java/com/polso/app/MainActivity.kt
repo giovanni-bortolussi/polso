@@ -158,7 +158,7 @@ private fun PolsoApp(launch: Intent?) {
     /** The intent Polso was first started with; later ones (widget, notifications) arrive as [launch]. */
     val first = remember { launch }
     /** Sample-data mode for screenshots: started with the "demo" extra, never by a normal tap. */
-    val demo = remember { first?.getBooleanExtra("demo", false) == true }
+    val demo = remember { first?.getBooleanExtra("demo", false) == true && Demo.allowed(context) }
     /** Opened from the widget's "Ask your coach": Coach tab with the keyboard up. */
     val askFocus = remember(launch) { launch?.getBooleanExtra("ask", false) == true }
     /** Opened from a "your note is waiting" notification: write today's note straight away. */

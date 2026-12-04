@@ -39,6 +39,8 @@ object Agent {
     const val MAX_LOOKUPS = 6
     const val MAX_CHARTS = 2
     private const val MAX_ROUNDS = 10
+    /** Queries that failed do not count as lookups, but they are not free either: after this many tries of any kind, Claude has to answer. */
+    private const val MAX_TRIES = 16
 
     val queryTool = ToolDef(
         "query",
@@ -101,7 +103,13 @@ If a lookup returns nothing, say plainly that the data is not there.""".trim()
             lookups, charts, inTok, outTok, cacheRead, cacheWrite, requests)
     }
 
-    private fun result(db: Sql, u: Part.ToolUse, lookups: MutableList<Lookup>, charts: MutableList<ChartData>, maxLookups: Int): Part.ToolResult = when (u.name) {
+    private fun result(db: Sql, u: Part.ToolUse, lookups: MutableList<Lookup>, charts: MutableList<ChartData>, maxLookups: Int): Part.ToolResult = when {
+        u.name != "query" && u.name != "chart" -> Part.ToolResult(u.id, "There is no tool called ${u.name}.", true)
+        lookups.size >= MAX_TRIES -> Part.ToolResult(u.id, "Too many tries for one answer. Answer now with what you have.", true)
+        else -> run(db, u, lookups, charts, maxLookups)
+    }
+
+    private fun run(db: Sql, u: Part.ToolUse, lookups: MutableList<Lookup>, charts: MutableList<ChartData>, maxLookups: Int): Part.ToolResult = when (u.name) {
         // Charts are kept in the same list but have their own limit.
         "query" -> if (lookups.count { it.error == null } - charts.size >= maxLookups)
             Part.ToolResult(u.id, "You have used all $maxLookups lookups for this answer. Answer now with what you have.", true)
@@ -116,6 +124,6 @@ If a lookup returns nothing, say plainly that the data is not there.""".trim()
             lookups += l
             if (c == null) Part.ToolResult(u.id, "Error: ${l.error}", true) else { charts += c; Part.ToolResult(u.id, Charts.describe(c)) }
         }
-        else -> Part.ToolResult(u.id, "There is no tool called ${u.name}.", true)
+        else -> error("unreachable")
     }
 }

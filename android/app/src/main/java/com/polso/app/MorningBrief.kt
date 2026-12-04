@@ -96,7 +96,9 @@ object MorningBrief {
         // An older version checked daily whether Gemini Nano had changed: that job is no longer needed.
         wm.cancelUniqueWork("nano_update_check")
         if (on(c) && ClaudeSettings.coachOn(c))
-            wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<MorningWorker>(15, TimeUnit.MINUTES).build())
+            // Only with a connection: without one the check could neither ask WHOOP nor Claude, and would just wake the phone for nothing.
+            wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, PeriodicWorkRequestBuilder<MorningWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build()).build())
         else wm.cancelUniqueWork(WORK)
     }
 
@@ -141,7 +143,7 @@ object MorningBrief {
         CoachJobs.noteBusy.value = true
         try {
             try { note = Coach.note(c, days, today, hint = hint) } catch (e: Exception) { error = Claude.explain(e, c) }
-            note?.let { n -> CoachStore.put(c, CoachStore.day(c, today).copy(note = n)) }
+            note?.let { n -> CoachStore.update(c, today) { it.copy(note = n) } }
         } finally {
             CoachJobs.noteBusy.value = false
         }
@@ -178,11 +180,11 @@ object MorningBrief {
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_NOTE, "Morning note", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "When the coach has written today's note"
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         })
         nm.createNotificationChannel(NotificationChannel(CH_PLAN, "Plan changes", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "When the coach plans your coming days or suggests a change"
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         })
     }
 
@@ -202,7 +204,9 @@ object MorningBrief {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(if (channel == CH_NOTE) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            // Private: the words of the note (how you slept, what to do) follow the phone's own lock screen setting.
+            // With "hide sensitive content" on, a locked phone shows only that Polso has a note.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(open).setAutoCancel(true)
             .build()
         runCatching { NotificationManagerCompat.from(c).notify(id, n) }

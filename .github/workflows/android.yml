@@ -1,11 +1,21 @@
 name: Android build
 # Builds the Polso APK on every push to main, to check that it compiles, and runs the data layer's tests.
 # Started by hand (Actions > Android build > Run workflow), it also starts the app on an emulator with sample data and checks that it works.
+# It also runs on every pull request, so a change is built and tested before it is merged.
 on:
   push:
     branches: [main]
     paths: [android/**, .github/workflows/android.yml]
+  pull_request:
+    paths: [android/**, .github/workflows/android.yml]
   workflow_dispatch:
+# This workflow only reads the code: it gets no permission to change the repository.
+permissions:
+  contents: read
+# A newer push to the same branch replaces the run that is still going.
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   core:
     name: Data layer tests

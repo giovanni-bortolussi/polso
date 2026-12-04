@@ -42,7 +42,8 @@ object PlanStore {
 
     fun all(c: Context): List<PlanItem> = runCatching {
         val a = JSONArray(Vault.get(c, ITEMS) ?: return emptyList())
-        (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+        // One item that cannot be read is left out; it must not empty the whole plan.
+        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { o -> runCatching {
             PlanItem(
                 o.getString("id"), LocalDate.parse(o.getString("date")), o.getString("title"), o.optString("detail"),
                 o.optDouble("km").takeIf { !it.isNaN() }, runCatching { PlanKind.valueOf(o.getString("kind")) }.getOrDefault(PlanKind.OTHER),
@@ -51,7 +52,7 @@ object PlanStore {
                 o.optString("time").ifEmpty { null }, o.optString("origin"),
                 LocalDateTime.parse(o.getString("created")), LocalDateTime.parse(o.getString("updated")),
             )
-        }.sortedWith(compareBy({ it.date }, { it.time ?: "99" }))
+        }.getOrNull() }.sortedWith(compareBy({ it.date }, { it.time ?: "99" }))
     }.getOrDefault(emptyList())
 
     fun on(c: Context, d: LocalDate) = all(c).filter { it.date == d }
@@ -156,12 +157,12 @@ object PlanStore {
 
     fun proposals(c: Context): List<Proposal> = runCatching {
         val a = JSONArray(Vault.get(c, PROPOSALS) ?: return emptyList())
-        (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { o -> runCatching {
             val ch = o.getJSONArray("changes").let { x -> (0 until x.length()).map { x.getJSONObject(it) } }.map {
                 PlanChange(LocalDate.parse(it.getString("date")), it.getString("title"), it.optDouble("km").takeIf { k -> !k.isNaN() }, it.optString("detail"))
             }
             Proposal(o.getString("id"), o.getString("question"), o.optString("why"), ch, o.optString("before"), o.optString("status", "pending"), LocalDateTime.parse(o.getString("created")))
-        }
+        }.getOrNull() }
     }.getOrDefault(emptyList())
 
     private fun saveProposals(c: Context, list: List<Proposal>) = Vault.put(c, PROPOSALS, JSONArray(list.takeLast(60).map { p ->

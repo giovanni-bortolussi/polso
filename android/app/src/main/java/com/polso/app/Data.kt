@@ -214,7 +214,7 @@ object GarminDetailSync {
         val prefs = p(c)
         val now = System.currentTimeMillis()
         // Garmin said no to these addresses: ask again tomorrow, not on every open.
-        if (now - prefs.getLong("refused", 0) < RETRY_MS) return@withLock 0
+        if (now - prefs.getLong("refused_all", 0) < RETRY_MS) return@withLock 0
         val todo = waiting(c).filter { now - prefs.getLong("try_$it", 0) > RETRY_MS }.take(max)
         var saved = 0
         for (id in todo) {
@@ -228,7 +228,7 @@ object GarminDetailSync {
             } catch (e: Garmin.GarminError) {
                 if (e.code == 429) { prefs.edit().putString("note", "Garmin asked Polso to slow down. It continues next time you open the app.").apply(); break }
                 if (e.code in listOf(400, 403, 404, 405)) {
-                    prefs.edit().putLong("refused", now).putString("note", "Garmin did not give run detail for this key (answer ${e.code}). Polso asks again tomorrow.").apply()
+                    prefs.edit().putLong("refused_all", now).putString("note", "Garmin did not give run detail for this key (answer ${e.code}). Polso asks again tomorrow.").apply()
                     break
                 }
                 prefs.edit().putLong("try_$id", now).putString("note", e.message ?: "Garmin could not be reached.").apply()
@@ -242,10 +242,19 @@ object GarminDetailSync {
         saved
     }
 
-    /** Both answers for one run, reduced to the rows Polso keeps. The samples are optional: laps alone are enough. */
+    /**
+     * Both answers for one run, reduced to the rows Polso keeps. Either one is enough: without laps, the km splits are
+     * worked out from the samples. Once Garmin has said it has no laps address for this key, Polso stops asking for it.
+     */
     private suspend fun fetch(c: Context, id: String): JSONObject {
-        val splits = parse(Garmin.get(c, splitsPath(id)))
-        val details = try { parse(Garmin.get(c, detailsPath(id))) } catch (e: Garmin.GarminError) { if (e.code == 429) throw e; null }
+        val prefs = p(c)
+        var refused: Garmin.GarminError? = null
+        val splits = if (prefs.getBoolean("no_laps", false)) null else try { parse(Garmin.get(c, splitsPath(id))) } catch (e: Garmin.GarminError) {
+            if (e.code == 429) throw e
+            if (e.code in listOf(400, 403, 404, 405)) prefs.edit().putBoolean("no_laps", true).apply()
+            refused = e; null
+        }
+        val details = try { parse(Garmin.get(c, detailsPath(id))) } catch (e: Garmin.GarminError) { if (e.code == 429) throw e; refused?.let { throw e }; null }
         return withContext(Dispatchers.Default) { GarminDetail.pack(JSONObject().put("splits", splits ?: JSONObject.NULL).put("details", details ?: JSONObject.NULL)) }
     }
 
@@ -260,14 +269,15 @@ object GarminDetailSync {
             ?: return listOf("Run detail" to "No run saved from Garmin yet. Sync first.")
         val lines = mutableListOf<Pair<String, String>>()
         var splits: Any? = null; var details: Any? = null
-        try { splits = parse(Garmin.get(c, splitsPath(id))); lines += "Laps" to "Garmin answered." } catch (e: Exception) { lines += "Laps" to (e.message ?: "No answer.") }
+        try { splits = parse(Garmin.get(c, splitsPath(id))); lines += "Laps" to "Garmin answered." } catch (e: Exception) { lines += "Laps" to "${e.message ?: "No answer."} That is fine: Polso works the km splits out from the samples." }
         try { details = parse(Garmin.get(c, detailsPath(id))); lines += "Samples" to "Garmin answered." } catch (e: Exception) { lines += "Samples" to (e.message ?: "No answer.") }
         val packed = runCatching { GarminDetail.pack(JSONObject().put("splits", splits ?: JSONObject.NULL).put("details", details ?: JSONObject.NULL)) }.getOrNull()
         val km = packed?.optJSONArray("packed_km")?.length() ?: 0; val samples = packed?.optJSONArray("packed_samples")?.length() ?: 0
-        lines += "Polso could read" to "$km km splits and $samples samples from your newest run."
+        val worked = if (km == 0 && packed != null) GarminDetail.kmFromSamples(GarminDetail.samples(packed)).size else 0
+        lines += "Polso could read" to (if (worked > 0) "$samples samples from your newest run, and worked out $worked km splits from them." else "$km km splits and $samples samples from your newest run.")
         if (packed != null && !GarminDetail.isEmpty(packed)) {
             withContext(Dispatchers.IO) { GarminDetailStore.put(c, id, packed) }
-            p(c).edit().remove("refused").apply()
+            p(c).edit().remove("refused_all").remove("note").apply()
         }
         return lines
     }

@@ -15,23 +15,50 @@ object Query {
 
     /** The query with comments and a trailing semicolon removed, or an error that says what is not allowed. */
     fun check(sql: String): Result<String> {
-        val clean = sql.replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), " ").lines().joinToString("\n") { stripLineComment(it) }.trim().trimEnd(';').trim()
+        val (clean, bare) = scan(sql) ?: return fail("A quote or a comment in the query is never closed.")
         if (clean.isEmpty()) return fail("The query is empty.")
-        // Words inside quotes are data, not commands: look at the query without its text values.
-        val bare = clean.replace(Regex("""'(?:[^']|'')*'"""), "''").replace(Regex(""""[^"]*""""), "\"\"")
+        // Words inside quotes are data, not commands: [bare] is the query without its text values and quoted names.
         if (';' in bare) return fail("Send one query at a time, without ';'.")
         if (!Regex("""^\s*(select|with)\b""", RegexOption.IGNORE_CASE).containsMatchIn(bare)) return fail("Only SELECT queries are allowed (they may start with WITH).")
         forbidden.find(bare)?.let { return fail("'${it.value}' is not allowed: the data can only be read.") }
         return Result.success(clean)
     }
 
-    private fun stripLineComment(line: String): String {
-        var inText = false
-        for (i in line.indices) {
-            if (line[i] == '\'') inText = !inText
-            if (!inText && line.startsWith("--", i)) return line.substring(0, i)
+    /**
+     * Reads the query the way SQLite does, one character at a time, so a quote inside a comment or a comment sign inside
+     * a quoted name cannot hide a second command. Returns the query without comments, and the same with the inside of every
+     * quote emptied; null when a quote or a comment is left open.
+     */
+    private fun scan(sql: String): Pair<String, String>? {
+        val clean = StringBuilder(); val bare = StringBuilder()
+        var i = 0
+        while (i < sql.length) {
+            val ch = sql[i]
+            when {
+                sql.startsWith("--", i) -> { val end = sql.indexOf('\n', i); i = if (end < 0) sql.length else end }
+                sql.startsWith("/*", i) -> {
+                    val end = sql.indexOf("*/", i + 2); if (end < 0) return null
+                    clean.append(' '); bare.append(' '); i = end + 2
+                }
+                // Text ('...'), and names in "...", `...` or [...]. A doubled quote inside is part of the text.
+                ch == '\'' || ch == '"' || ch == '`' -> {
+                    var from = i + 1
+                    var end: Int
+                    while (true) {
+                        end = sql.indexOf(ch, from); if (end < 0) return null
+                        if (end + 1 < sql.length && sql[end + 1] == ch) from = end + 2 else break
+                    }
+                    clean.append(sql, i, end + 1); bare.append(ch).append(ch); i = end + 1
+                }
+                ch == '[' -> {
+                    val end = sql.indexOf(']', i); if (end < 0) return null
+                    clean.append(sql, i, end + 1); bare.append("[]"); i = end + 1
+                }
+                else -> { clean.append(ch); bare.append(ch); i++ }
+            }
         }
-        return line
+        fun tidy(t: StringBuilder) = t.toString().trim().trimEnd(';').trim()
+        return tidy(clean) to tidy(bare)
     }
 
     private fun fail(why: String) = Result.failure<String>(IllegalArgumentException(why))

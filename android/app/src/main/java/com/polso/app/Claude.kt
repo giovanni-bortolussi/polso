@@ -30,50 +30,62 @@ object Vault {
     private const val ALIAS = "polso_vault"
     private const val PREFS = "polso_vault"
 
-    private fun key(): SecretKey {
+    /** The key's handle, fetched from the Keystore once: asking the Keystore for it on every read is slow. */
+    @Volatile private var cached: SecretKey? = null
+    /** Which names hold something this phone can open, so screens can ask "is a key saved?" without decrypting each time. */
+    private val present = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /** One at a time: two threads that both found no key would each make one, and the second would make the first one's data unreadable. */
+    private fun key(): SecretKey = cached ?: synchronized(this) {
+        cached?.let { return it }
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
-        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        gen.init(
-            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build()
-        )
-        return gen.generateKey()
+        val have = (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+        val key = have ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+            init(
+                KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build()
+            )
+            generateKey()
+        }
+        cached = key
+        key
     }
 
     fun put(context: Context, name: String, value: String?) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        if (value == null) { prefs.remove(name).apply(); return }
-        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
-        val sealed = c.iv + c.doFinal(value.toByteArray())
-        prefs.putString(name, Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
+        if (value == null) { prefs.remove(name).apply(); present[name] = false; return }
+        prefs.putString(name, Base64.encodeToString(seal(value), Base64.NO_WRAP)).apply()
+        present[name] = true
     }
 
     /** Encrypts text for a file of its own (bigger things than fit nicely in settings). */
     fun seal(value: String): ByteArray {
         val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
-        return c.iv + c.doFinal(value.toByteArray())
+        return c.iv + c.doFinal(value.toByteArray(Charsets.UTF_8))
     }
 
     /** The text inside [seal]'s bytes, or null if they can't be opened on this phone. */
     fun open(bytes: ByteArray): String? = try {
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
-        String(c.doFinal(bytes, 12, bytes.size - 12))
+        // 12 bytes of nonce, then at least the 16-byte check GCM adds: anything shorter is not ours.
+        if (bytes.size < 28) null else {
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
+            String(c.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8)
+        }
     } catch (_: Exception) { null }
 
     fun get(context: Context, name: String): String? {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(name, null) ?: return null
-        return try {
-            val bytes = Base64.decode(raw, Base64.NO_WRAP)
-            val c = Cipher.getInstance("AES/GCM/NoPadding")
-            c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
-            String(c.doFinal(bytes, 12, bytes.size - 12))
-        } catch (_: Exception) { null }
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(name, null)
+        val text = raw?.let { runCatching { open(Base64.decode(it, Base64.NO_WRAP)) }.getOrNull() }
+        present[name] = text != null
+        return text
     }
+
+    /** Is something readable saved under [name]? Decrypts the first time only, then remembers the answer. */
+    fun has(context: Context, name: String): Boolean = present[name] ?: (get(context, name) != null)
 }
 
 /* ---------------- what Claude may see ---------------- */
@@ -86,11 +98,11 @@ enum class Level(val title: String, val means: String) {
         "No positions, no name or email, never your exact birth date."),
 }
 
-/** Prices in US dollars per million tokens (input, output), from Anthropic's price list. */
-enum class Model(val id: String, val title: String, val cost: String, val inPrice: Double, val outPrice: Double) {
-    HAIKU("claude-haiku-5-5", "Haiku 5.5", "fastest, well under 1 cent per note or answer", 0.10, 0.50),
-    SONNET("claude-sonnet-5-5", "Sonnet 5.5", "about 1 cent per note or answer", 2.0, 10.0),
-    OPUS("claude-opus-5-5", "Opus 5.5", "most careful, about 2 cents per note or answer", 4.0, 20.0),
+/** Prices in US dollars per million tokens (input, output, and input read back from Claude's cache), from Anthropic's price list. */
+enum class Model(val id: String, val title: String, val cost: String, val inPrice: Double, val outPrice: Double, val cacheReadPrice: Double) {
+    HAIKU("claude-haiku-5-5", "Haiku 5.5", "fastest, well under 1 cent per note or answer", 0.10, 0.50, 0.01),
+    SONNET("claude-sonnet-5-5", "Sonnet 5.5", "about 1 cent per note or answer", 2.0, 10.0, 0.10),
+    OPUS("claude-opus-5-5", "Opus 5.5", "most careful, about 2 cents per note or answer", 4.0, 20.0, 0.20),
 }
 
 /** Polso always asks Claude for medium effort, whatever the model. */
@@ -102,7 +114,7 @@ object ClaudeSettings {
     private const val PREFS = "polso_claude"
     private fun p(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun hasKey(c: Context) = Vault.get(c, "claude_key") != null
+    fun hasKey(c: Context) = Vault.has(c, "claude_key")
     fun setKey(c: Context, key: String?) = Vault.put(c, "claude_key", key?.trim()?.takeIf { it.isNotEmpty() })
 
     /** Optional: the Console workspace to use, for keys made outside a workspace. */
@@ -181,9 +193,9 @@ object Claude {
                 if (isNoCredit(e)) ClaudeSettings.setNoCredit(context, true)
                 throw e
             }
-            // What Claude read from its cache costs a tenth; what it wrote to the cache costs a quarter more.
+            // What Claude read from its cache costs far less (each model has its own price); what it wrote to the cache costs a quarter more.
             val usd = if (demo != null) 0.0 else (a.inputTokens * model.inPrice + a.outputTokens * model.outPrice +
-                a.cacheReadTokens * model.inPrice * 0.1 + a.cacheWriteTokens * model.inPrice * 1.25) / 1_000_000
+                a.cacheReadTokens * model.cacheReadPrice + a.cacheWriteTokens * model.inPrice * 1.25) / 1_000_000
             ClaudeSettings.addLog(context, Sent(at, level.title, model.title, chars, usd))
             ClaudeSettings.addSpend(context, usd)
             ClaudeSettings.setNoCredit(context, false)

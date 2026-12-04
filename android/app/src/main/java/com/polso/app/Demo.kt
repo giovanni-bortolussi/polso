@@ -28,6 +28,16 @@ object Demo {
     /** Set while Polso runs in demo mode: the coach's answers then come from [DemoLlm] on the phone, and nothing is sent. */
     @Volatile var llm: Llm? = null
 
+    /**
+     * Demo mode puts sample notes and chats in place, so it is only allowed where there is nothing of yours to write over:
+     * a fresh install (an emulator, a test phone) or one that has been in demo mode before. Any app on a phone can start
+     * Polso with the "demo" extra; on a phone that holds your own keys or chats that request is ignored.
+     */
+    fun allowed(c: Context): Boolean {
+        if (c.getSharedPreferences("demo", Context.MODE_PRIVATE).contains("seeded")) return true
+        return !ClaudeSettings.hasKey(c) && !Whoop.hasApp(c) && !Whoop.signedIn(c) && !Garmin.hasKey(c) && CoachStore.days(c).isEmpty()
+    }
+
     private var made: Pair<LocalDate, Triple<WhoopData, List<JSONObject>, Raw>>? = null
 
     /** Nine months of sample records in the shapes WHOOP and Garmin send, so demo mode goes through the same code as real data. */

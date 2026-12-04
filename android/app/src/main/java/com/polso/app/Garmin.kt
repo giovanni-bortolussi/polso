@@ -32,7 +32,7 @@ object Garmin {
 
     /* ---------- the person's key ---------- */
 
-    fun hasKey(c: Context) = Vault.get(c, "garmin_key") != null
+    fun hasKey(c: Context) = Vault.has(c, "garmin_key")
     /** Keeps the key as pasted, minus spaces and line breaks a phone copy can add. */
     fun setKey(c: Context, key: String) {
         Vault.put(c, "garmin_key", key.filterNot { it.isWhitespace() })
@@ -50,7 +50,7 @@ object Garmin {
         val key = Vault.get(c, "garmin_key") ?: throw GarminError("No Garmin key saved.")
         val text = withContext(Dispatchers.IO) {
             val conn = (URL(TOKEN).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"; connectTimeout = 20_000; readTimeout = 30_000
+                requestMethod = "POST"; connectTimeout = 20_000; readTimeout = 30_000; useCaches = false
                 setRequestProperty("Authorization", "ApiKey $key")
             }
             read(conn)
@@ -86,7 +86,7 @@ object Garmin {
             return withContext(Dispatchers.IO) {
                 val conn = (URL(API + path).openConnection() as HttpURLConnection).apply {
                     setRequestProperty("Authorization", "Bearer $token"); setRequestProperty("Accept", "application/json")
-                    connectTimeout = 20_000; readTimeout = 30_000
+                    connectTimeout = 20_000; readTimeout = 30_000; useCaches = false
                 }
                 read(conn)
             }
@@ -100,9 +100,11 @@ object Garmin {
     /** The newest activities, newest first. Garmin's list may come as a plain list or wrapped in an object. */
     suspend fun activities(c: Context, start: Int = 0, limit: Int = 10): List<JSONObject> {
         val text = get(c, "/activitylist-service/activities/search/activities?start=$start&limit=$limit").trim()
-        val arr = if (text.startsWith("[")) JSONArray(text) else JSONObject(text).let { j ->
-            j.keys().asSequence().firstNotNullOfOrNull { j.optJSONArray(it) } ?: JSONArray()
-        }
+        val arr = try {
+            if (text.startsWith("[")) JSONArray(text) else JSONObject(text).let { j ->
+                j.keys().asSequence().firstNotNullOfOrNull { j.optJSONArray(it) } ?: JSONArray()
+            }
+        } catch (e: org.json.JSONException) { throw GarminError("Garmin sent an answer Polso could not read.") }
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
     }
 
@@ -154,10 +156,9 @@ object Garmin {
     class GarminError(message: String, val code: Int = 0) : Exception(message)
 
     private fun read(conn: HttpURLConnection): String {
-        val code = conn.responseCode
-        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+        val (code, text) = conn.answer()
         if (code !in 200..299) {
-            val why = runCatching { JSONObject(text).let { j -> listOf("message", "error_description", "error").firstNotNullOfOrNull { k -> j.optString(k).takeIf { it.isNotEmpty() } } } }.getOrNull()
+            val why = runCatching { JSONObject(text).let { j -> listOf("message", "error_description", "error").firstNotNullOfOrNull { k -> j.optString(k).takeIf { it.isNotEmpty() } } } }.getOrNull()?.take(200)
             throw GarminError(when (code) {
                 401, 403 -> "Garmin didn't accept the key ($code). Check it hasn't expired, or make a new one." + (why?.let { " $it" } ?: "")
                 429 -> "Too many requests to Garmin right now. Try again in a minute."

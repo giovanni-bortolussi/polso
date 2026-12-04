@@ -62,21 +62,41 @@ object CoachStore {
     /** Charts are kept with their numbers for this many days; older answers keep their words only. */
     private const val KEEP_CHARTS_DAYS = 30L
 
-    fun days(c: Context): List<CoachDay> = runCatching {
-        val a = JSONArray(Vault.get(c, DAYS) ?: return emptyList())
-        (0 until a.length()).map { dayFrom(a.getJSONObject(it)) }.sortedBy { it.date }
-    }.getOrDefault(emptyList())
+    /** The days as last read or saved: decrypting and reading months of notes and chats on every look would make the screens stutter. */
+    private var cache: List<CoachDay>? = null
+
+    @Synchronized
+    fun days(c: Context): List<CoachDay> {
+        cache?.let { return it }
+        val list = runCatching {
+            val a = JSONArray(Vault.get(c, DAYS) ?: "[]")
+            // One day that cannot be read is left out; it must not take every other day with it.
+            (0 until a.length()).mapNotNull { i -> runCatching { dayFrom(a.getJSONObject(i)) }.getOrNull() }.sortedBy { it.date }
+        }.getOrDefault(emptyList())
+        cache = list
+        return list
+    }
 
     fun day(c: Context, date: LocalDate): CoachDay = days(c).firstOrNull { it.date == date } ?: CoachDay(date, null, emptyList())
 
+    @Synchronized
     fun put(c: Context, d: CoachDay) {
         val old = LocalDate.now().minusDays(KEEP_CHARTS_DAYS)
         val all = (days(c).filter { it.date != d.date } + d).sortedBy { it.date }.takeLast(KEEP)
             .map { x -> if (x.date.isBefore(old) && x.chat.any { it.charts.isNotEmpty() }) x.copy(chat = x.chat.map { it.copy(charts = emptyList()) }) else x }
         Vault.put(c, DAYS, JSONArray(all.map { dayJson(it) }).toString())
+        cache = all
     }
 
-    fun clearChats(c: Context) = Vault.put(c, DAYS, null)
+    /**
+     * Reads one day, changes it and saves it as a single step, so the morning note (written in the background) and a chat
+     * message sent at the same moment cannot overwrite each other.
+     */
+    @Synchronized
+    fun update(c: Context, date: LocalDate, change: (CoachDay) -> CoachDay) = put(c, change(day(c, date)))
+
+    @Synchronized
+    fun clearChats(c: Context) { Vault.put(c, DAYS, null); cache = emptyList() }
 
     /** The newest note from any day (for the widget). */
     fun lastNote(c: Context): CoachNote? = days(c).lastOrNull { it.note != null }?.note
@@ -209,7 +229,7 @@ The person decides; nothing changes until they accept. Never plan or change a da
         val text = Claude.run(c, SYSTEM, listOf(Msg(true, listOf(Part.Text("$ctx\n\n$ask")))), tools = false).text
         if (plans) PlanStore.applyPlanTags(c, text, "Suggested in ${today.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }}'s note", today)?.let { id ->
             // A change to days already planned: say so in today's chat, with the proposal card.
-            CoachStore.put(c, CoachStore.day(c, today).let { d -> d.copy(chat = d.chat + ChatMsg(false, "I'd like to change your plan.", model = brain, proposal = id)) })
+            CoachStore.update(c, today) { d -> d.copy(chat = d.chat + ChatMsg(false, "I'd like to change your plan.", model = brain, proposal = id)) }
         }
         return parseNote(PlanStore.strip(text), brain)
     }
@@ -278,7 +298,7 @@ object CoachJobs {
         scope.launch {
             try {
                 val n = Coach.note(c, days, today)
-                CoachStore.put(c, CoachStore.day(c, today).copy(note = n)); version.value++
+                CoachStore.update(c, today) { it.copy(note = n) }; version.value++
                 WidgetData.refresh(c, days, today)
             } catch (e: Exception) { noteError.value = Claude.explain(e, c) }
             noteBusy.value = false
@@ -289,7 +309,7 @@ object CoachJobs {
     fun send(context: Context, days: List<Day>, today: LocalDate, text: String): Boolean {
         val t = text.trim(); if (t.isEmpty() || sending.value) return false
         val c = context.applicationContext
-        CoachStore.put(c, CoachStore.day(c, today).let { it.copy(chat = it.chat + ChatMsg(true, t)) }); version.value++
+        CoachStore.update(c, today) { it.copy(chat = it.chat + ChatMsg(true, t)) }; version.value++
         answer(c, days, today)
         return true
     }
@@ -303,7 +323,7 @@ object CoachJobs {
             try {
                 val d = CoachStore.day(c, today)
                 val r = Coach.reply(c, days, today, d.note, d.chat)
-                CoachStore.put(c, CoachStore.day(c, today).let { it.copy(chat = it.chat + r) }); version.value++
+                CoachStore.update(c, today) { it.copy(chat = it.chat + r) }; version.value++
             } catch (e: Exception) { sendError.value = Claude.explain(e, c) }
             sending.value = false
         }
@@ -312,11 +332,14 @@ object CoachJobs {
     /** Your answer to "Remember this?" under a coach message: OK saves the fact to what the coach knows, No drops it. */
     fun fact(context: Context, date: LocalDate, index: Int, accept: Boolean) {
         val c = context.applicationContext
-        val d = CoachStore.day(c, date)
-        val m = d.chat.getOrNull(index) ?: return
+        val m = CoachStore.day(c, date).chat.getOrNull(index) ?: return
         val f = m.suggest ?: return
         if (accept) Facts.add(c, f, m.model ?: FactSource.EARLIER, date)
-        CoachStore.put(c, d.copy(chat = d.chat.toMutableList().also { it[index] = m.copy(suggest = null, noted = if (accept) f else null) }))
+        CoachStore.update(c, date) { d ->
+            // Only if that message is still the one that asked: the chat may have grown in the meantime, but it never reorders.
+            if (d.chat.getOrNull(index)?.suggest != f) d
+            else d.copy(chat = d.chat.toMutableList().also { it[index] = it[index].copy(suggest = null, noted = if (accept) f else null) })
+        }
         version.value++
     }
 }

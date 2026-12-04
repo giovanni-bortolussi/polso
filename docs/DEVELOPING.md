@@ -38,5 +38,8 @@ The images in `docs/images/` use the app's sample data, never real health data. 
     adb shell am start -n com.polso.app/.WidgetPreviewActivity --ez demo true         # widget
     adb shell cmd uimode night yes                                                     # dark theme
 
+Demo mode only starts on a fresh install (an emulator or a test phone) or one that has been in demo mode before.
+On a phone that holds your own keys or chats the `demo` extra is ignored, so no other app can swap your data for the samples.
+
 Then `adb exec-out screencap -p > shot.png`. The swipe GIF is an `adb shell screenrecord` of a few horizontal swipes
 on the Coach screen, converted with ffmpeg.

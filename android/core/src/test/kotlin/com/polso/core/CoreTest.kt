@@ -175,11 +175,20 @@ class QueryTest {
 
     @Test fun `only reading is allowed`() {
         listOf("DELETE FROM day", "select 1; drop table day", "UPDATE day SET strain = 0", "PRAGMA table_info(day)", "with x as (select 1) insert into note values (1,2,3)",
-            "attach database 'x' as y", "", "-- nothing", "select load_extension('x')", "REPLACE INTO note VALUES (1,2,3)", "create table x(a)").forEach {
+            "attach database 'x' as y", "", "-- nothing", "select load_extension('x')", "REPLACE INTO note VALUES (1,2,3)", "create table x(a)",
+            // Tricks: a second statement hidden behind a comment or a text value, odd capitals, brackets, a line break before the command.
+            "select 1 /* ; */ ; drop table day", "select 'a''b'; delete from day", "SeLeCt 1;\nDeLeTe FROM day", "with x as (select 1)\ndelete from day",
+            "select * from [day]; update [day] set strain = 0", "select 1 -- ok\n; drop table day", "\n\tinsert into note values (1,2,3)", "select \"a'\"; delete from day --'",
+            "vacuum", "reindex day", "detach database main", "select 1 where 1 in (select 1); pragma query_only = 0").forEach {
             assertTrue(Query.check(it).isFailure, it)
         }
+        listOf("select 'never closed", "select 1 /* never closed", "select \"a").forEach { assertTrue(Query.check(it).isFailure, it) }
+        // What runs is the checked text: a comment cannot carry anything past the check.
+        assertEquals("select 1", Query.check("select 1 -- x\n ;").getOrThrow())
+        assertEquals(1, Query.run(db, "select 'a;b' AS t, \"date\" FROM day LIMIT 1 -- first", "x").second.rows)
         listOf("select * from day", "  WITH a AS (SELECT 1) SELECT * FROM a;", "SELECT text FROM note WHERE text LIKE '%update; delete%'", "select 1 -- a comment with drop",
-            "/* create */ select replace(date, '-', '/') from day", "SELECT \"date\" FROM day").forEach {
+            "/* create */ select replace(date, '-', '/') from day", "SELECT \"date\" FROM day",
+            "select '--' AS dashes, \"a;b\" FROM (select 1 AS \"a;b\")", "select 'it''s; fine' -- done;", "select [date], `date` from day /* all */").forEach {
             assertTrue(Query.check(it).isSuccess, it)
         }
     }
@@ -335,6 +344,16 @@ class AgentTest {
         assertTrue((llm.seen[1].last().parts[0] as Part.ToolResult).error)
         assertFalse((llm.seen[2].last().parts[0] as Part.ToolResult).error)
         assertEquals(listOf(true, false), a.lookups.map { it.error != null })
+    }
+
+    @Test fun `queries that keep failing are stopped too`() {
+        // Ten rounds of three wrong queries each: failed ones do not count as lookups, but there is still an end to them.
+        val bad = use("q", "query", """{"why":"Wrong","sql":"SELECT nope FROM day"}""")
+        val llm = Script(Reply(listOf(bad, bad, bad), "tool_use", null))
+        val a = Agent.run(llm, db, "sys", ask("x"))
+        assertEquals(16, a.lookups.size); assertTrue(a.lookups.all { it.error != null })
+        val last = llm.seen.last().last().parts.filterIsInstance<Part.ToolResult>()
+        assertTrue(last.all { it.error && "Too many tries" in it.text })
     }
 
     @Test fun `lookups and charts are capped, and a claude that never stops is stopped`() {

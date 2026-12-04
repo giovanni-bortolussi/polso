@@ -73,7 +73,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     // Claude API (official Java SDK, works from Kotlin). Called straight from the phone with the user's own key.
-    implementation("com.anthropic:anthropic-java:3.16.0")
+    implementation("com.anthropic:anthropic-java:3.17.0")
     // Home screen widget.
     implementation("androidx.glance:glance-appwidget:1.2.0")
     implementation("androidx.glance:glance-material3:1.2.0")

@@ -28,7 +28,7 @@ import java.time.Duration
  * The instructions (which hold the data dictionary and the summary) are marked for Claude's cache, so the follow-up
  * requests of one answer, and questions asked soon after, cost about a tenth for that part.
  */
-class ClaudeLlm(key: String, private val model: String, workspace: String = "", baseUrl: String? = null, private val maxTokens: Long = 8000) : Llm, AutoCloseable {
+class ClaudeLlm(key: String, private val model: String, workspace: String = "", baseUrl: String? = null, private val maxTokens: Long = 16000) : Llm, AutoCloseable {
     private val client: AnthropicClient = AnthropicOkHttpClient.builder().apiKey(key).timeout(Duration.ofSeconds(120)).apply {
         if (workspace.isNotEmpty()) putHeader("anthropic-workspace-id", workspace)
         baseUrl?.let { baseUrl(it) }

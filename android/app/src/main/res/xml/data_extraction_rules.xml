@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nothing Polso keeps leaves this phone: not to a cloud backup, and not in a phone-to-phone transfer.
+     (android:allowBackup="false" alone still lets a phone-to-phone transfer copy the files on Android 12 and later.
+     They are encrypted with a key that cannot leave this phone, so on a new phone they would only be unreadable leftovers.) -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" /><exclude domain="file" /><exclude domain="database" /><exclude domain="sharedpref" /><exclude domain="external" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" /><exclude domain="file" /><exclude domain="database" /><exclude domain="sharedpref" /><exclude domain="external" />
+    </device-transfer>
+</data-extraction-rules>

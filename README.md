@@ -2,16 +2,17 @@
 
 **Your personal coach for sleep, heart and training, right on your Android phone.**
 
-Your health data is spread across many apps: sleep in one, runs in another, weight in a third.
+Your health data is spread across apps: your nights in WHOOP, your runs in Garmin.
 Each app only sees its own part, and none of them tells you what to *do* with it.
 
 Polso is a free Android app that puts it all together:
 
-1. **Connect many sources.** Polso reads from all the apps you already use (WHOOP, Garmin, a smart scale and more).
-   For now it does this through Health Connect, Android's shared health data store.
-2. **Combine them.** Sleep, heart rate, breathing, workouts and weight end up in one place, compared with your normal and your goal.
-3. **Ask the AI you choose.** An AI coach looks at all of it together and gives you insights and a plan for today.
-   For now you can use Claude (with your own API key) or Gemini Nano (runs on the phone itself).
+1. **Connect your watches.** Polso reads your nights from WHOOP and your runs from Garmin, straight from their own services
+   with your own keys. The first time it brings the last 9 months.
+2. **Combine them.** Sleep, HRV, recovery, strain and every run end up in one clean place on your phone,
+   compared with your normal and your goal.
+3. **Ask Claude.** An AI coach starts from a summary of all of it, looks up more when it needs to (an old run, km by km;
+   three months of sleep) and answers in plain words, with a chart when a picture helps. It uses your own Claude API key.
 
 Everything stays on your phone, and nothing is sent anywhere unless the coach is on.
 
@@ -31,8 +32,8 @@ Everything stays on your phone, and nothing is sent anywhere unless the coach is
     </td>
     <td width="50%" valign="top">
       <b>Chat with the coach</b><br>
-      Ask about the day's note ("can I do the 17 km today?") and get an answer that takes your data into account.
-      Each message shows the time it was sent, and answers can include a small chart.
+      Ask about the day's note ("can I do the 17 km today?") or about the last months ("is my pace improving?").
+      The coach looks things up in your data, says what it looked at, and can draw a chart under its answer.
     </td>
   </tr>
   <tr>
@@ -41,9 +42,9 @@ Everything stays on your phone, and nothing is sent anywhere unless the coach is
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <b>Trends</b><br>
-      One point a day over the last 14 days, in clear charts. Green when a line gets better, red when it gets worse,
-      grey when nothing is changing.
+      <b>Charts when you ask</b><br>
+      There is no fixed dashboard. Ask "show me my sleep since summer" or "heart rate on my last run" and the coach
+      draws that chart in the chat, from the data on your phone.
     </td>
     <td width="50%" valign="top">
       <b>Weekly plan</b><br>
@@ -52,7 +53,7 @@ Everything stays on your phone, and nothing is sent anywhere unless the coach is
     </td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/images/trends.png" width="160" alt="Trends screen"></td>
+    <td align="center"></td>
     <td align="center"><img src="docs/images/plan.png" width="160" alt="Plan for a day of the week"></td>
   </tr>
   <tr>
@@ -63,8 +64,8 @@ Everything stays on your phone, and nothing is sent anywhere unless the coach is
     </td>
     <td width="50%" valign="top">
       <b>Simple settings</b><br>
-      Pick your coach (Claude or Gemini Nano), turn the morning note on or off, and see exactly what the AI sees.
-      Export or delete everything in one place.
+      Connect WHOOP and Garmin, add your Claude key, turn the morning note on or off, and see exactly what the AI sees
+      and what it looked up. Delete everything in one place.
     </td>
   </tr>
   <tr>
@@ -88,19 +89,19 @@ Everything stays on your phone, and nothing is sent anywhere unless the coach is
 
 - **Everything stays on your phone.** Polso has no server and no account to create.
 - **Everything is encrypted.** Notes, chats and your API key are protected by the phone's safe (Android Keystore).
-- **Nothing leaves without you.** With Claude, data leaves the phone only for the coach: when you ask something, and for the
-  morning note if you leave it on (Settings → Morning note). Settings → Privacy shows what the AI sees and your recent requests.
-- **You choose the coach:**
-  - **Claude**, with your own Anthropic API key: your data goes only to Anthropic, never to anyone else.
-  - **Gemini Nano**, which runs entirely on the phone: your data never leaves it.
-- Polso only **reads** from Health Connect: it never writes or changes your health data.
+- **Nothing leaves without you.** Data leaves the phone only for the coach: when you ask something, and for the
+  morning note if you leave it on (Settings → Morning note). The coach gets a summary, plus only the rows it asks for.
+  Settings → Privacy shows what the AI sees, what it looked up and your recent requests.
+- **Your own keys.** The coach is Claude, with your own Anthropic API key: your data goes only to Anthropic, never to anyone else.
+  WHOOP and Garmin are read with your own WHOOP developer app and your own Garmin key: nothing goes through a Polso server.
+- Polso only **reads** from WHOOP and Garmin: it never writes or changes anything there. Where you ran is not kept.
 
 ## Install in 3 steps
 
 1. On your Android phone, open the [latest release](https://github.com/giovanni-bortolussi/polso/releases/latest)
    and download the `Polso-<version>.apk` file.
 2. Open the downloaded file. The first time, Android asks you to allow installing apps from your browser: allow it.
-3. Open Polso and let it read your data from Health Connect.
+3. Open Polso, then connect WHOOP and Garmin and add your Claude key in Settings.
 
 **Automatic updates (recommended):** install [Obtainium](https://obtainium.imranr.dev/), tap "Add app" and paste
 `https://github.com/giovanni-bortolussi/polso`. Obtainium tells you when a new version is out and installs it for you.
@@ -108,11 +109,10 @@ Updates keep all your data.
 
 ## What you need
 
-- A phone with **Android 10 or newer**, with **Health Connect**.
-- An app that writes your data to Health Connect, for example **WHOOP**, **Garmin Connect** or a smart scale.
-- For the coach, one of these:
-  - a **Claude API key** (create one at [console.anthropic.com](https://console.anthropic.com/); you pay for what you use);
-  - a phone that supports **Gemini Nano**, for example a **Pixel 9** or newer.
+- A phone with **Android 10 or newer**.
+- A **WHOOP** strap, a **Garmin** watch, or both. Settings walks you through connecting each one
+  (a free WHOOP developer app; a Garmin Personal API key).
+- For the coach, a **Claude API key** (create one at [console.anthropic.com](https://console.anthropic.com/); you pay for what you use).
 
 ## Not a medical device
 

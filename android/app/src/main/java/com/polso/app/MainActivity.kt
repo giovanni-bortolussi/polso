@@ -1,11 +1,9 @@
 package com.polso.app
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,24 +49,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.PermissionController
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import android.content.Context
 import androidx.lifecycle.compose.LifecycleResumeEffect
-
-/** Opens Polso's page in Health Connect settings, where the user can change what Polso may read. */
-fun openHealthConnectSettings(context: Context) {
-    val polsoPage = Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS")
-        .putExtra(Intent.EXTRA_PACKAGE_NAME, context.packageName)
-    val general = Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
-    for (i in listOf(polsoPage, general)) {
-        try { context.startActivity(i); return } catch (_: Exception) { }
-    }
-}
 
 /** Calm neutrals: near-black ink on a soft off-white (and the reverse at night). Colour is kept for meaning. */
 val LightColors = lightColorScheme(
@@ -133,26 +119,22 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class Tab(val label: String) { COACH("Coach"), TRENDS("Trends") }
-
-fun tabIcon(t: Tab) = when (t) { Tab.COACH -> SparkleIcon; Tab.TRENDS -> TrendIcon }
+enum class Tab(val label: String) { COACH("Coach") }
 
 /* ---------------- moving between pages ---------------- */
 
 /**
  * Polso's pages as a stack: Coach at the bottom, each page opened on top of the one it was opened from.
- * Keys: "coach", "trends", "detail:<SERIES>", "settings", "claude", "goal", "profile",
- * and the smaller pages "knows", "apps", "sees", "requests", "advanced", "morning", "privacy", "whoop", "garmin".
+ * Keys: "coach", "settings", "claude", "goal", "profile",
+ * and the smaller pages "knows", "data", "sees", "requests", "advanced", "morning", "privacy", "whoop", "garmin".
  */
 private fun startStack(launch: Intent?): List<String> = buildList {
     add("coach")
-    if (launch?.getStringExtra("tab") == Tab.TRENDS.name) add("trends")
     val page = launch?.getStringExtra("page")
     when {
         page == null -> {}
-        page.startsWith("detail:") -> if (runCatching { Series.valueOf(page.removePrefix("detail:")) }.isSuccess) add(page)
         page == "settings" -> add("settings")
-        page in setOf("claude", "goal", "profile") -> { add("settings"); add(page) }
+        page in setOf("claude", "goal", "profile", "data", "whoop", "garmin") -> { add("settings"); add(page) }
     }
     // Back from signing in to WHOOP in the browser.
     if (Whoop.isCallback(launch?.data)) { add("settings"); add("whoop") }
@@ -181,10 +163,6 @@ private fun PolsoApp(launch: Intent?) {
     val askFocus = remember(launch) { launch?.getBooleanExtra("ask", false) == true }
     /** Opened from a "your note is waiting" notification: write today's note straight away. */
     val autoNote = remember(launch) { launch?.getBooleanExtra("brief", false) == true }
-    val sdk = remember { HealthConnectClient.getSdkStatus(context) }
-    val client = remember { if (sdk == HealthConnectClient.SDK_AVAILABLE) HealthConnectClient.getOrCreate(context) else null }
-
-    var allowed by remember { mutableStateOf<Boolean?>(null) }
     var days by remember { mutableStateOf<List<Day>?>(null) }
     var loading by remember { mutableStateOf(false) }
     val stack = rememberSaveable(saver = listSaver<SnapshotStateList<String>, String>(save = { it.toList() }, restore = { it.toMutableStateList() })) {
@@ -193,7 +171,8 @@ private fun PolsoApp(launch: Intent?) {
     // Opened again from the widget or a notification while Polso is open: go where that intent asks (a plain launcher tap keeps your place).
     androidx.compose.runtime.LaunchedEffect(launch) {
         if (launch !== first && launch != null && (launch.hasExtra("tab") || launch.hasExtra("page") || launch.hasExtra("ask") || launch.hasExtra("brief") || Whoop.isCallback(launch.data))) {
-            stack.clear(); stack.addAll(startStack(launch))
+            val want = startStack(launch)
+            if (stack.toList() != want) { stack.clear(); stack.addAll(want) }
         }
         // Finish the WHOOP sign-in once, then forget the link so turning the phone doesn't try it again.
         launch?.data?.takeIf { Whoop.isCallback(it) }?.let { uri ->
@@ -202,69 +181,65 @@ private fun PolsoApp(launch: Intent?) {
             val err = Whoop.finishSignIn(context, uri)
             if (err != null) whoopNote.value = err
             else {
-                whoopNote.value = "Signed in. Saving your last 90 days from WHOOP…"
+                whoopNote.value = "Signed in. Saving your last 9 months from WHOOP…"
                 whoopNote.value = WhoopSync.maybe(context, force = true)?.let { "Signed in, but saving failed: $it" }
                     ?: "Signed in. Saved ${WhoopStore.load(context).nights} nights from WHOOP."
             }
         }
     }
-    var focus by rememberSaveable { mutableStateOf(launch?.getStringExtra("focus")) }
-    /** Kept here so Trends stays where you were after you open a chart and come back. */
-    val trendsList = androidx.compose.foundation.lazy.rememberLazyListState()
-    var exportNote by remember { mutableStateOf<String?>(null) }
-    var exportFile by remember { mutableStateOf<Uri?>(null) }
     var updated by remember { mutableStateOf<String?>(null) }
     var goal by remember { mutableStateOf(Goals.load(context)) }
     var profile by remember { mutableStateOf(Profiles.load(context)) }
     var claudeOn by remember { mutableStateOf(ClaudeSettings.coachOn(context)) }
 
     suspend fun reload() {
+        val t = LocalDate.now()
         if (demo) {
-            val t = LocalDate.now()
+            // Sample records, built off the main thread, then used by every screen and by the coach's lookups.
+            val sample = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                Demo.llm = DemoLlm
+                Data.override = Demo.raw(t)
+                Demo.days(t)
+            }
             Demo.seed(context, t)
             goal = Goals.load(context); profile = Profiles.load(context)
             claudeOn = true
-            days = Demo.days(t); allowed = true
+            days = sample
             updated = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
-            WidgetData.refresh(context, days!!, t)
+            WidgetData.refresh(context, sample, t)
+            CoachJobs.version.value++
             return
         }
-        val c = client ?: return
-        val granted = c.permissionController.getGrantedPermissions()
-        allowed = HealthData.permissions.any { it in granted }
-        if (allowed == true) {
-            loading = true
-            days = try { WhoopMerge.apply(GarminMerge.apply(HealthData.load(c), GarminStore.load(context)), WhoopStore.load(context)) } catch (e: Exception) { days ?: emptyList() }
-            updated = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
-            loading = false
-            days?.let { WidgetData.refresh(context, it, LocalDate.now()) }
-        }
+        loading = true
+        // Reading and decrypting the saved WHOOP and Garmin records can take a moment: not on the main thread.
+        val loaded = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { HealthData.load(context) } } catch (e: Exception) { days ?: emptyList() }
+        days = loaded
+        updated = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+        loading = false
+        WidgetData.refresh(context, loaded, t)
     }
-    // Read Health Connect again every time Polso comes back to the screen, and look whether Gemini Nano changed.
+    // Read the saved records again every time Polso comes back to the screen, then ask WHOOP and Garmin for anything new.
     LifecycleResumeEffect(Unit) {
         val job = scope.launch {
             runCatching { WidgetData.publishPreview(context) }
-            if (!demo) { MorningBrief.schedule(context); NanoWatch.load(context); NanoWatch.schedule(context); runCatching { NanoWatch.check(context, notify = false) } }
+            if (!demo) MorningBrief.schedule(context)
             reload()
             // New nights, recoveries and workouts from WHOOP, at most every 15 minutes.
             if (!demo) {
                 val before = WhoopSync.lastOk(context)
                 WhoopSync.maybe(context)
-                // Something new arrived: read the days again so Coach and Trends use it.
+                // Something new arrived: read the days again so the coach uses it.
                 if (WhoopSync.lastOk(context) != before) reload()
                 // New activities from Garmin, same rhythm.
                 val garminBefore = GarminSync.lastOk(context)
                 GarminSync.maybe(context)
                 if (GarminSync.lastOk(context) != garminBefore) reload()
+                // Then the detail of the runs that have none yet (km splits, heart rate along the way), newest first.
+                GarminDetailSync.maybe(context)
             }
         }
         onPauseOrDispose { job.cancel() }
     }
-
-    val ask = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
-        scope.launch { reload() }
-    }
-    fun askAccess() { client?.let { ask.launch(HealthExport.permissions(it) + HealthData.permissions) } }
 
     /*
      * The stack, and the move between its top two pages. Both stay composed, so going back only slides a page that is
@@ -283,7 +258,10 @@ private fun PolsoApp(launch: Intent?) {
     }
     fun open(vararg keys: String) {
         settle()
-        stack.addAll(keys); move = Move.OPEN
+        // A page is on the stack once only: a quick second tap on the same button must not open it twice.
+        val fresh = keys.filter { it !in stack }
+        if (fresh.isEmpty()) return
+        stack.addAll(fresh); move = Move.OPEN
         moving = scope.launch {
             progress.snapTo(0f)
             // Let the new page be built and laid out first (still invisible), so the slide starts on a ready page and never skips frames.
@@ -307,7 +285,7 @@ private fun PolsoApp(launch: Intent?) {
     fun swapTop(key: String) { settle(); pages.removeState(stack.removeAt(stack.lastIndex)); open(key) }
 
     // Predictive back: while the finger moves, the page follows it; letting go finishes the move, cancelling puts the page back.
-    PredictiveBackHandler(enabled = stack.size > 1 && allowed == true && days != null) { events ->
+    PredictiveBackHandler(enabled = stack.size > 1 && days != null) { events ->
         settle()
         move = Move.BACK
         progress.snapTo(0f)
@@ -327,18 +305,9 @@ private fun PolsoApp(launch: Intent?) {
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
     ) { _ ->
-        val ready = (client != null || demo) && allowed == true && !(days == null || loading && days.isNullOrEmpty())
+        val ready = days != null
         if (!ready) Box(Modifier.fillMaxSize().systemBarsPadding()) {
-            when {
-                client == null && !demo -> MessageScreen(
-                    "Health Connect not found",
-                    if (sdk == HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED)
-                        "Update Health Connect from the Play Store, then open Polso again."
-                    else "Polso reads your data from Health Connect, and this phone doesn't have it.",
-                )
-                allowed == false -> ConnectScreen(onConnect = ::askAccess)
-                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.LoadingIndicator() }
-            }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.LoadingIndicator() }
         } else Box(Modifier.fillMaxSize()) {
             val layers = stack.takeLast(2)
             layers.forEachIndexed { i, key ->
@@ -380,9 +349,8 @@ private fun PolsoApp(launch: Intent?) {
                             else -> Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
                         })) {
                     Page(
-                        key, days!!, today, claudeOn, askFocus, autoNote, goal, profile, focus, trendsList, updated, loading, exportNote, exportFile != null,
+                        key, days!!, today, claudeOn, askFocus, autoNote, goal, profile, updated, loading,
                         open = ::open, back = ::back, swapTop = ::swapTop,
-                        setFocus = { focus = it },
                         onGoalSaved = {
                             goal = Goals.load(context); back()
                             scope.launch { WidgetData.refresh(context, days!!, today) }
@@ -390,28 +358,13 @@ private fun PolsoApp(launch: Intent?) {
                         onProfileSaved = { profile = Profiles.load(context); back() },
                         onCoachChanged = {
                             claudeOn = ClaudeSettings.coachOn(context)
-                            NanoWatch.schedule(context); MorningBrief.schedule(context)
+                            MorningBrief.schedule(context)
                             scope.launch { WidgetData.refresh(context, days!!, today) }
                         },
-                        onRefresh = { scope.launch { reload() } },
-                        onExport = {
+                        onRefresh = {
                             scope.launch {
-                                val hc = client ?: run { exportNote = "Health Connect isn't available on this phone."; return@launch }
-                                exportNote = "Exporting…"
-                                exportNote = try {
-                                    val (uri, res) = HealthExport.run(context, hc) { exportNote = it }
-                                    exportFile = uri
-                                    "Saved in Downloads: ${res.sumOf { it.count }} records."
-                                } catch (e: Exception) { "Export failed: ${e.message}" }
-                            }
-                        },
-                        onShare = {
-                            exportFile?.let { uri ->
-                                val send = Intent(Intent.ACTION_SEND).apply {
-                                    type = "application/json"; putExtra(Intent.EXTRA_STREAM, uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(send, "Share the export"))
+                                reload()
+                                if (!demo) { WhoopSync.maybe(context, force = true); GarminSync.maybe(context, force = true); reload(); GarminDetailSync.maybe(context) }
                             }
                         },
                     )
@@ -428,52 +381,36 @@ private fun PolsoApp(launch: Intent?) {
 @Composable
 private fun Page(
     key: String, days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: Boolean, autoNote: Boolean, goal: Goal?, profile: Profile,
-    focus: String?, trendsList: androidx.compose.foundation.lazy.LazyListState, updated: String?, loading: Boolean, exportNote: String?, canShare: Boolean,
-    open: (Array<out String>) -> Unit, back: () -> Unit, swapTop: (String) -> Unit, setFocus: (String?) -> Unit,
-    onGoalSaved: () -> Unit, onProfileSaved: () -> Unit, onCoachChanged: () -> Unit, onRefresh: () -> Unit, onExport: () -> Unit, onShare: () -> Unit,
+    updated: String?, loading: Boolean,
+    open: (Array<out String>) -> Unit, back: () -> Unit, swapTop: (String) -> Unit,
+    onGoalSaved: () -> Unit, onProfileSaved: () -> Unit, onCoachChanged: () -> Unit, onRefresh: () -> Unit,
 ) {
-    val context = LocalContext.current
     fun go(vararg k: String) = open(k)
-    when {
-        key == "coach" -> CoachScreen(
+    when (key) {
+        "coach" -> CoachScreen(
             days, today, claudeOn, askFocus, autoNote,
-            // A chip under the note opens that metric's page; Back comes back to Coach. Weekly km has no page: it opens Trends at the goal.
-            onWhy = { k -> runCatching { Series.valueOf(k) }.getOrNull()?.let { go("detail:${it.name}") } ?: run { setFocus(k); go("trends") } },
             onSettings = { go("settings") },
             onClaude = { go("settings", "claude") },
-            onTrends = { setFocus(null); go("trends") },
             onGoal = { go("settings", "goal") },
+            onSources = { go("settings") },
         )
-        key == "trends" -> {
-            val goalStatus = remember(goal, days) { goal?.let { GoalMath.status(it, days, today) } }
-            TrendsScreen(
-                days, today, goalStatus, focus, trendsList, onMetric = { setFocus(null); go("detail:${it.name}") },
-                onGoal = { go("settings", "goal") }, onSettings = { go("settings") },
-                onBack = { setFocus(null); back() },
-            )
-        }
-        key.startsWith("detail:") -> DetailScreen(Series.valueOf(key.removePrefix("detail:")), days, today, onBack = back)
-        key == "settings" -> SettingsScreen(
+        "settings" -> SettingsScreen(
             days, today, goal, profile,
             onBack = back, onGoal = { go("goal") }, onProfile = { go("profile") }, onCoach = { go("claude") },
-            onMorning = { go("morning") }, onKnows = { go("knows") }, onApps = { go("apps") }, onWhoop = { go("whoop") }, onGarmin = { go("garmin") },
-            updated = updated, refreshing = loading, onRefresh = onRefresh,
-            onAccess = { openHealthConnectSettings(context) }, onPrivacy = { go("privacy") },
+            onMorning = { go("morning") }, onKnows = { go("knows") }, onData = { go("data") }, onWhoop = { go("whoop") }, onGarmin = { go("garmin") },
+            updated = updated, refreshing = loading, onRefresh = onRefresh, onPrivacy = { go("privacy") },
         )
-        key == "claude" -> CoachAiScreen(days, today, onBack = back, onChanged = onCoachChanged, onAdvanced = { go("advanced") })
-        key == "goal" -> GoalScreen(days, today, onBack = back, onSaved = onGoalSaved)
-        key == "profile" -> ProfileScreen(days, onBack = back, onSaved = onProfileSaved)
-        key == "knows" -> KnowsScreen(onBack = back)
-        key == "apps" -> AppsScreen(days, updated, onBack = back)
-        key == "whoop" -> WhoopScreen(whoopNote.value, onBack = back)
-        key == "garmin" -> GarminScreen(onBack = back)
-        key == "sees" -> AiSeesScreen(days, today, onBack = back)
-        key == "requests" -> RequestsScreen(onBack = back)
-        key == "advanced" -> CoachAdvancedScreen(onBack = back)
-        key == "morning" -> MorningScreen(onBack = back, onCoach = { swapTop("claude") })
-        key == "privacy" -> PrivacyScreen(
-            onBack = back, onSees = { go("sees") }, onRequests = { go("requests") },
-            exportNote = exportNote, canShare = canShare, onExport = onExport, onShare = onShare,
-        )
+        "claude" -> CoachAiScreen(days, today, onBack = back, onChanged = onCoachChanged, onAdvanced = { go("advanced") })
+        "goal" -> GoalScreen(days, today, onBack = back, onSaved = onGoalSaved)
+        "profile" -> ProfileScreen(days, onBack = back, onSaved = onProfileSaved)
+        "knows" -> KnowsScreen(onBack = back)
+        "data" -> DataScreen(onBack = back)
+        "whoop" -> WhoopScreen(whoopNote.value, onBack = back)
+        "garmin" -> GarminScreen(onBack = back)
+        "sees" -> AiSeesScreen(days, today, onBack = back)
+        "requests" -> RequestsScreen(onBack = back)
+        "advanced" -> CoachAdvancedScreen(onBack = back)
+        "morning" -> MorningScreen(onBack = back, onCoach = { swapTop("claude") })
+        "privacy" -> PrivacyScreen(onBack = back, onSees = { go("sees") }, onRequests = { go("requests") }, onData = { go("data") })
     }
 }

@@ -99,7 +99,7 @@ object Facts {
 
     fun byText(by: String): String = when (by) { FactSource.YOU -> "You"; FactSource.EARLIER -> "Earlier"; else -> modelName(by) }
 
-    private fun modelName(m: String) = if (m == Nano.TITLE || m.startsWith("Claude")) m else "Claude $m"
+    private fun modelName(m: String) = if (m == OLD_NANO || m.startsWith("Claude")) m else "Claude $m"
 
     /** Everything Polso knows about you, plus the full history of changes, as one JSON file in Downloads. */
     fun export(c: Context): Uri {

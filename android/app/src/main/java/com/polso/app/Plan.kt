@@ -192,7 +192,7 @@ object PlanStore {
 
     /* ---------- planned vs done ---------- */
 
-    /** How a planned item went, from that day's Health Connect data. Null for today and the days ahead. */
+    /** How a planned item went, from that day's data. Null for today and the days ahead. */
     fun outcome(p: PlanItem, day: Day?, today: LocalDate): String? {
         if (!p.date.isBefore(today)) return null
         val runs = day?.workouts?.filter { (it.km ?: 0.0) >= 1.0 } ?: emptyList()

@@ -44,7 +44,7 @@ fun WhoopScreen(signInNote: String?, onBack: () -> Unit) {
     var copied by remember { mutableStateOf(false) }
 
     SubPage("WHOOP", onBack) {
-        item { Hint("Reads sleep stages, HRV, recovery and strain straight from WHOOP, which Health Connect doesn't get. " +
+        item { Hint("Reads your nights (sleep stages, HRV, recovery) and your day strain straight from WHOOP: the last 9 months the first time, then what's new. " +
             "It uses your own WHOOP developer app, so nothing goes through a Polso server.") }
 
         item { GroupLabel("1. Your WHOOP app") }

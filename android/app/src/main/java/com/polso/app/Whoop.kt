@@ -15,7 +15,7 @@ import java.security.SecureRandom
 import java.util.Locale
 
 /**
- * WHOOP's own API, straight from this phone. Health Connect only gets asleep/awake from WHOOP; the API also has
+ * WHOOP's own API, straight from this phone. The API has
  * sleep stages, HRV, recovery and strain.
  *
  * Each person uses their own WHOOP developer app (made on developer.whoop.com), so there is no Polso server:
@@ -57,7 +57,11 @@ object Whoop {
     fun signOut(c: Context, app: Boolean = false) {
         Vault.put(c, "whoop_access", null); Vault.put(c, "whoop_refresh", null)
         p(c).edit().remove("expires").remove("state").apply()
-        if (app) { Vault.put(c, "whoop_secret", null); p(c).edit().remove("client_id").apply(); WhoopStore.clear(c) }
+        if (app) {
+            Vault.put(c, "whoop_secret", null); p(c).edit().remove("client_id").apply(); WhoopStore.clear(c)
+            // The next sign-in starts from the full 9 months again.
+            c.getSharedPreferences("polso_whoop", Context.MODE_PRIVATE).edit().remove("has_270_days").remove("synced").apply()
+        }
     }
 
     /* ---------- sign in ---------- */

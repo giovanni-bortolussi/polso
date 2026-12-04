@@ -6,6 +6,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.polso.core.Agent
+import com.polso.core.ChartData
+import com.polso.core.Dictionary
+import com.polso.core.Msg
+import com.polso.core.Part
+import com.polso.core.Summary
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -15,7 +22,7 @@ import java.util.Locale
 
 /* ---------------- what the coach writes ---------------- */
 
-/** A "why" chip under the note: a few words, and the chart it opens (a [Series] name or "KM"). */
+/** A "why" chip under the note: a few words. [key] named a chart on the old Trends page and is no longer used. */
 data class Why(val label: String, val key: String?)
 
 /** Today's note from the coach. */
@@ -30,16 +37,19 @@ data class CoachNote(
     /** How the body looks today, for the note's colour: "fresh", "steady" or "tired". */
     val state: String = "steady",
     val why: List<Why>,
-    /** One line per chart on the Trends tab, by chart key. */
+    /** No longer written: one line per chart on the old Trends page. */
     val captions: Map<String, String>,
     val at: LocalDateTime,
     val model: String,
 )
 
-/** One chat message. [chart] is a chart key the coach asked Polso to draw under its answer. */
-data class ChatMsg(val fromMe: Boolean, val text: String, val chart: String? = null, val noted: String? = null, /** Which AI wrote it, e.g. "Opus 5.5" or "Gemini Nano". */ val model: String? = null,
+/** One chat message. [chart] is an old kind of chart (a name Polso drew from its own trends), kept so earlier chats still show theirs. */
+data class ChatMsg(val fromMe: Boolean, val text: String, val chart: String? = null, /** A fact the coach saved with this answer. */ val noted: String? = null, /** Which AI wrote it, e.g. "Opus 5.5". */ val model: String? = null,
     /** A plan change the coach proposed with this message, shown as a card with "Keep mine" / "Use new plan". */ val proposal: String? = null,
-    /** When it was sent (yours) or arrived (the coach's). Null on messages saved before times were kept. */ val at: LocalDateTime? = LocalDateTime.now())
+    /** When it was sent (yours) or arrived (the coach's). Null on messages saved before times were kept. */ val at: LocalDateTime? = LocalDateTime.now(),
+    /** What the coach looked up in your data to write this answer, in its own plain words. */ val looked: List<String> = emptyList(),
+    /** Charts the coach drew for this answer, with their numbers, so they can be drawn again later. */ val charts: List<ChartData> = emptyList(),
+    /** A fact the coach would like to remember: saved only after you tap OK. */ val suggest: String? = null)
 
 /** Everything the coach and you said on one day. */
 data class CoachDay(val date: LocalDate, val note: CoachNote?, val chat: List<ChatMsg>)
@@ -48,7 +58,9 @@ data class CoachDay(val date: LocalDate, val note: CoachNote?, val chat: List<Ch
 
 object CoachStore {
     private const val DAYS = "coach_days"
-    private const val KEEP = 120
+    private const val KEEP = 300
+    /** Charts are kept with their numbers for this many days; older answers keep their words only. */
+    private const val KEEP_CHARTS_DAYS = 30L
 
     fun days(c: Context): List<CoachDay> = runCatching {
         val a = JSONArray(Vault.get(c, DAYS) ?: return emptyList())
@@ -58,7 +70,9 @@ object CoachStore {
     fun day(c: Context, date: LocalDate): CoachDay = days(c).firstOrNull { it.date == date } ?: CoachDay(date, null, emptyList())
 
     fun put(c: Context, d: CoachDay) {
+        val old = LocalDate.now().minusDays(KEEP_CHARTS_DAYS)
         val all = (days(c).filter { it.date != d.date } + d).sortedBy { it.date }.takeLast(KEEP)
+            .map { x -> if (x.date.isBefore(old) && x.chat.any { it.charts.isNotEmpty() }) x.copy(chat = x.chat.map { it.copy(charts = emptyList()) }) else x }
         Vault.put(c, DAYS, JSONArray(all.map { dayJson(it) }).toString())
     }
 
@@ -83,14 +97,18 @@ object CoachStore {
 
     private fun dayJson(d: CoachDay) = JSONObject().put("date", d.date.toString()).apply { d.note?.let { put("note", noteJson(it)) } }
         .put("chat", JSONArray(d.chat.map { m ->
-            JSONObject().put("me", m.fromMe).put("text", m.text).apply { m.chart?.let { put("chart", it) }; m.noted?.let { put("noted", it) }; m.model?.let { put("model", it) }; m.proposal?.let { put("proposal", it) }; m.at?.let { put("at", it.toString()) } }
+            JSONObject().put("me", m.fromMe).put("text", m.text).apply { m.chart?.let { put("chart", it) }; m.noted?.let { put("noted", it) }; m.model?.let { put("model", it) }; m.proposal?.let { put("proposal", it) }; m.at?.let { put("at", it.toString()) }
+                if (m.looked.isNotEmpty()) put("looked", JSONArray(m.looked)); if (m.charts.isNotEmpty()) put("charts", JSONArray(m.charts.map { it.toJson() })); m.suggest?.let { put("suggest", it) } }
         }))
 
     private fun dayFrom(o: JSONObject): CoachDay {
         val chat = o.optJSONArray("chat")?.let { a ->
             (0 until a.length()).map { a.getJSONObject(it) }.map {
                 ChatMsg(it.getBoolean("me"), it.getString("text"), it.optString("chart").ifEmpty { null }, it.optString("noted").ifEmpty { null }, it.optString("model").ifEmpty { null }, it.optString("proposal").ifEmpty { null },
-                    it.optString("at").ifEmpty { null }?.let { t -> runCatching { LocalDateTime.parse(t) }.getOrNull() })
+                    it.optString("at").ifEmpty { null }?.let { t -> runCatching { LocalDateTime.parse(t) }.getOrNull() },
+                    it.optJSONArray("looked")?.let { l -> (0 until l.length()).map { i -> l.optString(i) } } ?: emptyList(),
+                    it.optJSONArray("charts")?.let { l -> (0 until l.length()).mapNotNull { i -> l.optJSONObject(i)?.let(ChartData::fromJson) } } ?: emptyList(),
+                    it.optString("suggest").ifEmpty { null })
             }
         } ?: emptyList()
         return CoachDay(LocalDate.parse(o.getString("date")), o.optJSONObject("note")?.let { noteFrom(it) }, chat)
@@ -101,16 +119,17 @@ object CoachStore {
 
 object Coach {
     private val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
-    private val charts = (Series.entries.map { it.name } + "KM").joinToString(", ")
 
-    private val SYSTEM = """You are the running coach inside Polso, an app that reads one person's watch data.
+    private val SYSTEM = """You are the running coach inside Polso, an app that keeps one person's WHOOP and Garmin data on their phone.
 Act like a good human coach: look at the data, the goal and what the person tells you, and give practical advice for today and this week.
 Do not follow fixed rules. Think about the whole picture, for example how much of the weekly goal is left, how many days are left, and how rested the body looks.
 The person listens to their body and does not like numbers for their own sake. Speak in plain, warm, short sentences. Use numbers only when they help.
 Rest comes first when sleep, heart rate, HRV or breathing are outside the person's normal, but say it kindly and offer a smaller option.
-Deep sleep, REM sleep, HRV, recovery and strain come from WHOOP. Compare them with the person's own normal, not with other people.
+The nights and the day (sleep, deep and REM sleep, HRV, recovery, strain) come from WHOOP. The runs and other workouts come from Garmin, a watch worn only for training.
+Compare the person with their own normal, not with other people.
 Strain is WHOOP's 0-21 load for a day or a workout. Recovery is WHOOP's 0-100% readiness: use it to judge, but say what it means in words rather than quoting the score.
 You are not a doctor. Do not diagnose. If something looks worrying, suggest a doctor.
+You get a summary of the data further down: the last two weeks day by day, then about nine months week by week and run by run.
 Use only the data you get. If something is missing, say so briefly."""
 
     private val NOTE_ASK = """Write today's note as JSON only, no other text, in this shape:
@@ -120,21 +139,20 @@ Use only the data you get. If something is missing, say so briefly."""
  "week": "1-3 sentences: how this fits the week and the goal",
  "state": "fresh, steady or tired: how rested the body looks today",
  "because": "max 6 words, the reasons in words without numbers, joined with ' · ' (e.g. short sleep · breathing up)",
- "why": [{"label": "2-4 words with the number and ↑ or ↓, e.g. Sleep 5h40 ↓", "key": "one of $charts"}],
- "captions": {"KEY": "one short sentence about this chart"}}
-Give 1 to 3 "why" items. Give a caption for every chart marked MOVING and for KM."""
+ "why": [{"label": "2-4 words with the number and ↑ or ↓, e.g. Sleep 5h40 ↓"}]}
+Give 1 to 3 "why" items."""
 
     private val CHAT_RULES = """
 In the chat, answer in 1 to 4 short sentences. No markdown, no lists unless asked for a plan.
-If a chart would help, add one line at the end: [chart: KEY] where KEY is one of $charts. At most one chart.
-If the person tells you something lasting about themselves (an injury, a preference, a plan), add one line: [remember: short fact in third person].
+If the person tells you something lasting about themselves (an injury, a preference, a plan), add one line at the end: [remember: short fact in third person].
+The person is asked before it is saved, so suggest only what is worth keeping for months.
 Only remember what the person says about their life, body or wishes, never data. Never remember runs, sleep, heart rate, breathing, weight, pace, distances, times or anything from the numbers you are given: you see those fresh every time."""
 
-    /** Plans are on with Claude and a goal: the coach keeps a plan for the coming days and proposes changes. */
-    fun plansOn(c: Context, nano: Boolean = ClaudeSettings.nano(c)) = !nano && Goals.load(c) != null
+    /** Plans are on with a goal: the coach keeps a plan for the coming days and proposes changes. */
+    fun plansOn(c: Context) = Goals.load(c) != null
 
     private fun planRules(today: LocalDate) = """
-You also keep the person's training plan for the coming days (it is listed above). Today is $today (${today.dayOfWeek.name.lowercase()}).
+You also keep the person's training plan for the coming days (it is listed below). Today is $today (${today.dayOfWeek.name.lowercase()}).
 When the person asks for a plan, or the coming days of this week have nothing planned, add one line per day you plan, at the end:
 [plan: YYYY-MM-DD | short title | km, or 0 | one short line on how]
 Use the title "Rest day" with 0 km for rest days. Plan for the goal and around the person's own sessions marked YOU; the day after a session marked hard is easy or rest.
@@ -142,21 +160,23 @@ Never use [plan:] for a day that already has a plan. To change a planned day, pr
 [propose: short question | why, in one sentence | YYYY-MM-DD=title,km,how ; YYYY-MM-DD=title,km,how]
 The person decides; nothing changes until they accept. Never plan or change a day marked YOU."""
 
-    /** Gemini Nano gets the chat rules without the remember line: it saved data as facts. */
-    private val CHAT_RULES_NANO = CHAT_RULES.lines().filterNot { "remember" in it }.joinToString("\n")
-
-    /** Words and units that mean a line is data, not a lasting fact about the person. Such lines are never saved. */
+    /** Words and units that mean a line is data, not a lasting fact about the person. Such lines are never suggested. */
     private val DATA_WORDS = Regex("""(?i)\b(\d+([.,]\d+)?\s*(km|k|m|bpm|min|mins|h|hr|hrs|hours?|kg|%|/km)|pace|sleep|slept|hrv|recovery|resting|heart rate|breathing|spo2|last (run|night|week)|yesterday|today|this week|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,2}:\d{2})\b""")
 
     /** True when a [remember:] line is a lasting fact worth keeping. */
     fun worthKeeping(fact: String) = fact.length in 3..160 && !DATA_WORDS.containsMatchIn(fact)
 
-    /** All the context Claude gets: data, weekly trends, goal, what it knows, its recent notes. Shown in "See what Claude gets". */
-    fun context(c: Context, days: List<Day>, today: LocalDate, nano: Boolean = ClaudeSettings.nano(c)): String = buildString {
-        // Gemini Nano reads under ~4000 tokens, so it gets one week of days instead of two.
-        appendLine(ClaudeData.summaries(c, days, today, if (nano) 7 else 14))
-        appendLine()
-        appendLine(Trends.forClaude(days, today))
+    /**
+     * The picture of the person Claude gets with every message: who they are, the goal, the summary of the data,
+     * the plan, what the coach knows and its recent notes. Shown in "See what Claude gets".
+     * Builds the database if needed, so call it off the main thread.
+     */
+    fun context(c: Context, days: List<Day>, today: LocalDate): String = buildString {
+        val pr = Profiles.load(c)
+        val about = listOfNotNull(pr.age(today)?.let { "age $it" }, pr.heightCm?.let { "height $it cm" })
+        if (about.isNotEmpty()) { appendLine("About the person: ${about.joinToString(", ")}."); appendLine() }
+        Goals.load(c)?.let { g -> appendLine(GoalMath.status(g, days, today).forClaude); appendLine() }
+        appendLine(Summary.build(Data.db(c), today))
         appendLine()
         appendLine(PlanStore.forCoach(c, days, today))
         val notes = CoachStore.notes(c)
@@ -175,17 +195,18 @@ The person decides; nothing changes until they accept. Never plan or change a da
         }
     }.trim()
 
-    /**
-     * Asks for today's note. [nano] picks the AI (the morning check may use Claude when Nano can't run in the background);
-     * [hint] is one more line for the AI, e.g. that last night's sleep hasn't arrived yet.
-     */
-    suspend fun note(c: Context, days: List<Day>, today: LocalDate, nano: Boolean = ClaudeSettings.nano(c), hint: String? = null): CoachNote {
-        val ctx = context(c, days, today, nano)
-        // Plans only when Claude is the chosen coach: a Claude note written for a Gemini Nano user leaves the plan alone.
-        val plans = !nano && plansOn(c)
-        val brain = if (nano) Nano.TITLE else ClaudeSettings.model(c).title
+    /** The fixed instructions the chat gets before the person's picture: how to coach, how to look things up, and what each table means. */
+    fun chatInstructions(c: Context, today: LocalDate): String =
+        SYSTEM + "\n\n" + Agent.rules + "\n" + CHAT_RULES + (if (plansOn(c)) "\n" + planRules(today) else "") + "\n\n" + Dictionary.text.trim()
+
+    /** Asks for today's note. [hint] is one more line for Claude, e.g. that last night's sleep hasn't arrived yet. */
+    suspend fun note(c: Context, days: List<Day>, today: LocalDate, hint: String? = null): CoachNote {
+        val ctx = withContext(Dispatchers.IO) { context(c, days, today) }
+        val plans = plansOn(c)
+        val brain = ClaudeSettings.model(c).title
         val ask = (hint?.let { "$it\n\n" } ?: "") + if (plans) "$NOTE_ASK\nAfter the JSON you may add plan lines as described here:${planRules(today)}" else NOTE_ASK
-        val text = CoachAI.ask(c, SYSTEM, listOf(true to "$ctx\n\n$ask"), ctx.length, nano)
+        // The note is written from the summary alone: no lookups, so it stays quick and cheap.
+        val text = Claude.run(c, SYSTEM, listOf(Msg(true, listOf(Part.Text("$ctx\n\n$ask")))), tools = false).text
         if (plans) PlanStore.applyPlanTags(c, text, "Suggested in ${today.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }}'s note", today)?.let { id ->
             // A change to days already planned: say so in today's chat, with the proposal card.
             CoachStore.put(c, CoachStore.day(c, today).let { d -> d.copy(chat = d.chat + ChatMsg(false, "I'd like to change your plan.", model = brain, proposal = id)) })
@@ -193,20 +214,21 @@ The person decides; nothing changes until they accept. Never plan or change a da
         return parseNote(PlanStore.strip(text), brain)
     }
 
-    /** Sends the chat so far (the last message is the person's) and returns the coach's answer. */
+    /** Sends the chat so far (the last message is the person's) and returns the coach's answer, with what it looked up and any charts it drew. */
     suspend fun reply(c: Context, days: List<Day>, today: LocalDate, note: CoachNote?, chat: List<ChatMsg>): ChatMsg {
-        val ctx = context(c, days, today)
-        val nano = ClaudeSettings.nano(c)
-        val rules = (if (nano) CHAT_RULES_NANO else CHAT_RULES) + (if (plansOn(c)) planRules(today) else "")
-        val turns = mutableListOf(true to "$ctx\n\nYou will now chat with the person.$rules",
+        val system = withContext(Dispatchers.IO) { chatInstructions(c, today) + "\n\n" + context(c, days, today) }
+        val turns = mutableListOf(true to "You will now chat with the person.",
             false to (note?.let { "Today's note, already shown to the person: ${it.title}. ${it.today} ${it.week}" } ?: "I have not written today's note yet. Ready to chat."))
         chat.forEach { m -> if (turns.last().first == m.fromMe) turns[turns.lastIndex] = m.fromMe to (turns.last().second + "\n\n" + m.text) else turns += m.fromMe to m.text }
-        val raw = CoachAI.ask(c, SYSTEM, turns, ctx.length)
-        // Plan lines and proposals: only with Claude and a goal. The tags never show in the text.
-        val prop = if (plansOn(c)) PlanStore.applyProposeTag(c, raw) ?: PlanStore.applyPlanTags(c, raw, "Suggested in today's chat", today) else null
-        val r = parseReply(PlanStore.strip(raw)).copy(proposal = prop)
-        // Nano never writes to memory; Claude only keeps facts about the person, never data.
-        return r.copy(model = ClaudeSettings.brainTitle(c), noted = r.noted?.takeIf { !nano && worthKeeping(it) })
+        val a = Claude.run(c, system, turns.map { (me, text) -> Msg(me, listOf(Part.Text(text))) }, tools = true)
+        // Plan lines and proposals: only with a goal. The tags never show in the text.
+        val prop = if (plansOn(c)) PlanStore.applyProposeTag(c, a.text) ?: PlanStore.applyPlanTags(c, a.text, "Suggested in today's chat", today) else null
+        val (text, fact) = parseReply(PlanStore.strip(a.text))
+        val known = CoachStore.notes(c)
+        return ChatMsg(false, text.ifEmpty { "Here it is." }, model = ClaudeSettings.brainTitle(c), proposal = prop,
+            looked = a.lookups.filter { it.error == null }.map { it.why }.distinct(), charts = a.charts,
+            // Only facts about the person, never data, and never one the coach already knows.
+            suggest = fact?.takeIf { f -> worthKeeping(f) && known.none { it.equals(f, true) } })
     }
 
     fun parseNote(text: String, model: String): CoachNote {
@@ -217,9 +239,8 @@ The person decides; nothing changes until they accept. Never plan or change a da
             CoachNote(
                 o.getString("title").trim().trimEnd('.') + ".", o.optString("short").trim().trimEnd('.'), o.optString("today").trim(), o.optString("week").trim(), o.optString("because").trim(),
                 o.optString("state", "steady").lowercase().takeIf { it in setOf("fresh", "steady", "tired") } ?: "steady",
-                o.optJSONArray("why")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { Why(it.optString("label"), it.optString("key").uppercase().ifEmpty { null }) } } ?: emptyList(),
-                o.optJSONObject("captions")?.let { k -> k.keys().asSequence().associate { it.uppercase() to k.getString(it) } } ?: emptyMap(),
-                now, model,
+                o.optJSONArray("why")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Why(it.optString("label"), null) } } ?: emptyList(),
+                emptyMap(), now, model,
             )
         }.getOrElse {
             // Not JSON: keep the words anyway.
@@ -228,12 +249,10 @@ The person decides; nothing changes until they accept. Never plan or change a da
         }
     }
 
-    fun parseReply(raw: String): ChatMsg {
-        val chart = Regex("""\[chart:\s*([A-Z_]+)\s*]""").find(raw)?.groupValues?.get(1)
-            ?.takeIf { k -> k == "KM" || Series.entries.any { it.name == k } }
-        val noted = Regex("""\[remember:\s*([^\]]+)]""").find(raw)?.groupValues?.get(1)?.trim()
-        val text = raw.replace(Regex("""\[(chart|remember):[^\]]*]"""), "").trim()
-        return ChatMsg(false, text, chart, noted)
+    /** The answer's words without its tags, and the fact it asked to remember, if any. */
+    fun parseReply(raw: String): Pair<String, String?> {
+        val fact = Regex("""\[remember:\s*([^\]]+)]""").find(raw)?.groupValues?.get(1)?.trim()
+        return raw.replace(Regex("""\[(chart|remember):[^\]]*]"""), "").trim() to fact
     }
 }
 
@@ -241,7 +260,7 @@ The person decides; nothing changes until they accept. Never plan or change a da
 
 /**
  * Holds the Claude calls outside any screen, so a note or an answer still arrives
- * when you switch to Trends or Settings while the coach is writing.
+ * when you open Settings while the coach is writing.
  */
 object CoachJobs {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -261,7 +280,7 @@ object CoachJobs {
                 val n = Coach.note(c, days, today)
                 CoachStore.put(c, CoachStore.day(c, today).copy(note = n)); version.value++
                 WidgetData.refresh(c, days, today)
-            } catch (e: Exception) { noteError.value = CoachAI.explain(c, e) }
+            } catch (e: Exception) { noteError.value = Claude.explain(e, c) }
             noteBusy.value = false
         }
     }
@@ -284,10 +303,20 @@ object CoachJobs {
             try {
                 val d = CoachStore.day(c, today)
                 val r = Coach.reply(c, days, today, d.note, d.chat)
-                r.noted?.let { Facts.add(c, it, r.model ?: FactSource.EARLIER, today) }
                 CoachStore.put(c, CoachStore.day(c, today).let { it.copy(chat = it.chat + r) }); version.value++
-            } catch (e: Exception) { sendError.value = CoachAI.explain(c, e) }
+            } catch (e: Exception) { sendError.value = Claude.explain(e, c) }
             sending.value = false
         }
+    }
+
+    /** Your answer to "Remember this?" under a coach message: OK saves the fact to what the coach knows, No drops it. */
+    fun fact(context: Context, date: LocalDate, index: Int, accept: Boolean) {
+        val c = context.applicationContext
+        val d = CoachStore.day(c, date)
+        val m = d.chat.getOrNull(index) ?: return
+        val f = m.suggest ?: return
+        if (accept) Facts.add(c, f, m.model ?: FactSource.EARLIER, date)
+        CoachStore.put(c, d.copy(chat = d.chat.toMutableList().also { it[index] = m.copy(suggest = null, noted = if (accept) f else null) }))
+        version.value++
     }
 }

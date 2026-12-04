@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.SheetValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -121,7 +122,7 @@ internal fun WeekStrip(shown: LocalDate, today: LocalDate, first: LocalDate, las
     }
 }
 
-/** One thing on a day. Ahead: Move, Skip, Edit. Behind: planned vs done from Health Connect. */
+/** One thing on a day. Ahead: Move, Skip, Edit. Behind: planned vs done from your watch. */
 @Composable
 internal fun PlanCard(p: PlanItem, day: Day?, today: LocalDate, pending: Boolean, onMove: () -> Unit, onSkip: () -> Unit, onEdit: () -> Unit) {
     val cs = MaterialTheme.colorScheme
@@ -207,7 +208,9 @@ internal fun EmptyDay(title: String, text: String, action: String?, onAction: ()
 internal fun ProposalCard(id: String) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    val p = remember(id, CoachJobs.version.value) { PlanStore.proposal(context, id) } ?: return
+    // Watched here, so the card changes the moment you choose (the list around it does not redraw a card whose id is the same).
+    val version by CoachJobs.version.collectAsState()
+    val p = remember(id, version) { PlanStore.proposal(context, id) } ?: return
     if (p.status != "pending") {
         Text(if (p.status == "used") "You chose the new plan." else "You kept your plan.", style = MaterialTheme.typography.bodySmall, color = Muted, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
@@ -244,7 +247,7 @@ internal fun PastPage(date: LocalDate, cd: CoachDay?, day: Day?, items: List<Pla
                 day?.restingHr?.let { "resting HR ${it.toInt()}" },
                 day?.breathing?.let { "breathing ${Metric.BREATHING.format(it)}" },
             ) + runs.map { w -> "run ${kmText(w.km ?: 0.0)}" + (w.paceSec?.let { " at ${pace(it)}" } ?: "") }
-            Text(if (bits.isEmpty()) "No data from Health Connect for this day." else "How it went: " + bits.joinToString(" · "),
+            Text(if (bits.isEmpty()) "No data for this day." else "How it went: " + bits.joinToString(" · "),
                 style = MaterialTheme.typography.labelMedium, lineHeight = 18.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
         }
         cd?.note?.let { n -> item(key = "note") { note(n) } }
@@ -257,20 +260,19 @@ internal fun PastPage(date: LocalDate, cd: CoachDay?, day: Day?, items: List<Pla
 
 /** A day ahead: the plan, or why there is none, the week so far, and your own sessions. */
 @Composable
-internal fun FuturePage(date: LocalDate, items: List<PlanItem>, today: LocalDate, pending: Set<LocalDate>, nano: Boolean, hasGoal: Boolean,
+internal fun FuturePage(date: LocalDate, items: List<PlanItem>, today: LocalDate, pending: Set<LocalDate>, hasGoal: Boolean,
                         week: Pair<Double, Double>?, goalKm: Double?, bottom: Dp,
                         onAdd: () -> Unit, onPlanDay: () -> Unit, onGoal: () -> Unit, onClaude: () -> Unit,
                         onMove: (PlanItem) -> Unit, onSkip: (PlanItem) -> Unit, onEdit: (PlanItem) -> Unit) {
     val yours = items.filter { it.source == PlanSource.YOU }
-    val shown = if (nano || !hasGoal) yours else items
+    val shown = if (!hasGoal) yours else items
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 6.dp, end = 16.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         shown.forEach { p -> item(key = p.id) { PlanCard(p, null, today, date in pending, { onMove(p) }, { onSkip(p) }, { onEdit(p) }) } }
         when {
-            nano -> item(key = "nano") { EmptyDay("Plans need Claude", "Gemini Nano can chat about today, but it can't plan your week. Switch to Claude in Coach AI to see the coach's plan here.", "Open Coach AI", onClaude, soft = true) }
             !hasGoal -> item(key = "goal") { EmptyDay("No plan for this day", "Set a goal and the coach will propose a plan for each week. You can also ask it in the chat.", "Set a goal", onGoal) }
             items.isEmpty() -> item(key = "free") { EmptyDay("Nothing planned", "A free day. Rest, or ask the coach to plan it.", "Plan this day", onPlanDay) }
         }
-        if (!nano && hasGoal && goalKm != null && week != null && !date.isAfter(today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))))
+        if (hasGoal && goalKm != null && week != null && !date.isAfter(today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))))
             item(key = "week") { WeekBar(week.first, week.second, goalKm) }
         item(key = "add") {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

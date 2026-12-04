@@ -57,107 +57,26 @@ import java.util.Locale
 
 /* ---------------- Coach: on or off, and who writes the notes ---------------- */
 
-/** One of the two choices for who writes the notes: a round mark, a name, and one line on what it means. */
-@Composable
-private fun WriterChoice(title: String, sub: String, chosen: Boolean, onClick: () -> Unit) {
-    val line = if (chosen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant
-    Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(CardColor)
-            .border(1.5.dp, line, MaterialTheme.shapes.large).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        RadioButton(selected = chosen, onClick = null, modifier = Modifier.size(22.dp),
-            colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.onSurface))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            Text(sub, style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted)
-        }
-    }
-}
-
 @Composable
 fun CoachAiScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onChanged: () -> Unit, onAdvanced: () -> Unit) {
     val context = LocalContext.current
     var on by remember { mutableStateOf(ClaudeSettings.level(context) != Level.OFF) }
-    var nano by remember { mutableStateOf(ClaudeSettings.nano(context)) }
     var model by remember { mutableStateOf(ClaudeSettings.model(context)) }
     var hasKey by remember { mutableStateOf(ClaudeSettings.hasKey(context)) }
     val keyField = androidx.compose.foundation.text.input.rememberTextFieldState()
     val keyText = keyField.text.toString()
     var menu by remember { mutableStateOf(false) }
-    var nanoState by remember { mutableStateOf<Nano.State?>(null) }
-    LaunchedEffect(nano, on) { if (nano && on) nanoState = Nano.state() }
 
     SubPage("Coach", onBack) {
         item {
             ListGroup {
-                ToggleRow("Coach", if (on) "Writes notes and answers, only when you tap" else "Off. Nothing leaves this phone.", on) { v ->
+                ToggleRow("Coach", if (on) "Claude writes notes and answers, with your own key" else "Off. Nothing leaves this phone.", on) { v ->
                     on = v; ClaudeSettings.setLevel(context, if (v) Level.SUMMARIES else Level.OFF); onChanged()
                 }
             }
         }
         if (!on) return@SubPage
 
-        item { GroupLabel("Who writes your notes") }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                WriterChoice("Claude", "Best notes. Uses your own Claude key, a cent or two a note.", !nano) {
-                    nano = false; ClaudeSettings.setNano(context, false); onChanged()
-                }
-                WriterChoice(Nano.TITLE, "Runs on the phone. Free and private, simpler notes.", nano) {
-                    nano = true; ClaudeSettings.setNano(context, true); onChanged()
-                }
-            }
-        }
-
-        if (nano) {
-            item { GroupLabel(Nano.TITLE) }
-            item {
-                val prog by Nano.progress.collectAsState()
-                val dlError by Nano.downloadError.collectAsState()
-                // Ask the phone again every few seconds while the model is downloading, so the status changes on its own.
-                LaunchedEffect(nanoState, prog) {
-                    while (nanoState == Nano.State.DOWNLOADING || prog != null) {
-                        kotlinx.coroutines.delay(4000)
-                        nanoState = Nano.state()
-                        if (nanoState == Nano.State.READY) onChanged()
-                    }
-                }
-                ListGroup {
-                    val downloading = prog != null || nanoState == Nano.State.DOWNLOADING
-                    ListRow("Status", when {
-                        downloading && prog != null && prog!!.second > 0 ->
-                            "Downloading… %d%% (%.1f of %.1f GB)".format(Locale.ENGLISH, (prog!!.first * 100 / prog!!.second).toInt(),
-                                prog!!.first / 1e9, prog!!.second / 1e9)
-                        downloading -> "Downloading… The phone hasn't said how far along yet."
-                        else -> nanoState?.words ?: "Checking…"
-                    })
-                    if (downloading) {
-                        val p = prog
-                        if (p != null && p.second > 0) PolsoProgress(p.first.toDouble() / p.second, GoodColor, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
-                        else LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp).height(6.dp).clip(CircleShape),
-                            color = GoodColor, trackColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-                    }
-                    dlError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = BadColor, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) }
-                    if (nanoState == Nano.State.DOWNLOADABLE && prog == null) {
-                        RowDivider()
-                        TextButton(onClick = { Nano.startDownload() }, modifier = Modifier.padding(horizontal = 4.dp)) { Text("Download Gemini Nano") }
-                    }
-                    RowDivider()
-                    var tell by remember { mutableStateOf(NanoWatch.notifyOn(context)) }
-                    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
-                        tell = ok; NanoWatch.setNotifyOn(context, ok)
-                    }
-                    ToggleRow("Tell me when it updates", "Polso checks once a day", tell) { v ->
-                        tell = v; NanoWatch.setNotifyOn(context, v)
-                        if (v && androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
-                            android.content.pm.PackageManager.PERMISSION_GRANTED) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                }
-            }
-            item { Hint("It only answers while Polso is open, and reads one week of your data instead of two. The download keeps going if you leave Polso.") }
-        } else {
             item { GroupLabel("Claude") }
             item {
                 ListGroup {
@@ -196,9 +115,9 @@ fun CoachAiScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onChang
                     ListRow("Spent this month", value = "about $" + "%.2f".format(Locale.ENGLISH, ClaudeSettings.spentThisMonth(context)))
                 }
             }
-        }
+        item { Hint("The coach starts from a summary of your data and looks up more on this phone when it needs to, so an answer with lookups or charts costs a little more than a plain one.") }
         item { Spacer(Modifier.height(8.dp)) }
-        item { ListGroup { ListRow("Advanced", if (nano) "Version and phone service" else "Effort and workspace ID", onClick = onAdvanced) } }
+        item { ListGroup { ListRow("Advanced", "Effort and workspace ID", onClick = onAdvanced) } }
     }
 }
 
@@ -207,26 +126,7 @@ fun CoachAiScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onChang
 @Composable
 fun CoachAdvancedScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val nano = ClaudeSettings.nano(context)
-    var version by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(nano) { if (nano && Nano.state() == Nano.State.READY) version = Nano.modelName() }
-
     SubPage("Advanced", onBack) {
-        if (nano) {
-            item { GroupLabel(Nano.TITLE) }
-            item {
-                val aicore = remember { Nano.aicoreVersion(context) }
-                ListGroup {
-                    ListRow("Version", value = version ?: "Not downloaded yet")
-                    RowDivider()
-                    ListRow("Last updated", value = NanoWatch.lastUpdated(context)
-                        ?.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)) ?: "No change seen yet")
-                    RowDivider()
-                    ListRow("Google AICore", "The phone service that runs Gemini Nano", value = aicore?.substringBefore(".release") ?: "not found")
-                }
-            }
-            item { Hint("Gemini Nano is a small AI that runs on the phone. Nothing leaves it and it costs nothing. Its notes are simpler than Claude's.") }
-        } else {
             item { GroupLabel("Claude") }
             item {
                 ListGroup {
@@ -258,6 +158,5 @@ fun CoachAdvancedScreen(onBack: () -> Unit) {
                 }
             }
             item { Hint("The spend is an estimate from what Claude reports. Set a monthly limit in the Claude Console.") }
-        }
     }
 }

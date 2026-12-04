@@ -48,6 +48,20 @@ object Goals {
         g.km?.let { o.put("km", it) }; g.seconds?.let { o.put("seconds", it) }; g.date?.let { o.put("date", it.toString()) }
         p.putString("goal", o.toString()).apply()
     }
+
+    /**
+     * Your goals now live as notes in the Memory tab's "Goals" group, in your own words and for any sport.
+     * These are the notes the coach plans for.
+     */
+    fun notes(c: Context): List<Fact> = Facts.all(c).filter { MemoryGroups.of(it) == MemoryGroup.GOALS }
+
+    /** Once: a goal set on the old Settings › Goal page becomes a Goals note ("from Settings"), and the old goal is cleared. */
+    fun migrate(c: Context) {
+        val g = load(c) ?: return
+        val text = listOf(g.title(), g.note).filter { it.isNotBlank() }.distinct().joinToString(". ")
+        Facts.add(c, text, FactSource.SETTINGS, group = MemoryGroup.GOALS.name)
+        save(c, null)
+    }
 }
 
 /* ---------------- formatting ---------------- */

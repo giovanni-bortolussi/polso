@@ -95,7 +95,7 @@ internal fun bodyChips(days: List<Day>, today: LocalDate): List<Pair<String, Ton
 @Composable
 fun CoachTab(
     days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: Boolean, autoNote: Boolean, draft: MutableState<String?>,
-    onSettings: () -> Unit, onMemory: () -> Unit, onClaude: () -> Unit,
+    onSettings: () -> Unit, onClaude: () -> Unit,
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -129,7 +129,6 @@ fun CoachTab(
         TabHeader("Coach", today.format(longDay)) {
             RoundIconButton(NewChatIcon, "New chat: clear today's chat and write a new brief", { NewChat.start(context, days, today, claudeOn) },
                 enabled = !sending && !noteBusy, tooltip = "New chat")
-            RoundIconButton(BookmarkIcon, "What the coach remembers", onMemory, tooltip = "Coach memory")
             AvatarButton(onSettings)
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),

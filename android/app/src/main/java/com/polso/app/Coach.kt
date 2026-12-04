@@ -168,8 +168,8 @@ If the person tells you something lasting about themselves (an injury, a prefere
 The person is asked before it is saved, so suggest only what is worth keeping for months.
 Only remember what the person says about their life, body or wishes, never data. Never remember runs, sleep, heart rate, breathing, weight, pace, distances, times or anything from the numbers you are given: you see those fresh every time."""
 
-    /** Plans are on with a goal: the coach keeps a plan for the coming days and proposes changes. */
-    fun plansOn(c: Context) = Goals.load(c) != null
+    /** Plans are on with at least one goal (a note in Memory's Goals group): the coach keeps a plan for the coming days and proposes changes. */
+    fun plansOn(c: Context) = Goals.notes(c).isNotEmpty()
 
     private fun planRules(today: LocalDate) = """
 You also keep the person's training plan for the coming days (it is listed below). Today is $today (${today.dayOfWeek.name.lowercase()}).
@@ -195,11 +195,16 @@ The person decides; nothing changes until they accept. Never plan or change a da
         val pr = Profiles.load(c)
         val about = listOfNotNull(pr.age(today)?.let { "age $it" }, pr.heightCm?.let { "height $it cm" })
         if (about.isNotEmpty()) { appendLine("About the person: ${about.joinToString(", ")}."); appendLine() }
-        Goals.load(c)?.let { g -> appendLine(GoalMath.status(g, days, today).forClaude); appendLine() }
+        val goals = Goals.notes(c)
+        if (goals.isNotEmpty()) {
+            appendLine("The person's goals, in their own words:")
+            goals.forEach { appendLine("- ${it.text}") }
+            appendLine()
+        }
         appendLine(Summary.build(Data.db(c), today))
         appendLine()
         appendLine(PlanStore.forCoach(c, days, today))
-        val notes = CoachStore.notes(c)
+        val notes = CoachStore.notes(c).filter { n -> goals.none { it.text == n } }
         appendLine()
         appendLine("What you know about this person from earlier chats:")
         if (notes.isEmpty()) appendLine("- nothing yet") else notes.forEach { appendLine("- $it") }
@@ -241,7 +246,7 @@ The person decides; nothing changes until they accept. Never plan or change a da
             false to (note?.let { "Today's note, already shown to the person: ${it.title}. ${it.today} ${it.week}" } ?: "I have not written today's note yet. Ready to chat."))
         chat.forEach { m -> if (turns.last().first == m.fromMe) turns[turns.lastIndex] = m.fromMe to (turns.last().second + "\n\n" + m.text) else turns += m.fromMe to m.text }
         val a = Claude.run(c, system, turns.map { (me, text) -> Msg(me, listOf(Part.Text(text))) }, tools = true)
-        // Plan lines and proposals: only with a goal. The tags never show in the text.
+        // Plan lines and proposals: only with a goal note. The tags never show in the text.
         val prop = if (plansOn(c)) PlanStore.applyProposeTag(c, a.text) ?: PlanStore.applyPlanTags(c, a.text, "Suggested in today's chat", today) else null
         val (text, fact) = parseReply(PlanStore.strip(a.text))
         val known = CoachStore.notes(c)

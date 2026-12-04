@@ -133,13 +133,12 @@ object Demo {
 
     /** Puts a sample goal, profile, Claude setting, notes and chats in place, so every screen has something to show. */
     fun seed(c: Context, today: LocalDate) {
-        if (Goals.load(c) == null) Goals.save(c, Goal(GoalType.WEEKLY_KM, 25.0, note = "Build up for a half marathon in spring."))
         if (Profiles.load(c).isEmpty) Profiles.save(c, Profile(null, YearMonth.of(1988, 5), 180))
         if (!ClaudeSettings.hasKey(c)) {
             ClaudeSettings.setKey(c, "sk-ant-demo-key-for-screenshots-only")
             ClaudeSettings.setLevel(c, Level.SUMMARIES)
         }
-        Facts.seed(c, listOf("Half marathon in spring, under 1:45", "Knee hurts on long downhills", "Sleeps worse after late dinners", "Prefers running in the morning", "Goes by feel more than by scores"))
+        Facts.seed(c, listOf("Half marathon in spring, under 1:45", "Build up to 25 km a week", "Knee hurts on long downhills", "Sleeps worse after late dinners", "Prefers running in the morning", "Goes by feel more than by scores"))
         // Seeded once a day (and again when these samples change), so the notes always quote this week's sample runs.
         val prefs = c.getSharedPreferences("demo", Context.MODE_PRIVATE)
         val mark = "$today/4"

@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-/** Settings › WHOOP: your own WHOOP app's ID and secret, sign in once, and a test read. */
+/** Settings › WHOOP: your own WHOOP app's ID and secret, sign in once, and one "Check connection" button. */
 @Composable
 fun WhoopScreen(signInNote: String?, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -40,7 +40,8 @@ fun WhoopScreen(signInNote: String?, onBack: () -> Unit) {
     val signedIn = remember(version, signInNote) { Whoop.signedIn(context) }
     var id by remember { mutableStateOf(Whoop.clientId(context)) }
     var secret by remember { mutableStateOf("") }
-    var syncing by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    var check by remember { mutableStateOf<List<String>?>(null) }
     var copied by remember { mutableStateOf(false) }
 
     SubPage("WHOOP", onBack) {
@@ -97,43 +98,22 @@ fun WhoopScreen(signInNote: String?, onBack: () -> Unit) {
             }
         }
 
-        if (signedIn || WhoopStore.load(context).sleeps.isNotEmpty()) {
-            item { GroupLabel("3. Saved on this phone") }
+        if (hasApp) {
+            item { GroupLabel("3. Connection") }
             item {
                 val d = remember(version, signInNote) { WhoopStore.load(context) }
-                val last = remember(version, signInNote) { WhoopSync.lastOk(context) }
-                val err = remember(version, signInNote) { WhoopSync.lastError(context) }
-                val latest = remember(version, signInNote) { Whoop.latest(context) }
-                ListGroup {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("${d.nights} nights, ${d.cycles.size} days and ${d.workouts.size} workouts, encrypted on this phone.",
-                            style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
-                        Text(when {
-                            syncing -> "Updating from WHOOP…"
-                            err != null -> "Last update failed: $err"
-                            last > 0 -> "Updated " + java.time.Instant.ofEpochMilli(last).atZone(java.time.ZoneId.systemDefault())
-                                .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ENGLISH)) +
-                                ". Polso updates when you open it and before the morning note."
-                            else -> "Not updated yet."
-                        }, style = MaterialTheme.typography.labelMedium, color = if (err != null && !syncing) BadColor else Muted, modifier = Modifier.padding(top = 4.dp))
-                        if (signedIn) FilledTonalButton(onClick = {
-                            syncing = true
-                            scope.launch { WhoopSync.maybe(context, force = true); syncing = false; version++ }
-                        }, enabled = !syncing, modifier = Modifier.padding(top = 8.dp)) { Text(if (syncing) "Updating…" else "Update now") }
-                    }
-                    latest.forEach { c ->
-                        RowDivider()
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                            Text(c.title, style = MaterialTheme.typography.labelMedium, color = Muted)
-                            Text(c.text, style = MaterialTheme.typography.bodyLarge, lineHeight = 21.sp)
-                        }
-                    }
-                }
+                ConnectionStatus(
+                    saved = if (d.nights > 0) "${d.nights} nights, ${d.cycles.size} days and ${d.workouts.size} workouts saved on this phone." else null,
+                    lastOk = remember(version, signInNote) { WhoopSync.lastOk(context) },
+                    lastError = remember(version, signInNote) { WhoopSync.lastError(context) },
+                    checking = checking, result = check,
+                    onCheck = { checking = true; check = null; scope.launch { check = ConnectionCheck.whoop(context); checking = false; version++ } },
+                )
             }
         }
 
         if (hasApp) item {
-            TextButton(onClick = { Whoop.signOut(context, app = true); id = ""; version++ }) { Text("Remove WHOOP and its saved data from Polso", color = BadColor) }
+            TextButton(onClick = { Whoop.signOut(context, app = true); id = ""; check = null; version++ }) { Text("Remove WHOOP and its saved data from Polso", color = BadColor) }
         }
     }
 }

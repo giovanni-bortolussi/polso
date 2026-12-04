@@ -48,9 +48,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 
-/* ---------------- the new home: three tabs (Coach, Schedule, Trends) with a bottom bar ---------------- */
+/* ---------------- the new home: four tabs (Coach, Schedule, Trends, Memory) with a bottom bar ---------------- */
 
-enum class HomeTab(val label: String) { COACH("Coach"), SCHEDULE("Schedule"), TRENDS("Trends") }
+enum class HomeTab(val label: String) { COACH("Coach"), SCHEDULE("Schedule"), TRENDS("Trends"), MEMORY("Memory") }
 
 /** Claude's terracotta, for the coach's pill, the send button, today in Schedule and the plan's dashed edge. */
 internal val ClaudeOrange = Color(0xFFC15F3C)
@@ -151,7 +151,7 @@ internal fun SmallHeader(title: String, onBack: () -> Unit) {
 }
 
 /**
- * The three tabs and the bar under them. Settings opens from the avatar on each tab. [draft] is a question another tab
+ * The four tabs and the bar under them. Settings opens from the avatar on each tab. [draft] is a question another tab
  * put in the Coach's Ask field ("Ask coach about this run"): the Coach tab takes it, then clears it.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -159,19 +159,20 @@ internal fun SmallHeader(title: String, onBack: () -> Unit) {
 fun HomeScreen(
     tab: HomeTab, onTab: (HomeTab) -> Unit, draft: MutableState<String?>,
     days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: Boolean, autoNote: Boolean,
-    onSettings: () -> Unit, onMemory: () -> Unit, onClaude: () -> Unit, onTrend: (TrendMetric) -> Unit,
+    onSettings: () -> Unit, onClaude: () -> Unit, onTrend: (TrendMetric) -> Unit,
     trendRange: TrendRange, onTrendRange: (TrendRange) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    // Back on Schedule or Trends goes to Coach first, then leaves the app.
+    // Back on Schedule, Trends or Memory goes to Coach first, then leaves the app.
     androidx.activity.compose.BackHandler(enabled = LocalPageOnTop.current && tab != HomeTab.COACH) { onTab(HomeTab.COACH) }
     fun ask(text: String) { draft.value = text; onTab(HomeTab.COACH) }
     Column(Modifier.fillMaxSize().background(cs.background)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
-                HomeTab.COACH -> CoachTab(days, today, claudeOn, askFocus, autoNote, draft, onSettings = onSettings, onMemory = onMemory, onClaude = onClaude)
-                HomeTab.SCHEDULE -> ScheduleTab(days, today, onSettings = onSettings, onAsk = ::ask)
+                HomeTab.COACH -> CoachTab(days, today, claudeOn, askFocus, autoNote, draft, onSettings = onSettings, onClaude = onClaude)
+                HomeTab.SCHEDULE -> ScheduleTab(days, today, onSettings = onSettings, onAsk = ::ask, onMemory = { onTab(HomeTab.MEMORY) })
                 HomeTab.TRENDS -> TrendsTab(days, today, trendRange, onTrendRange, onSettings = onSettings, onOpen = onTrend)
+                HomeTab.MEMORY -> MemoryTab(today, onSettings = onSettings)
             }
         }
         // The bar steps aside while the keyboard is up, so the Ask field sits right on the keyboard.
@@ -180,7 +181,7 @@ fun HomeScreen(
                 val on = t == tab
                 NavigationBarItem(
                     selected = on, onClick = { onTab(t) },
-                    icon = { Icon(when (t) { HomeTab.COACH -> ChatIcon; HomeTab.SCHEDULE -> CalendarIcon; HomeTab.TRENDS -> TrendLineIcon }, contentDescription = null, modifier = Modifier.size(22.dp)) },
+                    icon = { Icon(when (t) { HomeTab.COACH -> ChatIcon; HomeTab.SCHEDULE -> CalendarIcon; HomeTab.TRENDS -> TrendLineIcon; HomeTab.MEMORY -> BookmarkIcon }, contentDescription = null, modifier = Modifier.size(22.dp)) },
                     label = { Text(t.label, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium) },
                     colors = NavigationBarItemDefaults.colors(
                         indicatorColor = cs.primary, selectedIconColor = cs.onPrimary, selectedTextColor = cs.onSurface,

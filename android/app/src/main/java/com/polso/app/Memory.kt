@@ -19,6 +19,8 @@ import java.util.UUID
 object FactSource {
     const val YOU = "you"
     const val EARLIER = "earlier"
+    /** Moved over from the old Settings › Goal page. */
+    const val SETTINGS = "settings"
 }
 
 /** One lasting fact the coach keeps, e.g. "Knee hurts on long downhills". [added] is null for facts kept before Polso noted dates. */
@@ -77,6 +79,12 @@ object Facts {
         log(c, FactChange(LocalDateTime.now(), "edited", t, old.text, FactSource.YOU))
     }
 
+    /** Moves a fact to another group on the Memory tab. */
+    fun regroup(c: Context, id: String, group: String) {
+        val list = all(c); if (list.none { it.id == id }) return
+        save(c, list.map { if (it.id == id) it.copy(group = group) else it })
+    }
+
     fun delete(c: Context, id: String) {
         val list = all(c); val old = list.firstOrNull { it.id == id } ?: return
         save(c, list.filter { it.id != id })
@@ -96,10 +104,11 @@ object Facts {
     fun sourceText(f: Fact): String = when (f.source) {
         FactSource.YOU -> "You added it"
         FactSource.EARLIER -> "Kept from earlier chats"
+        FactSource.SETTINGS -> "Moved from Settings"
         else -> modelName(f.source) + (f.chatDay?.let { " from the chat on ${it.format(day)}" } ?: " from a chat")
     }
 
-    fun byText(by: String): String = when (by) { FactSource.YOU -> "You"; FactSource.EARLIER -> "Earlier"; else -> modelName(by) }
+    fun byText(by: String): String = when (by) { FactSource.YOU -> "You"; FactSource.EARLIER -> "Earlier"; FactSource.SETTINGS -> "Settings"; else -> modelName(by) }
 
     private fun modelName(m: String) = if (m == OLD_NANO || m.startsWith("Claude")) m else "Claude $m"
 

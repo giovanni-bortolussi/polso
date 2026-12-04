@@ -124,15 +124,16 @@ enum class Tab(val label: String) { COACH("Coach") }
 /** What the tabs share across pages: the tab shown, a question for the coach, and the Trends range. */
 class HomeState(val tab: HomeTab, val onTab: (HomeTab) -> Unit, val draft: androidx.compose.runtime.MutableState<String?>, val range: TrendRange, val onRange: (TrendRange) -> Unit)
 
-/** The tab an intent asks for ("tab" extra: COACH, SCHEDULE or TRENDS). */
+/** The tab an intent asks for ("tab" extra: COACH, SCHEDULE, TRENDS or MEMORY). */
 private fun tabFrom(i: Intent?): HomeTab? = i?.getStringExtra("tab")?.let { t -> HomeTab.entries.firstOrNull { it.name.equals(t, true) } }
 
 /* ---------------- moving between pages ---------------- */
 
 /**
  * Polso's pages as a stack: Coach at the bottom, each page opened on top of the one it was opened from.
- * Keys: "coach", "settings", "claude", "goal", "profile",
- * and the smaller pages "knows", "data", "sees", "requests", "advanced", "morning", "privacy", "whoop", "garmin".
+ * Keys: "home" (the tabs), "settings", "claude", "profile", "trend:NAME",
+ * and the smaller pages "data", "lookups", "sees", "requests", "advanced", "privacy", "whoop", "garmin".
+ * ("coach", "goal" and "morning" are the old pages, no longer opened from Settings.)
  */
 private fun startStack(launch: Intent?): List<String> = buildList {
     add("home")
@@ -140,7 +141,8 @@ private fun startStack(launch: Intent?): List<String> = buildList {
     when {
         page == null -> {}
         page == "settings" -> add("settings")
-        page in setOf("claude", "goal", "profile", "data", "whoop", "garmin") -> { add("settings"); add(page) }
+        page in setOf("claude", "profile", "whoop", "garmin") -> { add("settings"); add(page) }
+        page == "data" -> { add("settings"); add("privacy"); add("data") }
     }
     // Back from signing in to WHOOP in the browser.
     if (Whoop.isCallback(launch?.data)) { add("settings"); add("whoop") }
@@ -207,6 +209,8 @@ private fun PolsoApp(launch: Intent?) {
 
     suspend fun reload() {
         val t = LocalDate.now()
+        // A goal from the old Settings › Goal page becomes a note in Memory's Goals group, once.
+        Goals.migrate(context)
         if (demo) {
             // Sample records, built off the main thread, then used by every screen and by the coach's lookups.
             val sample = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -410,10 +414,9 @@ private fun Page(
     when (key) {
         "home" -> HomeScreen(
             home.tab, home.onTab, home.draft, days, today, claudeOn, askFocus, autoNote,
-            onSettings = { go("settings") }, onMemory = { go("memory") }, onClaude = { go("settings", "claude") },
+            onSettings = { go("settings") }, onClaude = { go("settings", "claude") },
             onTrend = { go("trend:" + it.name) }, trendRange = home.range, onTrendRange = home.onRange,
         )
-        "memory" -> MemoryPage(today, onBack = back, onGoal = { go("settings", "goal") })
         "coach" -> CoachScreen(
             days, today, claudeOn, askFocus, autoNote,
             onSettings = { go("settings") },
@@ -422,15 +425,14 @@ private fun Page(
             onSources = { go("settings") },
         )
         "settings" -> SettingsScreen(
-            days, today, goal, profile,
-            onBack = back, onGoal = { go("goal") }, onProfile = { go("profile") }, onCoach = { go("claude") },
-            onMorning = { go("morning") }, onKnows = { go("knows") }, onData = { go("data") }, onWhoop = { go("whoop") }, onGarmin = { go("garmin") },
+            today, profile,
+            onBack = back, onProfile = { go("profile") }, onCoach = { go("claude") },
+            onWhoop = { go("whoop") }, onGarmin = { go("garmin") },
             updated = updated, refreshing = loading, onRefresh = onRefresh, onPrivacy = { go("privacy") },
         )
         "claude" -> CoachAiScreen(days, today, onBack = back, onChanged = onCoachChanged, onAdvanced = { go("advanced") })
         "goal" -> GoalScreen(days, today, onBack = back, onSaved = onGoalSaved)
         "profile" -> ProfileScreen(days, onBack = back, onSaved = onProfileSaved)
-        "knows" -> KnowsScreen(onBack = back)
         "data" -> DataScreen(onBack = back)
         "whoop" -> WhoopScreen(whoopNote.value, onBack = back)
         "garmin" -> GarminScreen(onBack = back)
@@ -438,6 +440,7 @@ private fun Page(
         "requests" -> RequestsScreen(onBack = back)
         "advanced" -> CoachAdvancedScreen(onBack = back)
         "morning" -> MorningScreen(onBack = back, onCoach = { swapTop("claude") })
-        "privacy" -> PrivacyScreen(onBack = back, onSees = { go("sees") }, onRequests = { go("requests") }, onData = { go("data") })
+        "privacy" -> PrivacyScreen(onBack = back, onSees = { go("sees") }, onRequests = { go("requests") }, onData = { go("data") }, onLookups = { go("lookups") })
+        "lookups" -> LookupsScreen(onBack = back)
     }
 }

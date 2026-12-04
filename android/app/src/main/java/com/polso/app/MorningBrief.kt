@@ -300,6 +300,29 @@ fun MorningSettings() {
     }
 }
 
+/**
+ * The Morning note switch on Settings: on or off, nothing else. The timing stays as it was behind it
+ * (between 7 and 10, once last night's sleep is in). Turning it on also turns on its notification and asks Android once.
+ */
+@Composable
+fun MorningToggle() {
+    val context = LocalContext.current
+    val coachOn = ClaudeSettings.coachOn(context)
+    var on by remember { mutableStateOf(MorningBrief.on(context)) }
+    val ask = rememberMorningAsk { on = MorningBrief.on(context) }
+    val sub = if (coachOn) "A short note from the coach when your night's sleep arrives from WHOOP." else "Needs the coach. Turn it on above."
+    ListRow("Morning note", sub, onClick = if (coachOn) ({ if (on) { on = false; MorningBrief.setOn(context, false) } else { on = true; ask() } }) else null) {
+        androidx.compose.material3.Switch(
+            checked = on && coachOn, enabled = coachOn,
+            onCheckedChange = { v -> if (v) { on = true; ask() } else { on = false; MorningBrief.setOn(context, false) } },
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedTrackColor = MaterialTheme.colorScheme.primary, checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedBorderColor = MaterialTheme.colorScheme.primary,
+            ),
+        )
+    }
+}
+
 /** Settings › Morning note. Stays reachable when the coach is off, and says why it can't be turned on. */
 @Composable
 fun MorningScreen(onBack: () -> Unit, onCoach: () -> Unit) {

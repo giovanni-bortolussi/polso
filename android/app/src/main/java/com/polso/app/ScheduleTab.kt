@@ -234,10 +234,12 @@ object Schedule {
 }
 
 @Composable
-fun ScheduleTab(days: List<Day>, today: LocalDate, onSettings: () -> Unit, onAsk: (String) -> Unit) {
+fun ScheduleTab(days: List<Day>, today: LocalDate, onSettings: () -> Unit, onAsk: (String) -> Unit, onMemory: () -> Unit) {
     val context = LocalContext.current
     val version by CoachJobs.version.collectAsState()
     val rows = remember(days, today, version) { Schedule.rows(context, days, today) }
+    /** The coach plans only around a goal: without one, the button points to Memory, where goals live. */
+    val hasGoal = remember(version) { Coach.plansOn(context) }
     val todayIndex = rows.indexOfFirst { it is SchedRow.DayRow && it.date == today }.coerceAtLeast(0)
     val list = remember { LazyListState(firstVisibleItemIndex = (todayIndex - 1).coerceAtLeast(0)) }
     val scope = rememberCoroutineScope()
@@ -262,6 +264,8 @@ fun ScheduleTab(days: List<Day>, today: LocalDate, onSettings: () -> Unit, onAsk
                 AvatarButton(onSettings)
             }
             Legend()
+            if (!hasGoal) Text("Add a goal in Memory and the coach plans your coming days.", fontSize = 12.sp, color = Muted,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp))
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(start = 8.dp, end = 12.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(rows, key = { r -> when (r) { is SchedRow.Week -> "w${r.start}"; is SchedRow.DayRow -> "d${r.date}" } }) { r ->
@@ -274,8 +278,9 @@ fun ScheduleTab(days: List<Day>, today: LocalDate, onSettings: () -> Unit, onAsk
             }
         }
         ExtendedFloatingActionButton(
-            onClick = { onAsk("Plan my coming days with me.") }, containerColor = ClaudeOrange, contentColor = Color.White,
-            icon = { Icon(ChatIcon, contentDescription = null, modifier = Modifier.size(20.dp)) }, text = { Text("Plan with coach", fontWeight = FontWeight.SemiBold) },
+            onClick = { if (hasGoal) onAsk("Plan my coming days with me.") else onMemory() }, containerColor = ClaudeOrange, contentColor = Color.White,
+            icon = { Icon(if (hasGoal) ChatIcon else PlusIcon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+            text = { Text(if (hasGoal) "Plan with coach" else "Add a goal", fontWeight = FontWeight.SemiBold) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
         )
     }

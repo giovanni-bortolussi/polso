@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">Readiness, numbers outside your normal, your goal and Claude\'s latest brief.</string>
+    <string name="app_name">Polso</string>
+    <string name="widget_description">Your WHOOP recovery for the last 7 days, and what is planned today and tomorrow.</string>
 </resources>

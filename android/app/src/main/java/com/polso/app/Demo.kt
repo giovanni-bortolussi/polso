@@ -68,7 +68,7 @@ object Demo {
                     .put("respiratory_rate", 14.5 + 0.15 * sin(k * 0.7) + tired * 0.06).put("sleep_performance_percentage", 86.0 - tired)
                     .put("sleep_consistency_percentage", 74.0).put("sleep_efficiency_percentage", 93.0))
             recs += JSONObject().put("sleep_id", "s$back").put("score_state", "SCORED").put("score", JSONObject()
-                .put("recovery_score", (66 + 14 * sin(k * 0.9) - tired * 2).toInt()).put("resting_heart_rate", (52.0 + 1.2 * sin(k * 0.9) + tired * 0.2).toInt())
+                .put("recovery_score", if (back < 7) listOf(41, 82, 45, 69, 71, 28, 66)[back] else (66 + 14 * sin(k * 0.9) - tired * 2).toInt()).put("resting_heart_rate", (52.0 + 1.2 * sin(k * 0.9) + tired * 0.2).toInt())
                 .put("hrv_rmssd_milli", 62.0 + 6 * sin(k * 0.6) - tired * 0.8 + (269 - back) * 0.02).put("spo2_percentage", 96.4 + 0.4 * sin(k * 1.1)).put("skin_temp_celsius", 33.4))
             val run = back % 3 == 1
             cycles += JSONObject().put("id", 5000 + back).put("start", inst(bed).toString()).put("timezone_offset", offset(bed)).put("score_state", "SCORED")

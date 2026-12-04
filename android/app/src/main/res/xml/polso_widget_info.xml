@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One size only: 4 × 2. Recovery this week on the left, today and tomorrow on the right. -->
+<!-- One size only: 4 × 2. Recovery and last night on top; today, tomorrow and the week below. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
     android:previewImage="@drawable/widget_preview"

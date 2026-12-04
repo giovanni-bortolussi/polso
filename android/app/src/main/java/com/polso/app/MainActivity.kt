@@ -132,7 +132,7 @@ private fun tabFrom(i: Intent?): HomeTab? = i?.getStringExtra("tab")?.let { t ->
 /**
  * Polso's pages as a stack: Coach at the bottom, each page opened on top of the one it was opened from.
  * Keys: "home" (the tabs), "settings", "claude", "profile", "trend:NAME",
- * and the smaller pages "data", "lookups", "sees", "requests", "advanced", "privacy", "whoop", "garmin".
+ * and the smaller pages "notifications", "data", "lookups", "sees", "requests", "advanced", "privacy", "whoop", "garmin".
  * ("coach", "goal" and "morning" are the old pages, no longer opened from Settings.)
  */
 private fun startStack(launch: Intent?): List<String> = buildList {
@@ -426,7 +426,7 @@ private fun Page(
         )
         "settings" -> SettingsScreen(
             today, profile,
-            onBack = back, onProfile = { go("profile") }, onCoach = { go("claude") },
+            onBack = back, onProfile = { go("profile") }, onCoach = { go("claude") }, onNotifications = { go("notifications") },
             onWhoop = { go("whoop") }, onGarmin = { go("garmin") },
             updated = updated, refreshing = loading, onRefresh = onRefresh, onPrivacy = { go("privacy") },
         )
@@ -442,5 +442,6 @@ private fun Page(
         "morning" -> MorningScreen(onBack = back, onCoach = { swapTop("claude") })
         "privacy" -> PrivacyScreen(onBack = back, onSees = { go("sees") }, onRequests = { go("requests") }, onData = { go("data") }, onLookups = { go("lookups") })
         "lookups" -> LookupsScreen(onBack = back)
+        "notifications" -> NotificationsScreen(onBack = back)
     }
 }

@@ -84,7 +84,7 @@ private fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n =
 @Composable
 fun SettingsScreen(
     today: LocalDate, profile: Profile,
-    onBack: () -> Unit, onProfile: () -> Unit, onCoach: () -> Unit,
+    onBack: () -> Unit, onProfile: () -> Unit, onCoach: () -> Unit, onNotifications: () -> Unit,
     onWhoop: () -> Unit, onGarmin: () -> Unit, updated: String?, refreshing: Boolean, onRefresh: () -> Unit, onPrivacy: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -106,6 +106,11 @@ fun SettingsScreen(
                 ListRow("Coach", value = coachValue, onClick = onCoach)
                 RowDivider()
                 MorningToggle()
+                RowDivider()
+                // Looked at again each time Settings is back on top (after the Notifications page or Android's settings).
+                val onTop = LocalPageOnTop.current
+                val notes = remember(onTop) { notificationsValue(context) }
+                ListRow("Notifications", value = notes, onClick = onNotifications)
             }
         }
         item { GroupLabel("Connections") }

@@ -161,7 +161,7 @@ fun CoachTab(
                 }
             }
             day.chat.forEachIndexed { i, m ->
-                item(key = "m$i-${m.at}") { ChatBubble(m, onFact = { ok -> CoachJobs.fact(context, today, i, ok) }) }
+                item(key = "m$i-${m.at}") { ChatBubble(m, day.note?.state, onFact = { ok -> CoachJobs.fact(context, today, i, ok) }) }
             }
             if (sending) item(key = "typing") { Box(Modifier.fillMaxWidth()) { Typing() } }
             sendError?.let { item(key = "err") { Text(it, color = WarnText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth()) } }
@@ -198,7 +198,8 @@ private fun BodyChips(chips: List<Pair<String, Tone>>) {
 @Composable
 private fun BriefCard(n: CoachNote, chips: List<Pair<String, Tone>>, busy: Boolean, error: String?) {
     val context = LocalContext.current
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(CardColor).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // In the colours of how rested you look today, as before: mint to sky when fresh, peach to rose when tired, sky to lilac otherwise.
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(stateBrush(n.state)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (ClaudeSettings.noCredit(context) && n.model != OLD_NANO) NoCreditBanner()
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ClaudePill()
@@ -213,9 +214,9 @@ private fun BriefCard(n: CoachNote, chips: List<Pair<String, Tone>>, busy: Boole
     }
 }
 
-/** Your words in a dark bubble on the right; the coach's in a white one on the left, with its charts and "Remember this?". */
+/** Your words in a dark bubble on the right; the coach's on the left in the colours of today's brief, with its charts and "Remember this?". */
 @Composable
-private fun ChatBubble(m: ChatMsg, onFact: (Boolean) -> Unit) {
+private fun ChatBubble(m: ChatMsg, state: String?, onFact: (Boolean) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val width = LocalConfiguration.current.screenWidthDp.dp - 32.dp
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.fromMe) Alignment.End else Alignment.Start) {
@@ -224,7 +225,7 @@ private fun ChatBubble(m: ChatMsg, onFact: (Boolean) -> Unit) {
                 modifier = Modifier.widthIn(max = width * 0.78f).clip(RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp)).background(cs.primary).padding(horizontal = 16.dp, vertical = 12.dp))
             return@Column
         }
-        Column(Modifier.widthIn(max = if (m.charts.isNotEmpty() || m.proposal != null) width else width * 0.88f).clip(RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp)).background(CardColor)
+        Column(Modifier.widthIn(max = if (m.charts.isNotEmpty() || m.proposal != null) width else width * 0.88f).clip(RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp)).background(stateBrush(state))
             .padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(m.text, fontSize = 14.sp, lineHeight = 21.sp, color = cs.onSurface)
             m.charts.forEach { chart -> Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(cs.surfaceContainer).padding(12.dp)) { ChartView(chart) } }

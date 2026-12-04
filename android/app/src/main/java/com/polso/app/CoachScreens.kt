@@ -117,7 +117,7 @@ fun keyColor(@Suppress("UNUSED_PARAMETER") key: String? = null): Color = GoodCol
 
 /** The note's colours by how rested you look, like a mood: rested = mint, steady = sky, tired = peach to rose. */
 @Composable
-private fun stateBrush(state: String): androidx.compose.ui.graphics.Brush {
+internal fun stateBrush(state: String?): androidx.compose.ui.graphics.Brush {
     val dark = isDark()
     val (a, b) = when (state) {
         "fresh" -> if (dark) 0xFF15372D to 0xFF173A40 else 0xFFD9F5E6 to 0xFFE3F1F6

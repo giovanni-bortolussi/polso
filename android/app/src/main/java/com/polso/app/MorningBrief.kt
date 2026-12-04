@@ -85,6 +85,9 @@ object MorningBrief {
     fun planNotifyOn(c: Context) = p(c).getBoolean("notify_plan", p(c).getBoolean("notify", true))
     fun setNoteNotifyOn(c: Context, v: Boolean) = p(c).edit().putBoolean("notify_note", v).apply()
     fun setPlanNotifyOn(c: Context, v: Boolean) = p(c).edit().putBoolean("notify_plan", v).apply()
+    /** "Your coach answered", when an answer finishes while you're in another app. On by default. */
+    fun answerNotifyOn(c: Context) = p(c).getBoolean("notify_answer", true)
+    fun setAnswerNotifyOn(c: Context, v: Boolean) = p(c).edit().putBoolean("notify_answer", v).apply()
     /** Either kind is on. */
     fun notifyOn(c: Context) = noteNotifyOn(c) || planNotifyOn(c)
     /** Both kinds at once, as the Morning note switch and the Coach invite do. */
@@ -337,8 +340,8 @@ fun MorningToggle() {
 /** "On", "Off" or "Some": the Notifications row on Settings. */
 fun notificationsValue(c: Context): String {
     if (!MorningBrief.canNotify(c)) return "Off"
-    val n = MorningBrief.noteNotifyOn(c); val pl = MorningBrief.planNotifyOn(c)
-    return when { n && pl -> "On"; n || pl -> "Some"; else -> "Off" }
+    val on = listOf(MorningBrief.noteNotifyOn(c), MorningBrief.planNotifyOn(c), MorningBrief.answerNotifyOn(c)).count { it }
+    return when (on) { 3 -> "On"; 0 -> "Off"; else -> "Some" }
 }
 
 /** Settings › Notifications: a switch for each kind, and what to do when Android blocks them all. */
@@ -348,13 +351,14 @@ fun NotificationsScreen(onBack: () -> Unit) {
     var allowed by remember { mutableStateOf(MorningBrief.canNotify(context)) }
     var note by remember { mutableStateOf(MorningBrief.noteNotifyOn(context)) }
     var plan by remember { mutableStateOf(MorningBrief.planNotifyOn(context)) }
+    var answer by remember { mutableStateOf(MorningBrief.answerNotifyOn(context)) }
     // Back from Android's settings: look again.
     LifecycleResumeEffect(Unit) { allowed = MorningBrief.canNotify(context); onPauseOrDispose { } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> allowed = ok }
     fun askOnce() { if (Build.VERSION.SDK_INT >= 33 && !MorningBrief.canNotify(context)) ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
     val morningOn = MorningBrief.on(context) && ClaudeSettings.coachOn(context)
     SubPage("Notifications", onBack) {
-        item { Hint("Polso only notifies you about the coach's morning note and your plan. Nothing else.") }
+        item { Hint("Polso only notifies you about the coach: its morning note, your plan and its answers. Nothing else.") }
         if (!allowed) item {
             ListGroup {
                 ListRow("Android has blocked Polso's notifications", "Turn them on for Polso in Android's settings, then come back.")
@@ -376,9 +380,13 @@ fun NotificationsScreen(onBack: () -> Unit) {
                 ToggleRow("Plan changes", "When the coach plans or wants to change your coming days.", plan && allowed) { v ->
                     plan = v; MorningBrief.setPlanNotifyOn(context, v); if (v) askOnce()
                 }
+                RowDivider()
+                ToggleRow("Coach answers", "When the coach finishes an answer while you're in another app.", answer && allowed) { v ->
+                    answer = v; MorningBrief.setAnswerNotifyOn(context, v); if (v) askOnce()
+                }
             }
         }
-        if (!morningOn) item { Hint("The morning note is off, so the coach writes nothing by itself and there is nothing to notify. Turn it on in Settings.") }
+        if (!morningOn) item { Hint("The morning note is off, so the coach writes no note or plan by itself. Turn it on in Settings.") }
     }
 }
 

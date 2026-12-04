@@ -322,16 +322,44 @@ object CoachJobs {
     /** Asks again for an answer to your last message. */
     fun retry(context: Context, days: List<Day>, today: LocalDate) { if (!sending.value) answer(context.applicationContext, days, today) }
 
-    private fun answer(c: Context, days: List<Day>, today: LocalDate) {
-        sending.value = true; sendError.value = null
-        scope.launch {
-            try {
-                val d = CoachStore.day(c, today)
-                val r = Coach.reply(c, days, today, d.note, d.chat)
-                CoachStore.update(c, today) { it.copy(chat = it.chat + r) }; version.value++
-            } catch (e: Exception) { sendError.value = Claude.explain(e, c) }
-            sending.value = false
-        }
+    /** An answer to scroll to, from its notification. */
+    val showAnswer = MutableStateFlow<java.time.LocalDateTime?>(null)
+
+    /** The days the screen has loaded, so the answer job needn't read them again. */
+    @Volatile var days: List<Day>? = null
+    /** The last answer failed while Polso was in another app. */
+    private var failedAway = false
+    /** The question already asked again by itself once, on coming back. */
+    private var retriedFor: java.time.LocalDateTime? = null
+
+    /** The answer runs as a job that keeps going when you leave Polso: see [CoachAnswers]. */
+    private fun answer(c: Context, days: List<Day>?, today: LocalDate) {
+        sending.value = true; sendError.value = null; failedAway = false
+        if (days != null) this.days = days
+        CoachAnswers.start(c, today)
+    }
+
+    internal fun failed(c: Context, e: Exception) {
+        android.util.Log.w("PolsoCoach", "answer failed", e)
+        sendError.value = Claude.explain(e, c)
+        failedAway = !AppVisible.now
+    }
+
+    /**
+     * Polso is back on screen. A question from the last half hour still without an answer, because it failed while you were
+     * away or Polso was closed meanwhile, is asked again once by itself. An error you saw happen stays, with its Ask again button.
+     */
+    fun resumed(context: Context) {
+        val c = context.applicationContext
+        CoachAnswers.clear(c)
+        if (sending.value) return
+        val today = LocalDate.now()
+        val last = CoachStore.day(c, today).chat.lastOrNull() ?: return
+        val at = last.at ?: return
+        if (!last.fromMe || at == retriedFor || at.isBefore(java.time.LocalDateTime.now().minusMinutes(30))) return
+        if (sendError.value != null && !failedAway) return
+        retriedFor = at
+        answer(c, null, today)
     }
 
     /** Your answer to "Remember this?" under a coach message: OK saves the fact to what the coach knows, No drops it. */

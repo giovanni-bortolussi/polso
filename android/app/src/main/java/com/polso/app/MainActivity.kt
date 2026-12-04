@@ -90,6 +90,9 @@ class MainActivity : ComponentActivity() {
         opened.value = intent
     }
 
+    override fun onStart() { super.onStart(); AppVisible.now = true }
+    override fun onStop() { super.onStop(); AppVisible.now = false }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         opened.value = intent
@@ -166,7 +169,7 @@ private fun PolsoApp(launch: Intent?) {
     /** The intent Polso was first started with; later ones (widget, notifications) arrive as [launch]. */
     val first = remember { launch }
     /** Sample-data mode for screenshots: started with the "demo" extra, never by a normal tap. */
-    val demo = remember { first?.getBooleanExtra("demo", false) == true && Demo.allowed(context) }
+    val demo = remember { (first?.getBooleanExtra("demo", false) == true && Demo.allowed(context)).also { if (it) Demo.slowSeconds = first?.getIntExtra("slow", 0) ?: 0 } }
     /** Opened from the widget's "Ask your coach": Coach tab with the keyboard up. */
     val askFocus = remember(launch) { launch?.getBooleanExtra("ask", false) == true }
     /** Opened from a "your note is waiting" notification: write today's note straight away. */
@@ -188,6 +191,11 @@ private fun PolsoApp(launch: Intent?) {
             if (stack.toList() != want) { stack.clear(); stack.addAll(want) }
             tabFrom(launch)?.let { tab = it }
             if (launch.getBooleanExtra("ask", false) || launch.getBooleanExtra("brief", false)) tab = HomeTab.COACH
+        }
+        // From a "Your coach answered" notification: Coach, scrolled to that answer.
+        launch?.getStringExtra("answer")?.let { a ->
+            launch.removeExtra("answer")
+            runCatching { java.time.LocalDateTime.parse(a) }.getOrNull()?.let { CoachJobs.showAnswer.value = it }
         }
         // Finish the WHOOP sign-in once, then forget the link so turning the phone doesn't try it again.
         launch?.data?.takeIf { Whoop.isCallback(it) }?.let { uri ->
@@ -241,6 +249,8 @@ private fun PolsoApp(launch: Intent?) {
             runCatching { WidgetData.publishPreview(context) }
             if (!demo) MorningBrief.schedule(context)
             reload()
+            // An answer that failed while you were away is asked again, once (after the reload, so it has your days).
+            CoachJobs.resumed(context)
             // New nights, recoveries and workouts from WHOOP, at most every 15 minutes.
             if (!demo) {
                 val before = WhoopSync.lastOk(context)

@@ -35,6 +35,9 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -127,8 +130,36 @@ fun CoachTab(
         draft.value?.let { field.setTextAndPlaceCursorAtEnd(it); draft.value = null; if (claudeOn) runCatching { focus.requestFocus() } }
     }
     val firstSize = remember { day.chat.size }
+    /**
+     * Keep the latest message in view while you're at the bottom: after you send, while the keyboard goes down and the bottom
+     * bar comes back (the list gets taller in steps), when the typing dots appear and when the answer arrives. Scrolling up
+     * yourself stops it; coming back to the bottom starts it again.
+     */
+    val follow = remember { mutableStateOf(false) }
+    val dragged by list.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(dragged) { if (dragged) follow.value = false }
+    LaunchedEffect(list) {
+        snapshotFlow { !list.canScrollForward && !list.isScrollInProgress }.collect { if (it) follow.value = true }
+    }
+    LaunchedEffect(list) {
+        snapshotFlow {
+            val l = list.layoutInfo
+            listOf(l.viewportSize, l.totalItemsCount, l.visibleItemsInfo.lastOrNull()?.size, list.isScrollInProgress)
+        }.collect { if (follow.value && !list.isScrollInProgress && list.canScrollForward) list.toBottom(animated = false) }
+    }
     LaunchedEffect(day.chat.size, sending) {
-        if (day.chat.size > firstSize || sending) list.toBottom(animated = true)
+        if (day.chat.size > firstSize || sending) { follow.value = true; list.toBottom(animated = true) }
+    }
+    // Opened from "Your coach answered": show the top of that answer.
+    val showAnswer by CoachJobs.showAnswer.collectAsState()
+    LaunchedEffect(showAnswer, day.chat.size) {
+        val at = showAnswer ?: return@LaunchedEffect
+        val i = day.chat.indexOfFirst { it.at == at }.takeIf { it >= 0 } ?: return@LaunchedEffect
+        // The items above the chat: the sources card, the "chat cleared" line and the brief.
+        val above = (if (noSources) 1 else 0) + (if (cleared != null) 1 else 0) + 1
+        follow.value = false
+        list.scrollToItem(above + i)
+        CoachJobs.showAnswer.value = null
     }
     // As the keyboard comes up, keep the latest message in view, the way chat apps do.
     val imeBottom = androidx.compose.foundation.layout.WindowInsets.Companion.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
@@ -136,9 +167,9 @@ fun CoachTab(
     LaunchedEffect(imeBottom) {
         val rising = imeBottom > lastIme[0]
         lastIme[0] = imeBottom
-        if (rising) list.toBottom(animated = false)
+        if (rising) { follow.value = true; list.toBottom(animated = false) }
     }
-    fun send() { if (CoachJobs.send(context, days, today, field.text.toString())) { field.clearText(); closeKeyboard() } }
+    fun send() { if (CoachJobs.send(context, days, today, field.text.toString())) { follow.value = true; field.clearText(); closeKeyboard() } }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         TabHeader("Coach", today.format(longDay)) {

@@ -223,7 +223,10 @@ object Claude {
                 "(the Workspace ID row), paste it, tap Save, then try again. Claude said: ${msg.take(200)}"
             "401" in msg || "authentication" in low -> "Claude refused the key. Check it in the Claude Console and paste it again."
             "429" in msg -> "Claude is busy or your limit is reached. Try again in a minute."
-            e is java.net.UnknownHostException || e.cause is java.net.UnknownHostException -> "No internet connection."
+            // "No internet" only when the phone really has none: a cut connection with the phone online is something else.
+            generateSequence(e) { it.cause }.take(8).any { it is java.io.IOException } ->
+                if (context != null && !Net.online(context)) "No internet connection."
+                else "Couldn't reach Claude. Try again in a moment."
             else -> "Claude didn't answer: ${msg.take(300)}"
         }
     }

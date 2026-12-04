@@ -29,6 +29,19 @@ object Demo {
     @Volatile var llm: Llm? = null
 
     /**
+     * Test hook, demo mode only (`--ei slow N` on the demo launch): each coach answer takes N seconds and opens a real connection
+     * to Claude's server every second meanwhile, the way a long answer keeps a connection open. Lets a test leave the app mid-answer.
+     */
+    @Volatile var slowSeconds = 0
+
+    fun slowNet() {
+        repeat(slowSeconds) {
+            java.net.Socket().use { it.connect(java.net.InetSocketAddress("api.anthropic.com", 443), 5000) }
+            Thread.sleep(1000)
+        }
+    }
+
+    /**
      * Demo mode puts sample notes and chats in place, so it is only allowed where there is nothing of yours to write over:
      * a fresh install (an emulator, a test phone) or one that has been in demo mode before. Any app on a phone can start
      * Polso with the "demo" extra; on a phone that holds your own keys or chats that request is ignored.
@@ -220,6 +233,7 @@ object Demo {
  */
 object DemoLlm : Llm {
     override fun send(system: String, messages: List<Msg>, tools: List<ToolDef>): Reply {
+        if (tools.isNotEmpty() && messages.lastOrNull()?.parts?.none { it is Part.ToolResult } != false) Demo.slowNet()
         if (tools.isEmpty()) return Reply(listOf(Part.Text("""{"title": "Keep it easy today", "short": "A bit tired, run easy", "today": "Run 5 km easy, slow enough to talk.",
             "week": "Your sleep has been short this week, so keep the long run for Sunday.", "state": "steady", "because": "short sleep", "why": [{"label": "Sleep ↓"}]}""")), "end_turn", null)
         val results = messages.lastOrNull()?.parts?.filterIsInstance<Part.ToolResult>().orEmpty()

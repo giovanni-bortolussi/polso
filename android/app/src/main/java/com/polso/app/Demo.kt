@@ -29,6 +29,19 @@ object Demo {
     @Volatile var llm: Llm? = null
 
     /**
+     * Test hook, demo mode only (`--ei slow N` on the demo launch): each coach answer takes N seconds and opens a real connection
+     * to Claude's server every second meanwhile, the way a long answer keeps a connection open. Lets a test leave the app mid-answer.
+     */
+    @Volatile var slowSeconds = 0
+
+    fun slowNet() {
+        repeat(slowSeconds) {
+            java.net.Socket().use { it.connect(java.net.InetSocketAddress("api.anthropic.com", 443), 5000) }
+            Thread.sleep(1000)
+        }
+    }
+
+    /**
      * Demo mode puts sample notes and chats in place, so it is only allowed where there is nothing of yours to write over:
      * a fresh install (an emulator, a test phone) or one that has been in demo mode before. Any app on a phone can start
      * Polso with the "demo" extra; on a phone that holds your own keys or chats that request is ignored.
@@ -68,7 +81,7 @@ object Demo {
                     .put("respiratory_rate", 14.5 + 0.15 * sin(k * 0.7) + tired * 0.06).put("sleep_performance_percentage", 86.0 - tired)
                     .put("sleep_consistency_percentage", 74.0).put("sleep_efficiency_percentage", 93.0))
             recs += JSONObject().put("sleep_id", "s$back").put("score_state", "SCORED").put("score", JSONObject()
-                .put("recovery_score", (66 + 14 * sin(k * 0.9) - tired * 2).toInt()).put("resting_heart_rate", (52.0 + 1.2 * sin(k * 0.9) + tired * 0.2).toInt())
+                .put("recovery_score", if (back < 7) listOf(41, 82, 45, 69, 71, 28, 66)[back] else (66 + 14 * sin(k * 0.9) - tired * 2).toInt()).put("resting_heart_rate", (52.0 + 1.2 * sin(k * 0.9) + tired * 0.2).toInt())
                 .put("hrv_rmssd_milli", 62.0 + 6 * sin(k * 0.6) - tired * 0.8 + (269 - back) * 0.02).put("spo2_percentage", 96.4 + 0.4 * sin(k * 1.1)).put("skin_temp_celsius", 33.4))
             val run = back % 3 == 1
             cycles += JSONObject().put("id", 5000 + back).put("start", inst(bed).toString()).put("timezone_offset", offset(bed)).put("score_state", "SCORED")
@@ -133,18 +146,35 @@ object Demo {
 
     /** Puts a sample goal, profile, Claude setting, notes and chats in place, so every screen has something to show. */
     fun seed(c: Context, today: LocalDate) {
-        if (Goals.load(c) == null) Goals.save(c, Goal(GoalType.WEEKLY_KM, 25.0, note = "Build up for a half marathon in spring."))
         if (Profiles.load(c).isEmpty) Profiles.save(c, Profile(null, YearMonth.of(1988, 5), 180))
         if (!ClaudeSettings.hasKey(c)) {
             ClaudeSettings.setKey(c, "sk-ant-demo-key-for-screenshots-only")
             ClaudeSettings.setLevel(c, Level.SUMMARIES)
         }
-        Facts.seed(c, listOf("Knee hurts on long downhills", "Prefers running in the morning"))
+        Facts.seed(c, listOf("Half marathon in spring, under 1:45", "Build up to 25 km a week", "Knee hurts on long downhills", "Sleeps worse after late dinners", "Prefers running in the morning", "Goes by feel more than by scores"))
         // Seeded once a day (and again when these samples change), so the notes always quote this week's sample runs.
         val prefs = c.getSharedPreferences("demo", Context.MODE_PRIVATE)
-        val mark = "$today/3"
+        val mark = "$today/5"
         if (prefs.getString("seeded", null) == mark) return
         prefs.edit().putString("seeded", mark).apply()
+        // A few days of plan from the coach, from today on, so Schedule and the widget show the plan.
+        val now = LocalDateTime.now()
+        PlanStore.all(c).filter { it.source == PlanSource.COACH }.forEach { PlanStore.remove(c, it.id) }
+        listOf(
+            Triple(0L, "Easy run", 6.0) to "Chatty pace, flat route. Keep it relaxed.",
+            Triple(1L, "Rest day", 0.0) to "A walk is fine.",
+            Triple(2L, "Intervals · 6 × 800 m", 9.0) to "Warm up 2 km, 6 × 800 m at 4:35 /km with 2 min easy jog, cool down.",
+            Triple(4L, "Long run", 14.0) to "Slow and steady. Flat if your knee complains.",
+            Triple(6L, "Easy run", 7.0) to "Chatty pace.",
+            // Behind: two the sample runs did (yesterday, 4 days ago) and one with no run that day (2 days ago).
+            Triple(-1L, "Easy run", 7.0) to "Easy, chatty pace.",
+            Triple(-2L, "Tempo run", 6.0) to "2 km easy, 3 km at 4:50 /km, 1 km easy.",
+            Triple(-4L, "Long run", 10.0) to "Slow and steady.",
+        ).forEach { (t, detail) ->
+            val (plus, title, km) = t
+            PlanStore.put(c, PlanItem(java.util.UUID.randomUUID().toString(), today.plusDays(plus), title, detail, km.takeIf { it > 0 }, PlanStore.kindOf(title, km),
+                PlanSource.COACH, false, PlanStatus.PLANNED, null, "Planned with coach", now, now))
+        }
         fun at(d: LocalDate, h: Int, m: Int) = LocalDateTime.of(d, java.time.LocalTime.of(h, m))
         val model = ClaudeSettings.model(c).title
         // The notes quote the sample data, so every screen tells the same story (Coach, Plan, the widget).
@@ -207,6 +237,7 @@ object Demo {
  */
 object DemoLlm : Llm {
     override fun send(system: String, messages: List<Msg>, tools: List<ToolDef>): Reply {
+        if (tools.isNotEmpty() && messages.lastOrNull()?.parts?.none { it is Part.ToolResult } != false) Demo.slowNet()
         if (tools.isEmpty()) return Reply(listOf(Part.Text("""{"title": "Keep it easy today", "short": "A bit tired, run easy", "today": "Run 5 km easy, slow enough to talk.",
             "week": "Your sleep has been short this week, so keep the long run for Sunday.", "state": "steady", "because": "short sleep", "why": [{"label": "Sleep ↓"}]}""")), "end_turn", null)
         val results = messages.lastOrNull()?.parts?.filterIsInstance<Part.ToolResult>().orEmpty()

@@ -104,6 +104,7 @@ val SparkleIcon = icon("Sparkle", "M19,9l1.25,-2.75L23,5l-2.75,-1.25L19,1l-1.25,
 val TrendIcon = icon("Trend", "M16,6l2.29,2.29 -4.88,4.88 -4,-4L2,16.59 3.41,18l6,-6 4,4 6.3,-6.29L22,12V6z")
 
 val ArrowUpIcon = icon("ArrowUp", "M4,12l1.41,1.41L11,7.83V20h2V7.83l5.58,5.59L20,12l-8,-8 -8,8z")
+val ArrowDownIcon = icon("ArrowDown", "M20,12l-1.41,-1.41L13,16.17V4h-2v12.17l-5.58,-5.59L4,12l8,8 8,-8z")
 
 private val dayShort = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
 private val dayLong = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)
@@ -117,7 +118,7 @@ fun keyColor(@Suppress("UNUSED_PARAMETER") key: String? = null): Color = GoodCol
 
 /** The note's colours by how rested you look, like a mood: rested = mint, steady = sky, tired = peach to rose. */
 @Composable
-private fun stateBrush(state: String): androidx.compose.ui.graphics.Brush {
+internal fun stateBrush(state: String?): androidx.compose.ui.graphics.Brush {
     val dark = isDark()
     val (a, b) = when (state) {
         "fresh" -> if (dark) 0xFF15372D to 0xFF173A40 else 0xFFD9F5E6 to 0xFFE3F1F6

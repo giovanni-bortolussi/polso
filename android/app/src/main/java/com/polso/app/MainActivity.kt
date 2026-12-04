@@ -90,6 +90,9 @@ class MainActivity : ComponentActivity() {
         opened.value = intent
     }
 
+    override fun onStart() { super.onStart(); AppVisible.now = true }
+    override fun onStop() { super.onStop(); AppVisible.now = false }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         opened.value = intent
@@ -121,20 +124,28 @@ class MainActivity : ComponentActivity() {
 
 enum class Tab(val label: String) { COACH("Coach") }
 
+/** What the tabs share across pages: the tab shown, a question for the coach, and the Trends range. */
+class HomeState(val tab: HomeTab, val onTab: (HomeTab) -> Unit, val draft: androidx.compose.runtime.MutableState<String?>, val range: TrendRange, val onRange: (TrendRange) -> Unit)
+
+/** The tab an intent asks for ("tab" extra: COACH, SCHEDULE, TRENDS or MEMORY). */
+private fun tabFrom(i: Intent?): HomeTab? = i?.getStringExtra("tab")?.let { t -> HomeTab.entries.firstOrNull { it.name.equals(t, true) } }
+
 /* ---------------- moving between pages ---------------- */
 
 /**
  * Polso's pages as a stack: Coach at the bottom, each page opened on top of the one it was opened from.
- * Keys: "coach", "settings", "claude", "goal", "profile",
- * and the smaller pages "knows", "data", "sees", "requests", "advanced", "morning", "privacy", "whoop", "garmin".
+ * Keys: "home" (the tabs), "settings", "claude", "profile", "trend:NAME",
+ * and the smaller pages "notifications", "data", "lookups", "sees", "requests", "advanced", "privacy", "whoop", "garmin".
+ * ("coach", "goal" and "morning" are the old pages, no longer opened from Settings.)
  */
 private fun startStack(launch: Intent?): List<String> = buildList {
-    add("coach")
+    add("home")
     val page = launch?.getStringExtra("page")
     when {
         page == null -> {}
         page == "settings" -> add("settings")
-        page in setOf("claude", "goal", "profile", "data", "whoop", "garmin") -> { add("settings"); add(page) }
+        page in setOf("claude", "profile", "whoop", "garmin") -> { add("settings"); add(page) }
+        page == "data" -> { add("settings"); add("privacy"); add("data") }
     }
     // Back from signing in to WHOOP in the browser.
     if (Whoop.isCallback(launch?.data)) { add("settings"); add("whoop") }
@@ -158,7 +169,7 @@ private fun PolsoApp(launch: Intent?) {
     /** The intent Polso was first started with; later ones (widget, notifications) arrive as [launch]. */
     val first = remember { launch }
     /** Sample-data mode for screenshots: started with the "demo" extra, never by a normal tap. */
-    val demo = remember { first?.getBooleanExtra("demo", false) == true && Demo.allowed(context) }
+    val demo = remember { (first?.getBooleanExtra("demo", false) == true && Demo.allowed(context)).also { if (it) Demo.slowSeconds = first?.getIntExtra("slow", 0) ?: 0 } }
     /** Opened from the widget's "Ask your coach": Coach tab with the keyboard up. */
     val askFocus = remember(launch) { launch?.getBooleanExtra("ask", false) == true }
     /** Opened from a "your note is waiting" notification: write today's note straight away. */
@@ -168,11 +179,23 @@ private fun PolsoApp(launch: Intent?) {
     val stack = rememberSaveable(saver = listSaver<SnapshotStateList<String>, String>(save = { it.toList() }, restore = { it.toMutableStateList() })) {
         startStack(launch).toMutableStateList()
     }
+    /** The tab shown under the bottom bar; the widget opens Schedule. */
+    var tab by rememberSaveable { mutableStateOf(tabFrom(launch) ?: HomeTab.COACH) }
+    /** A question another tab put in the Coach's Ask field. */
+    val draft = remember { mutableStateOf<String?>(null) }
+    var trendRange by rememberSaveable { mutableStateOf(TrendRange.M1) }
     // Opened again from the widget or a notification while Polso is open: go where that intent asks (a plain launcher tap keeps your place).
     androidx.compose.runtime.LaunchedEffect(launch) {
         if (launch !== first && launch != null && (launch.hasExtra("tab") || launch.hasExtra("page") || launch.hasExtra("ask") || launch.hasExtra("brief") || Whoop.isCallback(launch.data))) {
             val want = startStack(launch)
             if (stack.toList() != want) { stack.clear(); stack.addAll(want) }
+            tabFrom(launch)?.let { tab = it }
+            if (launch.getBooleanExtra("ask", false) || launch.getBooleanExtra("brief", false)) tab = HomeTab.COACH
+        }
+        // From a "Your coach answered" notification: Coach, scrolled to that answer.
+        launch?.getStringExtra("answer")?.let { a ->
+            launch.removeExtra("answer")
+            runCatching { java.time.LocalDateTime.parse(a) }.getOrNull()?.let { CoachJobs.showAnswer.value = it }
         }
         // Finish the WHOOP sign-in once, then forget the link so turning the phone doesn't try it again.
         launch?.data?.takeIf { Whoop.isCallback(it) }?.let { uri ->
@@ -194,6 +217,8 @@ private fun PolsoApp(launch: Intent?) {
 
     suspend fun reload() {
         val t = LocalDate.now()
+        // A goal from the old Settings › Goal page becomes a note in Memory's Goals group, once.
+        Goals.migrate(context)
         if (demo) {
             // Sample records, built off the main thread, then used by every screen and by the coach's lookups.
             val sample = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -224,6 +249,8 @@ private fun PolsoApp(launch: Intent?) {
             runCatching { WidgetData.publishPreview(context) }
             if (!demo) MorningBrief.schedule(context)
             reload()
+            // An answer that failed while you were away is asked again, once (after the reload, so it has your days).
+            CoachJobs.resumed(context)
             // New nights, recoveries and workouts from WHOOP, at most every 15 minutes.
             if (!demo) {
                 val before = WhoopSync.lastOk(context)
@@ -343,13 +370,14 @@ private fun PolsoApp(launch: Intent?) {
                         // Every page is opaque, so the one sliding over never shows through. Coach draws its sky behind the status bar itself.
                         .background(MaterialTheme.colorScheme.background)
                         .then(when {
-                            key == "coach" -> Modifier
+                            key == "home" -> Modifier
                             // The other pages draw Material's top bar behind the status bar themselves, so its colour reaches the top edge.
                             pinned -> Modifier.navigationBarsPadding().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
                             else -> Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
                         })) {
                     Page(
                         key, days!!, today, claudeOn, askFocus, autoNote, goal, profile, updated, loading,
+                        HomeState(tab, { tab = it }, draft, trendRange, { trendRange = it }),
                         open = ::open, back = ::back, swapTop = ::swapTop,
                         onGoalSaved = {
                             goal = Goals.load(context); back()
@@ -381,12 +409,24 @@ private fun PolsoApp(launch: Intent?) {
 @Composable
 private fun Page(
     key: String, days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: Boolean, autoNote: Boolean, goal: Goal?, profile: Profile,
-    updated: String?, loading: Boolean,
+    updated: String?, loading: Boolean, home: HomeState,
     open: (Array<out String>) -> Unit, back: () -> Unit, swapTop: (String) -> Unit,
     onGoalSaved: () -> Unit, onProfileSaved: () -> Unit, onCoachChanged: () -> Unit, onRefresh: () -> Unit,
 ) {
     fun go(vararg k: String) = open(k)
+    /** From a sub-page: back to the tabs, with a question waiting in the Coach's Ask field. */
+    fun askCoach(text: String) { home.draft.value = text; home.onTab(HomeTab.COACH); back() }
+    if (key.startsWith("trend:")) {
+        val m = runCatching { TrendMetric.valueOf(key.removePrefix("trend:")) }.getOrNull() ?: return
+        TrendDetailPage(m, days, today, home.range, home.onRange, onBack = back, onAsk = ::askCoach)
+        return
+    }
     when (key) {
+        "home" -> HomeScreen(
+            home.tab, home.onTab, home.draft, days, today, claudeOn, askFocus, autoNote,
+            onSettings = { go("settings") }, onClaude = { go("settings", "claude") },
+            onTrend = { go("trend:" + it.name) }, trendRange = home.range, onTrendRange = home.onRange,
+        )
         "coach" -> CoachScreen(
             days, today, claudeOn, askFocus, autoNote,
             onSettings = { go("settings") },
@@ -395,15 +435,14 @@ private fun Page(
             onSources = { go("settings") },
         )
         "settings" -> SettingsScreen(
-            days, today, goal, profile,
-            onBack = back, onGoal = { go("goal") }, onProfile = { go("profile") }, onCoach = { go("claude") },
-            onMorning = { go("morning") }, onKnows = { go("knows") }, onData = { go("data") }, onWhoop = { go("whoop") }, onGarmin = { go("garmin") },
+            today, profile,
+            onBack = back, onProfile = { go("profile") }, onCoach = { go("claude") }, onNotifications = { go("notifications") },
+            onWhoop = { go("whoop") }, onGarmin = { go("garmin") },
             updated = updated, refreshing = loading, onRefresh = onRefresh, onPrivacy = { go("privacy") },
         )
         "claude" -> CoachAiScreen(days, today, onBack = back, onChanged = onCoachChanged, onAdvanced = { go("advanced") })
         "goal" -> GoalScreen(days, today, onBack = back, onSaved = onGoalSaved)
         "profile" -> ProfileScreen(days, onBack = back, onSaved = onProfileSaved)
-        "knows" -> KnowsScreen(onBack = back)
         "data" -> DataScreen(onBack = back)
         "whoop" -> WhoopScreen(whoopNote.value, onBack = back)
         "garmin" -> GarminScreen(onBack = back)
@@ -411,6 +450,8 @@ private fun Page(
         "requests" -> RequestsScreen(onBack = back)
         "advanced" -> CoachAdvancedScreen(onBack = back)
         "morning" -> MorningScreen(onBack = back, onCoach = { swapTop("claude") })
-        "privacy" -> PrivacyScreen(onBack = back, onSees = { go("sees") }, onRequests = { go("requests") }, onData = { go("data") })
+        "privacy" -> PrivacyScreen(onBack = back, onSees = { go("sees") }, onRequests = { go("requests") }, onData = { go("data") }, onLookups = { go("lookups") })
+        "lookups" -> LookupsScreen(onBack = back)
+        "notifications" -> NotificationsScreen(onBack = back)
     }
 }

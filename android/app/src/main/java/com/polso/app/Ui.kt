@@ -203,6 +203,9 @@ internal fun PageTitle(title: String, onBack: () -> Unit, trailing: (@Composable
 /** True inside a [ListGroup], where rows are separate tiles and [RowDivider] draws nothing. */
 private val LocalInGroup = androidx.compose.runtime.staticCompositionLocalOf { false }
 
+/** A row tile's own corners inside a [ListGroup]; the group's clip rounds the outer ones. */
+internal val RowTileShape = RoundedCornerShape(4.dp)
+
 /**
  * Rows grouped the way Android 16 and Pixel's Settings draw them: each row is its own tile, 2 dp apart, with large
  * rounded corners on the outside of the group and small ones between rows.
@@ -268,7 +271,8 @@ internal fun RowDivider() {
 @Composable
 internal fun ListRow(title: String, sub: String? = null, value: String? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }.padding(horizontal = 16.dp, vertical = 14.dp),
+        // Clipped to the tile's own small corners, so the press highlight has the tile's shape.
+        Modifier.fillMaxWidth().let { if (onClick != null) it.clip(RowTileShape).clickable(role = Role.Button, onClick = onClick) else it }.padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Shows the widget inside the app; used for screenshots on an emulator. Debug builds only, so a
+             release build exposes no screen that other apps can open with any data they like. -->
+        <activity android:name=".WidgetPreviewActivity" android:exported="true" android:theme="@style/PolsoTheme" />
+    </application>
+</manifest>

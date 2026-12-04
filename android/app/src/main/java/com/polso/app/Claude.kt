@@ -93,7 +93,7 @@ object Vault {
 enum class Level(val title: String, val means: String) {
     OFF("Off", "Nothing is sent. Polso works only on this phone."),
     SUMMARIES("Summaries", "A summary of your WHOOP and Garmin data: the last 14 days day by day, about 9 months week by week and run by run, and your normal ranges. " +
-        "Also your goal, your age and height if you added them, what the coach knows about you, the last few days' notes and today's chat. " +
+        "Also your goals, your age and height if you added them, what the coach knows about you, the last few days' notes and today's chat. " +
         "When the summary is not enough, Claude can look things up in your data on this phone: only the rows it asks for are sent. " +
         "No positions, no name or email, never your exact birth date."),
 }
@@ -223,7 +223,10 @@ object Claude {
                 "(the Workspace ID row), paste it, tap Save, then try again. Claude said: ${msg.take(200)}"
             "401" in msg || "authentication" in low -> "Claude refused the key. Check it in the Claude Console and paste it again."
             "429" in msg -> "Claude is busy or your limit is reached. Try again in a minute."
-            e is java.net.UnknownHostException || e.cause is java.net.UnknownHostException -> "No internet connection."
+            // "No internet" only when the phone really has none: a cut connection with the phone online is something else.
+            generateSequence(e) { it.cause }.take(8).any { it is java.io.IOException } ->
+                if (context != null && !Net.online(context)) "No internet connection."
+                else "Couldn't reach Claude. Try again in a moment."
             else -> "Claude didn't answer: ${msg.take(300)}"
         }
     }

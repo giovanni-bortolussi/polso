@@ -117,8 +117,7 @@ object Data {
     fun raw(c: Context): Raw {
         override?.let { return it }
         val w = WhoopStore.load(c)
-        val notes = Facts.all(c).map { Triple(it.added?.toLocalDate() ?: it.chatDay, "about the person", it.text) } +
-            listOfNotNull(Goals.load(c)?.let { g -> Triple<LocalDate?, String, String>(null, "goal", listOf(g.title(), g.note).filter { it.isNotBlank() }.joinToString(". ")) })
+        val notes = Facts.all(c).map { Triple(it.added?.toLocalDate() ?: it.chatDay, if (MemoryGroups.of(it) == MemoryGroup.GOALS) "goal" else "about the person", it.text) }
         return Raw(w.sleeps, w.recoveries, w.cycles, w.workouts, GarminStore.load(c), GarminDetailStore.all(c), notes)
     }
 
@@ -129,7 +128,7 @@ object Data {
         val today = LocalDate.now()
         val w = WhoopStore.load(app); val g = GarminStore.load(app)
         val now = listOf(System.identityHashCode(override), System.identityHashCode(w), System.identityHashCode(g), GarminDetailStore.version,
-            Facts.all(app).joinToString("|") { it.text }.hashCode(), Goals.load(app)?.let { it.title() + it.note }.hashCode(), today).joinToString("/")
+            Facts.all(app).joinToString("|") { it.text + it.group }.hashCode(), today).joinToString("/")
         val have = sql
         if (have != null && stamp == now) return have
         val db = have ?: AndroidSql(SQLiteDatabase.create(null)).also { Schema.create(it); sql = it }

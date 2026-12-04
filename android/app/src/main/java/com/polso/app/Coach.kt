@@ -168,8 +168,8 @@ If the person tells you something lasting about themselves (an injury, a prefere
 The person is asked before it is saved, so suggest only what is worth keeping for months.
 Only remember what the person says about their life, body or wishes, never data. Never remember runs, sleep, heart rate, breathing, weight, pace, distances, times or anything from the numbers you are given: you see those fresh every time."""
 
-    /** Plans are on with a goal: the coach keeps a plan for the coming days and proposes changes. */
-    fun plansOn(c: Context) = Goals.load(c) != null
+    /** Plans are on with at least one goal (a note in Memory's Goals group): the coach keeps a plan for the coming days and proposes changes. */
+    fun plansOn(c: Context) = Goals.notes(c).isNotEmpty()
 
     private fun planRules(today: LocalDate) = """
 You also keep the person's training plan for the coming days (it is listed below). Today is $today (${today.dayOfWeek.name.lowercase()}).
@@ -195,11 +195,16 @@ The person decides; nothing changes until they accept. Never plan or change a da
         val pr = Profiles.load(c)
         val about = listOfNotNull(pr.age(today)?.let { "age $it" }, pr.heightCm?.let { "height $it cm" })
         if (about.isNotEmpty()) { appendLine("About the person: ${about.joinToString(", ")}."); appendLine() }
-        Goals.load(c)?.let { g -> appendLine(GoalMath.status(g, days, today).forClaude); appendLine() }
+        val goals = Goals.notes(c)
+        if (goals.isNotEmpty()) {
+            appendLine("The person's goals, in their own words:")
+            goals.forEach { appendLine("- ${it.text}") }
+            appendLine()
+        }
         appendLine(Summary.build(Data.db(c), today))
         appendLine()
         appendLine(PlanStore.forCoach(c, days, today))
-        val notes = CoachStore.notes(c)
+        val notes = CoachStore.notes(c).filter { n -> goals.none { it.text == n } }
         appendLine()
         appendLine("What you know about this person from earlier chats:")
         if (notes.isEmpty()) appendLine("- nothing yet") else notes.forEach { appendLine("- $it") }
@@ -227,7 +232,8 @@ The person decides; nothing changes until they accept. Never plan or change a da
         val ask = (hint?.let { "$it\n\n" } ?: "") + if (plans) "$NOTE_ASK\nAfter the JSON you may add plan lines as described here:${planRules(today)}" else NOTE_ASK
         // The note is written from the summary alone: no lookups, so it stays quick and cheap.
         val text = Claude.run(c, SYSTEM, listOf(Msg(true, listOf(Part.Text("$ctx\n\n$ask")))), tools = false).text
-        if (plans) PlanStore.applyPlanTags(c, text, "Suggested in ${today.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }}'s note", today)?.let { id ->
+        if (plans) PlanStore.applyPlanTags(c, text, "Suggested in ${today.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }}'s note", today,
+            PlanStore.doneDates(c, days, today))?.let { id ->
             // A change to days already planned: say so in today's chat, with the proposal card.
             CoachStore.update(c, today) { d -> d.copy(chat = d.chat + ChatMsg(false, "I'd like to change your plan.", model = brain, proposal = id)) }
         }
@@ -241,8 +247,9 @@ The person decides; nothing changes until they accept. Never plan or change a da
             false to (note?.let { "Today's note, already shown to the person: ${it.title}. ${it.today} ${it.week}" } ?: "I have not written today's note yet. Ready to chat."))
         chat.forEach { m -> if (turns.last().first == m.fromMe) turns[turns.lastIndex] = m.fromMe to (turns.last().second + "\n\n" + m.text) else turns += m.fromMe to m.text }
         val a = Claude.run(c, system, turns.map { (me, text) -> Msg(me, listOf(Part.Text(text))) }, tools = true)
-        // Plan lines and proposals: only with a goal. The tags never show in the text.
-        val prop = if (plansOn(c)) PlanStore.applyProposeTag(c, a.text) ?: PlanStore.applyPlanTags(c, a.text, "Suggested in today's chat", today) else null
+        // Plan lines and proposals: only with a goal note. The tags never show in the text.
+        val doneDays = PlanStore.doneDates(c, days, today)
+        val prop = if (plansOn(c)) PlanStore.applyProposeTag(c, a.text, today, doneDays) ?: PlanStore.applyPlanTags(c, a.text, "Suggested in today's chat", today, doneDays) else null
         val (text, fact) = parseReply(PlanStore.strip(a.text))
         val known = CoachStore.notes(c)
         return ChatMsg(false, text.ifEmpty { "Here it is." }, model = ClaudeSettings.brainTitle(c), proposal = prop,
@@ -317,16 +324,44 @@ object CoachJobs {
     /** Asks again for an answer to your last message. */
     fun retry(context: Context, days: List<Day>, today: LocalDate) { if (!sending.value) answer(context.applicationContext, days, today) }
 
-    private fun answer(c: Context, days: List<Day>, today: LocalDate) {
-        sending.value = true; sendError.value = null
-        scope.launch {
-            try {
-                val d = CoachStore.day(c, today)
-                val r = Coach.reply(c, days, today, d.note, d.chat)
-                CoachStore.update(c, today) { it.copy(chat = it.chat + r) }; version.value++
-            } catch (e: Exception) { sendError.value = Claude.explain(e, c) }
-            sending.value = false
-        }
+    /** An answer to scroll to, from its notification. */
+    val showAnswer = MutableStateFlow<java.time.LocalDateTime?>(null)
+
+    /** The days the screen has loaded, so the answer job needn't read them again. */
+    @Volatile var days: List<Day>? = null
+    /** The last answer failed while Polso was in another app. */
+    private var failedAway = false
+    /** The question already asked again by itself once, on coming back. */
+    private var retriedFor: java.time.LocalDateTime? = null
+
+    /** The answer runs as a job that keeps going when you leave Polso: see [CoachAnswers]. */
+    private fun answer(c: Context, days: List<Day>?, today: LocalDate) {
+        sending.value = true; sendError.value = null; failedAway = false
+        if (days != null) this.days = days
+        CoachAnswers.start(c, today)
+    }
+
+    internal fun failed(c: Context, e: Exception) {
+        android.util.Log.w("PolsoCoach", "answer failed", e)
+        sendError.value = Claude.explain(e, c)
+        failedAway = !AppVisible.now
+    }
+
+    /**
+     * Polso is back on screen. A question from the last half hour still without an answer, because it failed while you were
+     * away or Polso was closed meanwhile, is asked again once by itself. An error you saw happen stays, with its Ask again button.
+     */
+    fun resumed(context: Context) {
+        val c = context.applicationContext
+        CoachAnswers.clear(c)
+        if (sending.value) return
+        val today = LocalDate.now()
+        val last = CoachStore.day(c, today).chat.lastOrNull() ?: return
+        val at = last.at ?: return
+        if (!last.fromMe || at == retriedFor || at.isBefore(java.time.LocalDateTime.now().minusMinutes(30))) return
+        if (sendError.value != null && !failedAway) return
+        retriedFor = at
+        answer(c, null, today)
     }
 
     /** Your answer to "Remember this?" under a coach message: OK saves the fact to what the coach knows, No drops it. */

@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-/** Settings › Garmin: your own Personal API key, and a test read of your latest activities. */
+/** Settings › Garmin: your own Personal API key, and one "Check connection" button. */
 @Composable
 fun GarminScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -33,20 +33,12 @@ fun GarminScreen(onBack: () -> Unit) {
     var version by remember { mutableStateOf(0) }
     val hasKey = remember(version) { Garmin.hasKey(context) }
     var key by remember { mutableStateOf("") }
-    var testing by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<Garmin.Test?>(null) }
-    var syncing by remember { mutableStateOf(false) }
-    var probing by remember { mutableStateOf(false) }
-    var probe by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    var check by remember { mutableStateOf<List<String>?>(null) }
 
-    fun runTest() {
-        testing = true; result = null
-        scope.launch {
-            result = Garmin.test(context)
-            // It worked: save the last 9 months (or the newest ones) right away.
-            if (result?.ok == true) GarminSync.maybe(context, force = true)
-            testing = false; version++
-        }
+    fun runCheck() {
+        checking = true; check = null
+        scope.launch { check = ConnectionCheck.garmin(context); checking = false; version++ }
     }
 
     SubPage("Garmin", onBack) {
@@ -64,93 +56,29 @@ fun GarminScreen(onBack: () -> Unit) {
                     OutlinedTextField(key, { key = it }, label = { Text(if (hasKey) "API key (saved, paste to change)" else "API key") },
                         singleLine = true, visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
-                    FilledTonalButton(onClick = { Garmin.setKey(context, key); key = ""; version++; runTest() },
-                        enabled = key.isNotBlank(), modifier = Modifier.padding(top = 8.dp)) { Text("Save and test") }
+                    FilledTonalButton(onClick = { Garmin.setKey(context, key); key = ""; version++; runCheck() },
+                        enabled = key.isNotBlank(), modifier = Modifier.padding(top = 8.dp)) { Text("Save and connect") }
                 }
             }
         }
         item { Hint("The key is locked in this phone's Keystore and is only ever sent to Garmin.") }
 
         if (hasKey) {
-            item { GroupLabel("2. Test") }
-            item {
-                ListGroup {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(when {
-                            testing -> "Asking Garmin…"
-                            result == null -> "Checks your key and reads your 5 latest activities."
-                            result!!.ok -> "Garmin works."
-                            else -> "Something went wrong."
-                        }, style = MaterialTheme.typography.bodyMedium)
-                        Button(onClick = { runTest() }, enabled = !testing, modifier = Modifier.padding(top = 8.dp)) { Text(if (testing) "Testing…" else "Test again") }
-                    }
-                    result?.lines?.forEach { (title, text) ->
-                        RowDivider()
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                            Text(title, style = MaterialTheme.typography.labelMedium, color = Muted)
-                            Text(text, style = MaterialTheme.typography.bodyLarge, lineHeight = 21.sp,
-                                color = if (result?.ok == false && title == result?.lines?.last()?.first) BadColor else MaterialTheme.colorScheme.onSurface)
-                        }
-                    }
-                }
-            }
-            item { GroupLabel("3. Saved on this phone") }
+            item { GroupLabel("2. Connection") }
             item {
                 val all = remember(version) { GarminStore.load(context) }
-                val runs = remember(version) { GarminStore.runs(all) }
-                val last = remember(version) { GarminSync.lastOk(context) }
-                val err = remember(version) { GarminSync.lastError(context) }
-                ListGroup {
-                    Column(Modifier.padding(16.dp)) {
-                        val other = all.size - runs.size
-                        Text("${runs.size} run${if (runs.size == 1) "" else "s"}" + (if (other > 0) " and $other other workout${if (other == 1) "" else "s"}" else "") + ", encrypted on this phone. " +
-                            "Your name and where you ran are left out.", style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
-                        Text(when {
-                            syncing || testing -> "Updating from Garmin…"
-                            err != null -> "Last update failed: $err"
-                            last > 0 -> "Updated " + java.time.Instant.ofEpochMilli(last).atZone(java.time.ZoneId.systemDefault())
-                                .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ENGLISH)) +
-                                ". Polso updates when you open it and before the morning note."
-                            else -> "Not updated yet."
-                        }, style = MaterialTheme.typography.labelMedium, color = if (err != null && !syncing) BadColor else Muted, modifier = Modifier.padding(top = 4.dp))
-                        FilledTonalButton(onClick = {
-                            syncing = true
-                            scope.launch { GarminSync.maybe(context, force = true); syncing = false; version++ }
-                        }, enabled = !syncing && !testing, modifier = Modifier.padding(top = 8.dp)) { Text(if (syncing) "Updating…" else "Update now") }
-                    }
-                    all.take(3).forEach { a ->
-                        RowDivider()
-                        Text(Garmin.describe(a), style = MaterialTheme.typography.bodyLarge, lineHeight = 21.sp,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp))
-                    }
-                }
-            }
-            item { GroupLabel("4. Run detail") }
-            item {
-                val have = remember(version, probe) { GarminDetailStore.count(context) }
-                val note = remember(version, probe) { GarminDetailSync.lastNote(context) }
-                ListGroup {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Km splits and heart rate along each run, so the coach can look inside a run. Saved for $have run${if (have == 1) "" else "s"} so far. " +
-                            "Polso downloads the rest while the app is open." + (note?.let { " $it" } ?: ""), style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
-                        Text("Garmin has not published this part of its Personal API, so it may not work with every key. The test asks for your newest run and says what came back.",
-                            style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.padding(top = 4.dp))
-                        FilledTonalButton(onClick = {
-                            probing = true
-                            scope.launch { probe = runCatching { GarminDetailSync.probe(context) }.getOrElse { listOf("Run detail" to (it.message ?: "It did not work.")) }; probing = false }
-                        }, enabled = !probing, modifier = Modifier.padding(top = 8.dp)) { Text(if (probing) "Asking Garmin…" else "Test run detail") }
-                    }
-                    probe?.forEach { (title, text) ->
-                        RowDivider()
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                            Text(title, style = MaterialTheme.typography.labelMedium, color = Muted)
-                            Text(text, style = MaterialTheme.typography.bodyLarge, lineHeight = 21.sp)
-                        }
-                    }
-                }
+                val runs = remember(version) { GarminStore.runs(all).size }
+                val detail = remember(version) { GarminDetailStore.count(context) }
+                ConnectionStatus(
+                    saved = if (all.isNotEmpty()) "$runs run${if (runs == 1) "" else "s"} and ${all.size - runs} other workouts saved on this phone, " +
+                        "with km splits for $detail. Your name and where you ran are left out." else null,
+                    lastOk = remember(version) { GarminSync.lastOk(context) },
+                    lastError = remember(version) { GarminSync.lastError(context) },
+                    checking = checking, result = check, onCheck = ::runCheck,
+                )
             }
             item {
-                TextButton(onClick = { Garmin.remove(context); result = null; probe = null; version++ }) { Text("Remove Garmin from Polso", color = BadColor) }
+                TextButton(onClick = { Garmin.remove(context); check = null; version++ }) { Text("Remove Garmin from Polso", color = BadColor) }
             }
         }
     }

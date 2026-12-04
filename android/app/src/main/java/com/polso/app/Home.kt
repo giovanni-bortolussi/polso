@@ -3,6 +3,7 @@ package com.polso.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -125,28 +126,23 @@ internal fun AvatarButton(onClick: () -> Unit) {
     ) { Icon(Icons.Filled.Person, contentDescription = "Settings", modifier = Modifier.size(24.dp)) }
 }
 
-/** A tab's header: the big title, a quiet line under it, and buttons on the right (the avatar last). */
+/**
+ * A tab's header, the same on every tab: the big title, a quiet line under it, and buttons on the right with the avatar
+ * last. Every part has a fixed place and height, so moving between tabs the title and the avatar never move, even on a tab
+ * with no line under its title.
+ */
 @Composable
 internal fun TabHeader(title: String, sub: String?, actions: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1, modifier = Modifier.semantics { heading() })
-            sub?.let { Text(it, fontSize = 13.sp, color = Muted, maxLines = 1) }
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f)) {
+            Box(Modifier.height(48.dp), contentAlignment = Alignment.CenterStart) {
+                Text(title, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1, modifier = Modifier.semantics { heading() })
+            }
+            Text(sub ?: "", fontSize = 13.sp, lineHeight = 18.sp, color = Muted, maxLines = 1, modifier = Modifier.height(18.dp))
         }
-        actions()
-    }
-}
-
-/** A sub-page's small header: a back arrow and a short title. */
-@Composable
-internal fun SmallHeader(title: String, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        androidx.compose.material3.IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            Icon(BackIcon, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(22.dp))
-        }
-        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+        // The buttons sit on the title's line, so the avatar is in the same spot on every tab.
+        Row(Modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
     }
 }
 

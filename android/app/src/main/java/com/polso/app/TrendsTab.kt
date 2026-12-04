@@ -243,12 +243,11 @@ fun TrendDetailPage(metric: TrendMetric, days: List<Day>, today: LocalDate, rang
     val unit = if (metric.unit.startsWith("/")) metric.unit else " ${metric.unit}"
     fun f(x: Double?) = x?.let { metric.format(it) + unit } ?: "–"
     val pace = metric == TrendMetric.EASY_PACE
-    Column(Modifier.fillMaxSize()) {
-        SmallHeader("Trends", onBack)
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = endPadding(16.dp)), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    // The same back-arrow bar as every other page opened from a tab.
+    CollapsingPage(metric.long, onBack) { m ->
+        LazyColumn(m, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = endPadding(16.dp)), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item(key = "head") {
                 Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(metric.long, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, modifier = Modifier.semantics { heading() })
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(v.avg?.let { metric.format(it) } ?: "–", fontSize = 40.sp, lineHeight = 46.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
                         Text("  ${metric.unit} average", fontSize = 15.sp, color = Muted, modifier = Modifier.weight(1f))

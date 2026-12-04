@@ -31,7 +31,8 @@ shot 1-coach-chat
 ui dump > "$out/1b.txt"
 up
 ui dump > "$out/1c.txt"
-seen 1 "Split the last 17 km"
+# The number of km in the sample note changes with the day of the week, so only its fixed words are checked.
+seen 1 "Split the last"
 seen 1 "Pace on your runs, by month"
 seen 1 "Remember this?"
 

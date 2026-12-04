@@ -250,31 +250,71 @@ class PolsoWidget : GlanceAppWidget() {
         }
     }
 
-    /** 4 × 2 and 3 × 2: recovery and its bars on the left; last night's numbers, today and tomorrow on the right. */
+    /**
+     * 4 × 2 and 3 × 2, filled edge to edge: on top, recovery and last night's numbers as tiles (a 2 × 2 grid, or 2 + 1 on 3 × 2);
+     * below, the week's bars and today and tomorrow. Heights are worked out from the widget's own size, so nothing floats.
+     */
     @Composable
     private fun TwoRows(s: WidgetSnapshot?, size: DpSize, chips: Int) {
         val today = s?.recovery?.lastOrNull()
         val c = GlanceTheme.colors
-        // The bars fill what is left under the score: the widget's height less its padding, the label and score, and the initials.
-        val maxBar = (size.height.value - 28f - 52f - 18f).coerceIn(18f, 96f)
-        Row(GlanceModifier.fillMaxSize()) {
-            Column(GlanceModifier.width(if (chips == 4) 108.dp else 78.dp).fillMaxHeight()) {
-                Text("RECOVERY", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold))
-                Text(today?.let { "$it%" } ?: "–", maxLines = 1, style = TextStyle(color = ink(today), fontSize = 28.sp, fontWeight = FontWeight.Bold))
-                Spacer(GlanceModifier.defaultWeight())
-                Bars(s, GlanceModifier.fillMaxWidth(), maxBar = maxBar, initials = true)
+        val wide = chips == 4
+        val inner = size.height.value - 28f
+        val gap = 8f
+        val topH = (inner * 0.58f).coerceAtLeast(56f)
+        val bottomH = (inner - topH - gap).coerceAtLeast(30f)
+        val left = if (wide) 96.dp else 74.dp
+        val shown = s?.chips.orEmpty().filter { wide || it.kind != "breath" }
+        Column(GlanceModifier.fillMaxSize()) {
+            Row(GlanceModifier.fillMaxWidth().height(topH.dp)) {
+                Column(GlanceModifier.width(left).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("RECOVERY", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                    Text(today?.let { "$it%" } ?: "–", maxLines = 1, style = TextStyle(color = ink(today), fontSize = if (wide) 34.sp else 28.sp, fontWeight = FontWeight.Bold))
+                }
+                Spacer(GlanceModifier.width(8.dp))
+                // Two rows of tiles; each tile stretches to fill its cell.
+                Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
+                    shown.chunked(2).forEachIndexed { i, pair ->
+                        if (i > 0) Spacer(GlanceModifier.height(6.dp))
+                        Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                            pair.forEachIndexed { j, ch ->
+                                if (j > 0) Spacer(GlanceModifier.width(6.dp))
+                                Tile(ch, wide, GlanceModifier.defaultWeight().fillMaxHeight())
+                            }
+                        }
+                    }
+                }
             }
-            Spacer(GlanceModifier.width(if (chips == 4) 14.dp else 10.dp))
-            Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
-                // Any height left over is shared out between the lines, so a taller widget never has one empty gap.
-                // The chips sit in a column of their own: a Glance column shows at most 10 children.
-                val shown = s?.chips.orEmpty().filter { chips == 4 || it.kind != "breath" }
-                val gap = ((size.height.value - 28f - shown.size * 25f - 42f) / (shown.size + 1).coerceAtLeast(1)).coerceIn(0f, 16f)
-                Column { shown.forEach { ChipLine(it); Spacer(GlanceModifier.height(gap.dp)) } }
-                Spacer(GlanceModifier.defaultWeight())
-                Item("TODAY", WOrange, s?.today ?: if (s == null) "Open Polso once" else "Nothing planned", wide = chips == 4)
-                Spacer(GlanceModifier.height(2.dp))
-                Item("TOMORROW", c.onSurfaceVariant, s?.tomorrow ?: "Nothing planned", wide = chips == 4)
+            Spacer(GlanceModifier.height(gap.dp))
+            Row(GlanceModifier.fillMaxWidth().height(bottomH.dp), verticalAlignment = Alignment.Bottom) {
+                Bars(s, GlanceModifier.width(if (wide) 132.dp else 96.dp), maxBar = (bottomH - 14f).coerceIn(14f, 80f), initials = true)
+                Spacer(GlanceModifier.width(if (wide) 14.dp else 10.dp))
+                Column(GlanceModifier.defaultWeight().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                    Item("TODAY", WOrange, s?.today ?: if (s == null) "Open Polso once" else "Nothing planned", wide = wide)
+                    Spacer(GlanceModifier.height(4.dp))
+                    Item("TOMORROW", c.onSurfaceVariant, s?.tomorrow ?: "Nothing planned", wide = wide)
+                }
+            }
+        }
+    }
+
+    /** One of last night's numbers as a tile: the value large, the name and icon small above it, coloured by good or bad. */
+    @Composable
+    private fun Tile(ch: WidgetChip, wide: Boolean, modifier: GlanceModifier) {
+        val c = GlanceTheme.colors
+        val ink = when (ch.tone) { "good" -> WGoodInk; "bad" -> WBadInk; else -> c.onSecondaryContainer }
+        val name = when (ch.kind) { "heart" -> "RHR"; "breath" -> "Breathing"; "hrv" -> "HRV"; else -> "Sleep" }
+        Box(modifier.background(when (ch.tone) { "good" -> WChipGood; "bad" -> WChipBad; else -> c.secondaryContainer })
+            .cornerRadius(14.dp).padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.CenterStart) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(ImageProvider(when (ch.kind) { "heart" -> R.drawable.ic_w_heart; "breath" -> R.drawable.ic_w_breath; "hrv" -> R.drawable.ic_w_hrv; else -> R.drawable.ic_w_sleep }),
+                        contentDescription = null, modifier = GlanceModifier.size(10.dp), colorFilter = ColorFilter.tint(ink))
+                    Spacer(GlanceModifier.width(4.dp))
+                    Text(name, maxLines = 1, style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Medium, color = ink))
+                }
+                Text(ch.text.replace("↑", " ↑").replace("↓", " ↓"), maxLines = 1,
+                    style = TextStyle(fontSize = if (wide) 17.sp else 15.sp, fontWeight = FontWeight.Bold, color = ink))
             }
         }
     }
@@ -314,24 +354,6 @@ class PolsoWidget : GlanceAppWidget() {
                             style = TextStyle(color = c.onSurfaceVariant, fontSize = 9.sp, fontWeight = if (i == 6) FontWeight.Bold else FontWeight.Normal, textAlign = androidx.glance.text.TextAlign.Center))
                     }
                 }
-            }
-        }
-    }
-
-    /** One of last night's numbers as a small coloured pill: icon, name, number and arrow ("Sleep 6h10 ↓"). */
-    @Composable
-    private fun ChipLine(ch: WidgetChip) {
-        val c = GlanceTheme.colors
-        val ink = when (ch.tone) { "good" -> WGoodInk; "bad" -> WBadInk; else -> c.onSecondaryContainer }
-        val name = when (ch.kind) { "heart" -> "RHR"; "breath" -> "Breathing"; "hrv" -> "HRV"; else -> "Sleep" }
-        val words = ch.text.replace("↑", " ↑").replace("↓", " ↓")
-        Box(GlanceModifier.padding(bottom = 3.dp)) {
-            Row(GlanceModifier.background(when (ch.tone) { "good" -> WChipGood; "bad" -> WChipBad; else -> c.secondaryContainer })
-                .cornerRadius(99.dp).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(ImageProvider(when (ch.kind) { "heart" -> R.drawable.ic_w_heart; "breath" -> R.drawable.ic_w_breath; "hrv" -> R.drawable.ic_w_hrv; else -> R.drawable.ic_w_sleep }),
-                    contentDescription = null, modifier = GlanceModifier.size(11.dp), colorFilter = ColorFilter.tint(ink))
-                Spacer(GlanceModifier.width(4.dp))
-                Text("$name $words", maxLines = 1, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = ink))
             }
         }
     }

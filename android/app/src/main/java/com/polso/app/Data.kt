@@ -208,8 +208,11 @@ object GarminDetailSync {
     fun waiting(c: Context): List<String> = GarminStore.runs(GarminStore.load(c)).map { it.optString("activityId") }
         .filter { it.isNotEmpty() && it != "null" && !GarminDetailStore.has(c, it) }
 
-    /** Fetches the detail of up to [max] runs. Returns how many were saved. Never throws. */
-    suspend fun maybe(c: Context, max: Int = 12): Int = lock.withLock {
+    /**
+     * Fetches the detail of every run that has none yet, newest first, with a short pause between runs so Garmin is not flooded.
+     * It runs while the app is open and picks up where it stopped the next time. Returns how many were saved. Never throws.
+     */
+    suspend fun maybe(c: Context, max: Int = 1000): Int = lock.withLock {
         if (!Garmin.hasKey(c)) return@withLock 0
         val prefs = p(c)
         val now = System.currentTimeMillis()
@@ -223,6 +226,8 @@ object GarminDetailSync {
                 if (GarminDetail.isEmpty(packed)) { prefs.edit().putLong("try_$id", now).putString("note", "Garmin answered, but with nothing Polso could read for the last run it asked about.").apply(); continue }
                 withContext(Dispatchers.IO) { GarminDetailStore.put(c, id, packed) }
                 saved++
+                prefs.edit().putString("note", "Downloading: ${todo.size - todo.indexOf(id) - 1} runs to go.").apply()
+                kotlinx.coroutines.delay(400)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Garmin.GarminError) {

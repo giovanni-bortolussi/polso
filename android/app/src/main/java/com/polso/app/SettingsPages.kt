@@ -256,7 +256,7 @@ fun DataScreen(onBack: () -> Unit) {
             ListGroup {
                 ListRow("Km splits and heart rate along each run", when {
                     runs == 0 -> "No runs from Garmin yet."
-                    else -> "Saved for $withDetail of $runs runs. Polso fetches a few more each time you open it, newest first."
+                    else -> "Saved for $withDetail of $runs runs. Polso downloads the rest while the app is open, newest first."
                 } + (detailNote?.let { " $it" } ?: ""))
             }
         }

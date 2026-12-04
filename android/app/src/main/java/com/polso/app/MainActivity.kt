@@ -234,7 +234,7 @@ private fun PolsoApp(launch: Intent?) {
                 val garminBefore = GarminSync.lastOk(context)
                 GarminSync.maybe(context)
                 if (GarminSync.lastOk(context) != garminBefore) reload()
-                // Then the detail of a few more runs (km splits, heart rate along the way), newest first.
+                // Then the detail of the runs that have none yet (km splits, heart rate along the way), newest first.
                 GarminDetailSync.maybe(context)
             }
         }

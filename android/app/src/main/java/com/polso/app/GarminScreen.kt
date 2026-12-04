@@ -132,7 +132,7 @@ fun GarminScreen(onBack: () -> Unit) {
                 ListGroup {
                     Column(Modifier.padding(16.dp)) {
                         Text("Km splits and heart rate along each run, so the coach can look inside a run. Saved for $have run${if (have == 1) "" else "s"} so far. " +
-                            "Polso fetches a few more each time you open it." + (note?.let { " $it" } ?: ""), style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
+                            "Polso downloads the rest while the app is open." + (note?.let { " $it" } ?: ""), style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
                         Text("Garmin has not published this part of its Personal API, so it may not work with every key. The test asks for your newest run and says what came back.",
                             style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.padding(top = 4.dp))
                         FilledTonalButton(onClick = {

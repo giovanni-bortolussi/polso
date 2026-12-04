@@ -49,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.ime
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -111,6 +113,11 @@ fun CoachTab(
     val field = androidx.compose.foundation.text.input.rememberTextFieldState()
     val focus = remember { FocusRequester() }
     val list = rememberLazyListState()
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    /** Put the keyboard away before doing something else (sending, opening Settings, a new chat). */
+    fun closeKeyboard() { keyboard?.hide(); focusManager.clearFocus() }
 
     LaunchedEffect(version) { WidgetData.refresh(context, days, today) }
     LaunchedEffect(askFocus) { if (askFocus && claudeOn) runCatching { focus.requestFocus() } }
@@ -121,17 +128,26 @@ fun CoachTab(
     }
     val firstSize = remember { day.chat.size }
     LaunchedEffect(day.chat.size, sending) {
-        if (day.chat.size > firstSize || sending) list.animateScrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+        if (day.chat.size > firstSize || sending) list.toBottom(animated = true)
     }
-    fun send() { if (CoachJobs.send(context, days, today, field.text.toString())) field.clearText() }
+    // As the keyboard comes up, keep the latest message in view, the way chat apps do.
+    val imeBottom = androidx.compose.foundation.layout.WindowInsets.Companion.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+    val lastIme = remember { intArrayOf(0) }
+    LaunchedEffect(imeBottom) {
+        val rising = imeBottom > lastIme[0]
+        lastIme[0] = imeBottom
+        if (rising) list.toBottom(animated = false)
+    }
+    fun send() { if (CoachJobs.send(context, days, today, field.text.toString())) { field.clearText(); closeKeyboard() } }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         TabHeader("Coach", today.format(longDay)) {
-            RoundIconButton(NewChatIcon, "New chat: clear today's chat and write a new brief", { NewChat.start(context, days, today, claudeOn) },
+            RoundIconButton(NewChatIcon, "New chat: clear today's chat and write a new brief", { closeKeyboard(); NewChat.start(context, days, today, claudeOn) },
                 enabled = !sending && !noteBusy, tooltip = "New chat")
-            AvatarButton(onSettings)
+            AvatarButton { closeKeyboard(); onSettings() }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (noSources) item(key = "sources") {
                 InfoCard("Connect your watches", "Polso reads your nights from WHOOP and your runs from Garmin. Connect them in Settings and the coach can see the last 9 months.", "Open Settings", onSettings)
@@ -169,8 +185,24 @@ fun CoachTab(
                 Box(Modifier.fillMaxWidth()) { PolsoOutlinedButton("No answer yet. Ask again", { CoachJobs.retry(context, days, today) }, cs.outlineVariant) }
             }
         }
+        // Back to the latest message: shown only when the chat is scrolled up away from it.
+        androidx.compose.animation.AnimatedVisibility(list.canScrollForward, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(), exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut()) {
+            androidx.compose.material3.SmallFloatingActionButton(onClick = { scope.launch { list.toBottom(animated = true) } },
+                containerColor = cs.secondaryContainer, contentColor = cs.onSecondaryContainer) {
+                Icon(ArrowDownIcon, contentDescription = "Jump to the latest message", modifier = Modifier.size(20.dp))
+            }
+        }
+        }
         if (claudeOn) AskBar(field, !sending, focus, ::send)
     }
+}
+
+/** Scroll to the very end of the chat, even when the last message is taller than the screen. */
+private suspend fun androidx.compose.foundation.lazy.LazyListState.toBottom(animated: Boolean) {
+    val last = (layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+    if (animated) animateScrollToItem(last) else scrollToItem(last)
+    scroll { scrollBy(100_000f) }
 }
 
 @Composable
@@ -295,7 +327,9 @@ private fun AskBar(field: androidx.compose.foundation.text.input.TextFieldState,
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (field.text.isEmpty()) Text("Ask your coach", fontSize = 15.sp, color = Muted)
                 androidx.compose.foundation.text.BasicTextField(
-                    state = field, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+                    state = field, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Send),
+                    onKeyboardAction = { if (canSend) onSend() },
                     lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(maxHeightInLines = 5),
                     textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = 15.sp, lineHeight = 21.sp, color = cs.onSurface),
                     cursorBrush = SolidColor(cs.onSurface), modifier = Modifier.fillMaxWidth().focusRequester(focus),

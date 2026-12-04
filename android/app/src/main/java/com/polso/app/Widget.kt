@@ -265,6 +265,9 @@ class PolsoWidget : GlanceAppWidget() {
         val bottomH = (inner - topH - gap).coerceAtLeast(30f)
         val left = if (wide) 96.dp else 74.dp
         val shown = s?.chips.orEmpty().filter { wide || it.kind != "breath" }
+        // Each tile's height on this phone (launchers and display sizes differ), and a value size that fits in it with its name.
+        val tileH = (topH - 6f) / 2f
+        val valueSp = ((tileH - 8f - 14f) / 1.3f).coerceIn(11f, if (wide) 17f else 15f)
         Column(GlanceModifier.fillMaxSize()) {
             Row(GlanceModifier.fillMaxWidth().height(topH.dp)) {
                 Column(GlanceModifier.width(left).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
@@ -279,7 +282,7 @@ class PolsoWidget : GlanceAppWidget() {
                         Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
                             pair.forEachIndexed { j, ch ->
                                 if (j > 0) Spacer(GlanceModifier.width(6.dp))
-                                Tile(ch, wide, GlanceModifier.defaultWeight().fillMaxHeight())
+                                Tile(ch, valueSp, GlanceModifier.defaultWeight().fillMaxHeight())
                             }
                         }
                     }
@@ -300,12 +303,12 @@ class PolsoWidget : GlanceAppWidget() {
 
     /** One of last night's numbers as a tile: the value large, the name and icon small above it, coloured by good or bad. */
     @Composable
-    private fun Tile(ch: WidgetChip, wide: Boolean, modifier: GlanceModifier) {
+    private fun Tile(ch: WidgetChip, valueSp: Float, modifier: GlanceModifier) {
         val c = GlanceTheme.colors
         val ink = when (ch.tone) { "good" -> WGoodInk; "bad" -> WBadInk; else -> c.onSecondaryContainer }
         val name = when (ch.kind) { "heart" -> "RHR"; "breath" -> "Breathing"; "hrv" -> "HRV"; else -> "Sleep" }
         Box(modifier.background(when (ch.tone) { "good" -> WChipGood; "bad" -> WChipBad; else -> c.secondaryContainer })
-            .cornerRadius(14.dp).padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.CenterStart) {
+            .cornerRadius(14.dp).padding(horizontal = 10.dp, vertical = 3.dp), contentAlignment = Alignment.CenterStart) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(ImageProvider(when (ch.kind) { "heart" -> R.drawable.ic_w_heart; "breath" -> R.drawable.ic_w_breath; "hrv" -> R.drawable.ic_w_hrv; else -> R.drawable.ic_w_sleep }),
@@ -314,7 +317,7 @@ class PolsoWidget : GlanceAppWidget() {
                     Text(name, maxLines = 1, style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Medium, color = ink))
                 }
                 Text(ch.text.replace("↑", " ↑").replace("↓", " ↓"), maxLines = 1,
-                    style = TextStyle(fontSize = if (wide) 17.sp else 15.sp, fontWeight = FontWeight.Bold, color = ink))
+                    style = TextStyle(fontSize = valueSp.sp, fontWeight = FontWeight.Bold, color = ink))
             }
         }
     }

@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.SheetValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -207,7 +208,9 @@ internal fun EmptyDay(title: String, text: String, action: String?, onAction: ()
 internal fun ProposalCard(id: String) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    val p = remember(id, CoachJobs.version.value) { PlanStore.proposal(context, id) } ?: return
+    // Watched here, so the card changes the moment you choose (the list around it does not redraw a card whose id is the same).
+    val version by CoachJobs.version.collectAsState()
+    val p = remember(id, version) { PlanStore.proposal(context, id) } ?: return
     if (p.status != "pending") {
         Text(if (p.status == "used") "You chose the new plan." else "You kept your plan.", style = MaterialTheme.typography.bodySmall, color = Muted, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp))

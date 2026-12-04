@@ -275,7 +275,7 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
             Spacer(Modifier.height(8.dp))
             ListGroup {
                 Text("Remove goal", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = BadColor,
-                    modifier = Modifier.fillMaxWidth().clickable { confirmRemove = true }.padding(horizontal = 16.dp, vertical = 14.dp))
+                    modifier = Modifier.fillMaxWidth().clip(RowTileShape).clickable { confirmRemove = true }.padding(horizontal = 16.dp, vertical = 14.dp))
             }
         }
     }

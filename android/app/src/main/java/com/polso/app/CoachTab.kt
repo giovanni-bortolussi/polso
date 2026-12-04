@@ -187,7 +187,8 @@ fun CoachTab(
         }
         // Back to the latest message: shown only when the chat is scrolled up away from it.
         androidx.compose.animation.AnimatedVisibility(list.canScrollForward, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
-            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(), exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut()) {
+            // Scale only: a fade draws the button in a square layer, which squares off its round shadow while it comes and goes.
+            enter = androidx.compose.animation.scaleIn(), exit = androidx.compose.animation.scaleOut()) {
             androidx.compose.material3.SmallFloatingActionButton(onClick = { scope.launch { list.toBottom(animated = true) } },
                 containerColor = cs.secondaryContainer, contentColor = cs.onSecondaryContainer) {
                 Icon(ArrowDownIcon, contentDescription = "Jump to the latest message", modifier = Modifier.size(20.dp))

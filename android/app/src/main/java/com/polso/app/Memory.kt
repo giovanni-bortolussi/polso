@@ -22,7 +22,8 @@ object FactSource {
 }
 
 /** One lasting fact the coach keeps, e.g. "Knee hurts on long downhills". [added] is null for facts kept before Polso noted dates. */
-data class Fact(val id: String, val text: String, val added: LocalDateTime?, val source: String, val chatDay: LocalDate?)
+data class Fact(val id: String, val text: String, val added: LocalDateTime?, val source: String, val chatDay: LocalDate?,
+    /** Where it sits on the Coach memory page: [MemoryGroup] name, or null to sort it by its words. */ val group: String? = null)
 
 /** One change to the list: added, edited or deleted, when, and by whom. */
 data class FactChange(val at: LocalDateTime, val action: String, val text: String, val before: String?, val by: String)
@@ -46,6 +47,7 @@ object Facts {
                     it.optString("added").ifEmpty { null }?.let { s -> runCatching { LocalDateTime.parse(s) }.getOrNull() },
                     it.optString("source", FactSource.EARLIER),
                     it.optString("chatDay").ifEmpty { null }?.let { s -> runCatching { LocalDate.parse(s) }.getOrNull() },
+                    it.optString("group").ifEmpty { null },
                 )
             }
         }.getOrDefault(emptyList())
@@ -59,10 +61,10 @@ object Facts {
     }.getOrDefault(emptyList())
 
     /** Adds a fact unless the same words are already there. [source] is [FactSource.YOU] or the AI's name. */
-    fun add(c: Context, text: String, source: String, chatDay: LocalDate? = null): Boolean {
+    fun add(c: Context, text: String, source: String, chatDay: LocalDate? = null, group: String? = null): Boolean {
         val t = text.trim(); if (t.isEmpty()) return false
         val list = all(c); if (list.any { it.text.equals(t, true) }) return false
-        save(c, list + Fact(UUID.randomUUID().toString(), t, LocalDateTime.now(), source, chatDay))
+        save(c, list + Fact(UUID.randomUUID().toString(), t, LocalDateTime.now(), source, chatDay, group))
         log(c, FactChange(LocalDateTime.now(), "added", t, null, source))
         return true
     }
@@ -114,7 +116,7 @@ object Facts {
     }
 
     private fun factJson(f: Fact) = JSONObject().put("id", f.id).put("text", f.text).put("added", f.added?.toString() ?: "")
-        .put("source", f.source).put("chatDay", f.chatDay?.toString() ?: "")
+        .put("source", f.source).put("chatDay", f.chatDay?.toString() ?: "").apply { f.group?.let { put("group", it) } }
 
     private fun changeJson(h: FactChange) = JSONObject().put("at", h.at.toString()).put("action", h.action).put("text", h.text)
         .put("before", h.before ?: "").put("by", h.by)

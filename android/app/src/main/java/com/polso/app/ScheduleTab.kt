@@ -1,0 +1,367 @@
+package com.polso.app
+
+import android.content.Context
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import java.time.DayOfWeek
+import java.time.Duration
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/* ---------------- Schedule: one list of days, like a calendar's schedule view ---------------- */
+
+enum class EvKind { TRAINING, BODY, PLAN }
+
+/** One small number in an opened pill: "Pace 5:32 /km ▲ faster" (the word coloured green, grey or red). */
+data class EvStat(val k: String, val v: String, val word: String = "", val tone: Tone = Tone.FLAT)
+
+/** One pill on a day: a run from Garmin, the night from WHOOP, or a plan item from the coach or from you. */
+data class Ev(val id: String, val kind: EvKind, val title: String, val sub: String, val stats: List<EvStat>, val note: String, val cta: String, val ask: String)
+
+sealed class SchedRow {
+    data class Week(val label: String, val start: LocalDate) : SchedRow()
+    data class DayRow(val date: LocalDate, val events: List<Ev>) : SchedRow()
+}
+
+private val dayShort = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+private val dm = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+private val hm = DateTimeFormatter.ofPattern("HH:mm")
+private val monthFmt = DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH)
+private val monthYearFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
+
+object Schedule {
+    /** How far back the list goes, and how far ahead. */
+    const val BACK = 56L
+    const val AHEAD = 21L
+
+    private fun hMin(min: Int) = "${min / 60} h ${"%02d".format(min % 60)}"
+    private fun dur(sec: Long): String { val m = (sec / 60).toInt(); return if (m >= 60) "${m / 60} h ${"%02d".format(m % 60)} min" else "$m min" }
+
+    private fun nightWord(s: Series, sp: Spot): Pair<String, Tone> = when (sp) {
+        Spot.BETTER -> (if (s.lowerIsBetter) "▼ low" else if (s == Series.SLEEP) "▲ more" else "▲ high") to Tone.GOOD
+        Spot.WORSE -> (if (s.lowerIsBetter) "▲ high" else if (s == Series.SLEEP) "▼ less" else "▼ low") to Tone.BAD
+        Spot.LOOK -> (if (s.lowerIsBetter) "▼ low" else "▲ more") to Tone.FLAT
+        Spot.NORMAL -> "normal" to Tone.FLAT
+        Spot.UNKNOWN -> "" to Tone.FLAT
+    }
+
+    private fun body(d: Day, normals: Map<Series, Normal?>): Ev? {
+        if (d.sleepMin == null && d.hrv == null && d.restingHr == null) return null
+        val rows = listOf(Series.HRV to "HRV", Series.RESTING_HR to "Resting HR", Series.SLEEP to "Sleep", Series.BREATHING to "Breathing").mapNotNull { (s, k) ->
+            val v = s.of(d) ?: return@mapNotNull null
+            val sp = spot(s, v, normals[s])
+            val (w, t) = nightWord(s, sp)
+            val text = when (s) { Series.HRV -> "${v.roundToInt()} ms"; Series.RESTING_HR -> "${v.roundToInt()}"; Series.SLEEP -> hMin(v.roundToInt()); else -> "%.1f".format(Locale.ENGLISH, v) }
+            Triple(EvStat(k, text, w, t), sp, s)
+        }
+        val good = rows.count { it.third != Series.SLEEP && it.second == Spot.BETTER || it.third == Series.SLEEP && it.second == Spot.BETTER }
+        val bad = rows.count { it.second == Spot.WORSE }
+        val rec = d.recovery
+        val word = when { rec != null && rec >= 67 -> "ready"; rec != null && rec <= 33 -> "needs rest"; rec != null -> "recovering"; bad >= 2 -> "recovering"; good >= 2 -> "ready"; else -> "steady" }
+        val sub = listOfNotNull("WHOOP", rec?.let { "recovery $it%" }, d.sleepMin?.let { "sleep ${hMin(it)}" }).joinToString(" · ")
+        val note = when {
+            bad >= 2 -> "Below your usual range. Keep today easy, or rest."
+            good >= 2 -> "Above your usual range. Good day to train."
+            bad == 1 -> "Mostly in your usual range, one number off."
+            else -> "In your usual range."
+        }
+        return Ev("body-${d.date}", EvKind.BODY, "Body · $word", sub, rows.map { it.first }, note, "Ask coach",
+            "How did my body look on ${d.date.format(dayShort)}? ${rows.joinToString(", ") { "${it.first.k} ${it.first.v}" }}.")
+    }
+
+    private fun runTitle(w: Workout): String {
+        val km = w.km?.takeIf { it >= 0.5 }
+        val name = w.name.replaceFirstChar { it.uppercase() }.let { n -> if (n.equals("running", true) || n.equals("run", true)) "Run" else n }
+        val long = km != null && km >= 15 && name == "Run"
+        return (if (long) "Long run" else name) + (km?.let { " · ${"%.1f".format(Locale.ENGLISH, it)} km" } ?: "")
+    }
+
+    private fun training(w: Workout, i: Int, d: Day, paceNormal: Normal?, hrMean: Double?, plan: PlanItem?): Ev {
+        val zone = ZoneId.systemDefault()
+        val secs = w.movingSec ?: Duration.between(w.start, w.end).seconds
+        val sub = listOf(w.start.atZone(zone).toLocalTime().format(hm), w.app, dur(secs)).joinToString(" · ")
+        val stats = buildList {
+            w.paceSec?.let { p ->
+                val sp = spot(Series.PACE, p.toDouble(), paceNormal)
+                val (word, tone) = when (sp) { Spot.BETTER, Spot.LOOK -> "▲ faster" to Tone.GOOD; Spot.WORSE -> "▼ slower" to Tone.BAD; Spot.NORMAL -> "normal" to Tone.FLAT; else -> "" to Tone.FLAT }
+                add(EvStat("Pace", pace(p), word, tone))
+            }
+            w.avgHr?.let { hr ->
+                val (word, tone) = when { hrMean == null -> "" to Tone.FLAT; hr > hrMean + 4 -> "▲ high" to Tone.BAD; hr < hrMean - 4 -> "▼ low" to Tone.GOOD; else -> "normal" to Tone.FLAT }
+                add(EvStat("Avg heart rate", "$hr", word, tone))
+            }
+            w.climbM?.let { add(EvStat("Elevation", "$it m")) }
+            w.effect?.let { add(EvStat("Training effect", "%.1f".format(Locale.ENGLISH, it), w.effectLabel?.lowercase() ?: "")) }
+                ?: w.cadence?.let { add(EvStat("Cadence", "$it spm")) }
+            if (w.effect == null && w.cadence == null) w.strain?.let { add(EvStat("Strain", "%.1f".format(Locale.ENGLISH, it))) }
+        }
+        val note = when {
+            plan != null && plan.km != null && w.km != null -> "Planned ${kmText(plan.km)}, done ${kmText(w.km)}."
+            plan != null -> "Planned: ${plan.title}."
+            w.effectLabel != null -> "Garmin calls it ${w.effectLabel.lowercase()}."
+            else -> ""
+        }
+        return Ev("run-${d.date}-$i", EvKind.TRAINING, runTitle(w), sub, stats, note, "Ask coach about this run",
+            "Tell me about my run on ${d.date.format(dayShort)}: ${runTitle(w)}${w.paceSec?.let { " at ${pace(it)}" } ?: ""}.")
+    }
+
+    private fun planEv(p: PlanItem): Ev {
+        val title = p.title + (p.km?.takeIf { it > 0 && p.kind != PlanKind.REST && !p.title.contains("km") }?.let { " · ${kmText(it).replace(".0 km", " km")}" } ?: "")
+        val who = if (p.source == PlanSource.YOU) "Added by you" else p.origin.ifBlank { "Planned with coach" }
+        val sub = listOfNotNull(p.time, who, if (p.status == PlanStatus.SKIPPED) "skipped" else null).joinToString(" · ")
+        val stats = buildList {
+            p.km?.takeIf { it > 0 }?.let { add(EvStat("Distance", kmText(it))) }
+            p.time?.let { add(EvStat("Time", it)) }
+            add(EvStat("From", if (p.source == PlanSource.YOU) "You" else "Coach"))
+            if (p.hard) add(EvStat("Effort", "Hard", "next day easy"))
+        }
+        return Ev("plan-${p.id}", EvKind.PLAN, title, sub, stats, p.detail.ifBlank { if (p.source == PlanSource.YOU) "Your own session. The coach plans around it." else "No more detail yet." },
+            "Change with coach", "Can we change ${p.title} on ${p.date.format(dayShort)}?")
+    }
+
+    /** The rows of the list: a label for each week, then each day that has something. Today always shows. */
+    fun rows(c: Context, days: List<Day>, today: LocalDate): List<SchedRow> {
+        val byDate = days.associateBy { it.date }
+        val plans = PlanStore.all(c)
+        val plansOn = Coach.plansOn(c)
+        val shownPlans = plans.filter { it.source == PlanSource.YOU || plansOn }
+        val from = today.minusDays(BACK); val to = today.plusDays(AHEAD)
+        // Your normal for each day: the 30 days before it, as everywhere else in Polso.
+        fun normals(d: LocalDate): Map<Series, Normal?> { val upTo = days.filter { !it.date.isAfter(d) }; return listOf(Series.HRV, Series.RESTING_HR, Series.SLEEP, Series.BREATHING, Series.PACE).associateWith { it.normal(upTo, d) } }
+        val out = mutableListOf<SchedRow>()
+        var weekStart: LocalDate? = null
+        var d = from
+        while (!d.isAfter(to)) {
+            val day = byDate[d]
+            val evs = mutableListOf<Ev>()
+            if (day != null) {
+                val n = normals(d)
+                body(day, n)?.let { evs += it }
+                val runs = days.filter { it.date.isBefore(d) && !it.date.isBefore(d.minusDays(60)) }.flatMap { it.workouts }.mapNotNull { it.avgHr?.toDouble() }
+                val hrMean = runs.takeIf { it.size >= 3 }?.average()
+                val planned = plans.firstOrNull { it.date == d && it.kind != PlanKind.REST }
+                day.workouts.forEachIndexed { i, w -> evs += training(w, i, day, n[Series.PACE], hrMean, planned) }
+            }
+            if (!d.isBefore(today)) shownPlans.filter { it.date == d && it.status != PlanStatus.DONE }.forEach { evs += planEv(it) }
+            if (evs.isNotEmpty() || d == today) {
+                val mon = d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                if (mon != weekStart) { weekStart = mon; out += SchedRow.Week(weekLabel(mon, today), mon) }
+                out += SchedRow.DayRow(d, evs)
+            }
+            d = d.plusDays(1)
+        }
+        return out
+    }
+
+    private fun weekLabel(mon: LocalDate, today: LocalDate): String {
+        val sun = mon.plusDays(6)
+        val thisMon = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val span = if (mon.month == sun.month) "${mon.dayOfMonth} – ${sun.format(dm)}" else "${mon.format(dm)} – ${sun.format(dm)}"
+        return when (mon) {
+            thisMon -> "This week · $span"
+            thisMon.plusWeeks(1) -> "Next week · $span"
+            thisMon.minusWeeks(1) -> "Last week · $span"
+            else -> span
+        }
+    }
+}
+
+/** The pill colours: blue for training, grey for the body, white with a dashed orange edge for the plan. */
+@Composable private fun evBg(k: EvKind): Color = when (k) {
+    EvKind.TRAINING -> if (isDark()) Color(0xFF1E2B4A) else Color(0xFFDCE6FF)
+    EvKind.BODY -> MaterialTheme.colorScheme.surfaceContainerHigh
+    EvKind.PLAN -> CardColor
+}
+@Composable private fun evInk(k: EvKind): Color = when (k) {
+    EvKind.TRAINING -> if (isDark()) Color(0xFFC9D8FF) else Color(0xFF14306F)
+    EvKind.BODY -> MaterialTheme.colorScheme.onSurface
+    EvKind.PLAN -> if (isDark()) Color(0xFFF2B9A3) else Color(0xFF6E3118)
+}
+
+@Composable
+fun ScheduleTab(days: List<Day>, today: LocalDate, onSettings: () -> Unit, onAsk: (String) -> Unit) {
+    val context = LocalContext.current
+    val version by CoachJobs.version.collectAsState()
+    val rows = remember(days, today, version) { Schedule.rows(context, days, today) }
+    val todayIndex = rows.indexOfFirst { it is SchedRow.DayRow && it.date == today }.coerceAtLeast(0)
+    val list = remember { LazyListState(firstVisibleItemIndex = (todayIndex - 1).coerceAtLeast(0)) }
+    val scope = rememberCoroutineScope()
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    // The title is the month of the day at the top of the list.
+    val title by remember(rows) {
+        derivedStateOf {
+            val r = rows.getOrNull(list.firstVisibleItemIndex)
+            val d = when (r) { is SchedRow.DayRow -> r.date; is SchedRow.Week -> (rows.getOrNull(list.firstVisibleItemIndex + 1) as? SchedRow.DayRow)?.date ?: r.start; null -> today }
+            if (d.year == today.year) d.format(monthFmt) else d.format(monthYearFmt)
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            TabHeader(title, null) {
+                androidx.compose.material3.OutlinedButton(onClick = { scope.launch { list.animateScrollToItem((todayIndex - 1).coerceAtLeast(0)) } },
+                    modifier = Modifier.height(40.dp), shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
+                    Text("Today", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+                AvatarButton(onSettings)
+            }
+            Legend()
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(start = 8.dp, end = 12.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(rows, key = { r -> when (r) { is SchedRow.Week -> "w${r.start}"; is SchedRow.DayRow -> "d${r.date}" } }) { r ->
+                    when (r) {
+                        is SchedRow.Week -> Text(r.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Muted,
+                            modifier = Modifier.padding(start = 60.dp, top = 10.dp, bottom = 4.dp).semantics { heading() })
+                        is SchedRow.DayRow -> DayLine(r, today, open, { id -> open = if (open == id) null else id }, onAsk)
+                    }
+                }
+            }
+        }
+        ExtendedFloatingActionButton(
+            onClick = { onAsk("Plan my coming days with me.") }, containerColor = ClaudeOrange, contentColor = Color.White,
+            icon = { Icon(ChatIcon, contentDescription = null, modifier = Modifier.size(20.dp)) }, text = { Text("Plan with coach", fontWeight = FontWeight.SemiBold) },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun Legend() {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        @Composable fun one(label: String, kind: EvKind, dot: Color?) {
+            Row(Modifier.height(32.dp).clip(RoundedCornerShape(10.dp)).background(if (kind == EvKind.PLAN) Color.Transparent else evBg(kind))
+                .let { if (kind == EvKind.PLAN) it.dashed(ClaudeOrange, 10.dp, 1.dp) else it }.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                dot?.let { Dot(it) }
+                Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = evInk(kind))
+            }
+        }
+        one("Training", EvKind.TRAINING, if (isDark()) Color(0xFF8FB0FF) else Color(0xFF2F62C9))
+        one("Body", EvKind.BODY, cs.onSurfaceVariant)
+        one("Plan", EvKind.PLAN, null)
+    }
+}
+
+/** A dashed rounded edge, for plan pills. */
+private fun Modifier.dashed(color: Color, radius: androidx.compose.ui.unit.Dp, width: androidx.compose.ui.unit.Dp) = drawBehind {
+    val w = width.toPx()
+    drawRoundRect(color, topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2), size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+        cornerRadius = CornerRadius(radius.toPx()), style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
+}
+
+@Composable
+private fun DayLine(r: SchedRow.DayRow, today: LocalDate, open: String?, onToggle: (String) -> Unit, onAsk: (String) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val isToday = r.date == today
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.width(52.dp).padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(r.date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH).uppercase(Locale.ENGLISH), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                color = if (isToday) ClaudeOrange else Muted)
+            Box(Modifier.size(36.dp).clip(CircleShape).background(if (isToday) ClaudeOrange else Color.Transparent), contentAlignment = Alignment.Center) {
+                Text("${r.date.dayOfMonth}", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = if (isToday) Color.White else cs.onBackground)
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (r.events.isEmpty()) Text("Nothing yet today", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 12.dp))
+            r.events.forEach { e -> Pill(e, open == e.id, { onToggle(e.id) }, onAsk) }
+        }
+    }
+}
+
+@Composable
+private fun Pill(e: Ev, expanded: Boolean, onToggle: () -> Unit, onAsk: (String) -> Unit) {
+    val ink = evInk(e.kind)
+    val turn by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(evBg(e.kind)).let { if (e.kind == EvKind.PLAN) it.dashed(ClaudeOrange, 18.dp, 1.5.dp) else it }.animateContentSize()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = if (expanded) "Close" else "Open", onClick = onToggle)
+            .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(e.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
+                Text(e.sub, fontSize = 12.sp, color = ink.copy(alpha = 0.85f), maxLines = 1)
+            }
+            Icon(ChevronDownIcon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp).graphicsLayer(rotationZ = turn))
+        }
+        if (expanded) Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val tile = if (e.kind == EvKind.PLAN) MaterialTheme.colorScheme.surfaceContainer else CardColor.copy(alpha = 0.7f)
+            e.stats.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    pair.forEach { s ->
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(tile).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(s.k, fontSize = 11.sp, color = Muted, maxLines = 1)
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text(s.v, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                                if (s.word.isNotBlank()) Text("  " + s.word, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                    color = when (s.tone) { Tone.GOOD -> GoodColor; Tone.BAD -> BadColor; Tone.FLAT -> Muted })
+                            }
+                        }
+                    }
+                    if (pair.size == 1) Box(Modifier.weight(1f))
+                }
+            }
+            if (e.note.isNotBlank()) Text(e.note, fontSize = 13.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))
+            androidx.compose.material3.Button(onClick = { onAsk(e.ask) }, modifier = Modifier.height(36.dp), shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) {
+                Text(e.cta, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}

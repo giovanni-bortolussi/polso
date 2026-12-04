@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -335,8 +336,12 @@ private fun Pill(e: Ev, expanded: Boolean, onToggle: () -> Unit, onAsk: (String)
     val ink = evInk(e.kind)
     val turn by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
     val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(evBg(e.kind)).let { if (e.kind == EvKind.PLAN) it.dashed(ClaudeOrange, 18.dp, 1.5.dp) else it }.animateContentSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = if (expanded) "Close" else "Open", onClick = onToggle)
+    // The tap is on the top row, but its highlight covers the whole rounded card: drawn on the row alone it showed as a
+    // rectangle with a straight bottom edge while the card opened.
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Column(Modifier.fillMaxWidth().clip(shape).background(evBg(e.kind)).let { if (e.kind == EvKind.PLAN) it.dashed(ClaudeOrange, 18.dp, 1.5.dp) else it }
+        .indication(press, androidx.compose.material3.ripple()).animateContentSize()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(press, indication = null, role = Role.Button, onClickLabel = if (expanded) "Close" else "Open", onClick = onToggle)
             .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(e.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)

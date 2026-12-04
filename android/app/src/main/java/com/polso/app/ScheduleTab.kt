@@ -66,7 +66,8 @@ import kotlin.math.sqrt
 
 /* ---------------- Schedule: one list of days, like a calendar's schedule view ---------------- */
 
-enum class EvKind { TRAINING, BODY, PLAN }
+/** [MISSED]: a planned training on a past day that no workout did. */
+enum class EvKind { TRAINING, BODY, PLAN, MISSED }
 
 /** One small number in an opened pill: "Pace 5:32 /km ▲ faster" (the word coloured green, grey or red). */
 data class EvStat(val k: String, val v: String, val word: String = "", val tone: Tone = Tone.FLAT)
@@ -151,9 +152,9 @@ object Schedule {
                 ?: w.cadence?.let { add(EvStat("Cadence", "$it spm")) }
             if (w.effect == null && w.cadence == null) w.strain?.let { add(EvStat("Strain", "%.1f".format(Locale.ENGLISH, it))) }
         }
+        // The plan this workout did: its pill is gone, so what was planned shows here.
         val note = when {
-            plan != null && plan.km != null && w.km != null -> "Planned ${kmText(plan.km)}, done ${kmText(w.km)}."
-            plan != null -> "Planned: ${plan.title}."
+            plan != null -> "Planned: ${planTitle(plan)}." + (plan.detail.takeIf { it.isNotBlank() }?.let { "\n${if (plan.source == PlanSource.YOU) "Your note" else "Coach's note"}: $it" } ?: "")
             w.effectLabel != null -> "Garmin calls it ${w.effectLabel.lowercase()}."
             else -> ""
         }
@@ -161,16 +162,22 @@ object Schedule {
             "Tell me about my run on ${d.date.format(dayShort)}: ${runTitle(w)}${w.paceSec?.let { " at ${pace(it)}" } ?: ""}.")
     }
 
-    private fun planEv(p: PlanItem): Ev {
-        val title = p.title + (p.km?.takeIf { it > 0 && p.kind != PlanKind.REST && !p.title.contains("km") }?.let { " · ${kmText(it).replace(".0 km", " km")}" } ?: "")
+    private fun planTitle(p: PlanItem) = p.title + (p.km?.takeIf { it > 0 && p.kind != PlanKind.REST && !p.title.contains("km") }?.let { " · ${kmText(it).replace(".0 km", " km")}" } ?: "")
+
+    /** A planned session. [missed]: its day is over and no workout did it. */
+    private fun planEv(p: PlanItem, missed: Boolean = false): Ev {
+        val title = planTitle(p)
         val who = if (p.source == PlanSource.YOU) "Added by you" else p.origin.ifBlank { "Planned with coach" }
-        val sub = listOfNotNull(p.time, who, if (p.status == PlanStatus.SKIPPED) "skipped" else null).joinToString(" · ")
+        val sub = if (missed) listOfNotNull(if (p.status == PlanStatus.SKIPPED) "Skipped" else "Not done", who).joinToString(" · ")
+            else listOfNotNull(p.time, who, if (p.status == PlanStatus.SKIPPED) "skipped" else null).joinToString(" · ")
         val stats = buildList {
             p.km?.takeIf { it > 0 }?.let { add(EvStat("Distance", kmText(it))) }
             p.time?.let { add(EvStat("Time", it)) }
             add(EvStat("From", if (p.source == PlanSource.YOU) "You" else "Coach"))
             if (p.hard) add(EvStat("Effort", "Hard", "next day easy"))
         }
+        if (missed) return Ev("plan-${p.id}", EvKind.MISSED, title, sub, stats, p.detail, "Ask coach about it",
+            "I didn't do ${p.title} on ${p.date.format(dayShort)}. Should I change the coming days?")
         return Ev("plan-${p.id}", EvKind.PLAN, title, sub, stats, p.detail.ifBlank { if (p.source == PlanSource.YOU) "Your own session. The coach plans around it." else "No more detail yet." },
             "Change with coach", "Can we change ${p.title} on ${p.date.format(dayShort)}?")
     }
@@ -190,15 +197,20 @@ object Schedule {
         while (!d.isAfter(to)) {
             val day = byDate[d]
             val evs = mutableListOf<Ev>()
+            val done = PlanStore.done(plans, day)
+            val doneBy = done.entries.mapNotNull { (id, w) -> plans.firstOrNull { it.id == id }?.let { w to it } }.toMap()
             if (day != null) {
                 val n = normals(d)
                 body(day, n)?.let { evs += it }
                 val runs = days.filter { it.date.isBefore(d) && !it.date.isBefore(d.minusDays(60)) }.flatMap { it.workouts }.mapNotNull { it.avgHr?.toDouble() }
                 val hrMean = runs.takeIf { it.size >= 3 }?.average()
-                val planned = plans.firstOrNull { it.date == d && it.kind != PlanKind.REST }
-                day.workouts.forEachIndexed { i, w -> evs += training(w, i, day, n[Series.PACE], hrMean, planned) }
+                day.workouts.forEachIndexed { i, w -> evs += training(w, i, day, n[Series.PACE], hrMean, doneBy[w]) }
             }
-            if (!d.isBefore(today)) shownPlans.filter { it.date == d && it.status != PlanStatus.DONE }.forEach { evs += planEv(it) }
+            // A planned training a workout did is shown only as that workout. Ahead and today: the plan. Behind: what wasn't done.
+            shownPlans.filter { it.date == d && it.status != PlanStatus.DONE && it.id !in done }.forEach { p ->
+                if (!d.isBefore(today)) evs += planEv(p)
+                else if (p.kind != PlanKind.REST) evs += planEv(p, missed = true)
+            }
             if (evs.isNotEmpty() || d == today) {
                 val mon = d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
                 if (mon != weekStart) { weekStart = mon; out += SchedRow.Week(weekLabel(mon, today), mon) }
@@ -227,11 +239,13 @@ object Schedule {
     EvKind.TRAINING -> if (isDark()) Color(0xFF1E2B4A) else Color(0xFFDCE6FF)
     EvKind.BODY -> MaterialTheme.colorScheme.surfaceContainerHigh
     EvKind.PLAN -> CardColor
+    EvKind.MISSED -> Color.Transparent
 }
 @Composable private fun evInk(k: EvKind): Color = when (k) {
     EvKind.TRAINING -> if (isDark()) Color(0xFFC9D8FF) else Color(0xFF14306F)
     EvKind.BODY -> MaterialTheme.colorScheme.onSurface
     EvKind.PLAN -> if (isDark()) Color(0xFFF2B9A3) else Color(0xFF6E3118)
+    EvKind.MISSED -> Muted
 }
 
 @Composable
@@ -339,7 +353,7 @@ private fun Pill(e: Ev, expanded: Boolean, onToggle: () -> Unit, onAsk: (String)
     // The tap is on the top row, but its highlight covers the whole rounded card: drawn on the row alone it showed as a
     // rectangle with a straight bottom edge while the card opened.
     val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Column(Modifier.fillMaxWidth().clip(shape).background(evBg(e.kind)).let { if (e.kind == EvKind.PLAN) it.dashed(ClaudeOrange, 18.dp, 1.5.dp) else it }
+    Column(Modifier.fillMaxWidth().clip(shape).background(evBg(e.kind)).let { when (e.kind) { EvKind.PLAN -> it.dashed(ClaudeOrange, 18.dp, 1.5.dp); EvKind.MISSED -> it.dashed(MaterialTheme.colorScheme.outlineVariant, 18.dp, 1.5.dp); else -> it } }
         .indication(press, androidx.compose.material3.ripple()).animateContentSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(press, indication = null, role = Role.Button, onClickLabel = if (expanded) "Close" else "Open", onClick = onToggle)
             .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -350,7 +364,7 @@ private fun Pill(e: Ev, expanded: Boolean, onToggle: () -> Unit, onAsk: (String)
             Icon(ChevronDownIcon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp).graphicsLayer(rotationZ = turn))
         }
         if (expanded) Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val tile = if (e.kind == EvKind.PLAN) MaterialTheme.colorScheme.surfaceContainer else CardColor.copy(alpha = 0.7f)
+            val tile = if (e.kind == EvKind.PLAN || e.kind == EvKind.MISSED) MaterialTheme.colorScheme.surfaceContainer else CardColor.copy(alpha = 0.7f)
             e.stats.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     pair.forEach { s ->

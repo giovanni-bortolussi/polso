@@ -154,7 +154,7 @@ object Demo {
         Facts.seed(c, listOf("Half marathon in spring, under 1:45", "Build up to 25 km a week", "Knee hurts on long downhills", "Sleeps worse after late dinners", "Prefers running in the morning", "Goes by feel more than by scores"))
         // Seeded once a day (and again when these samples change), so the notes always quote this week's sample runs.
         val prefs = c.getSharedPreferences("demo", Context.MODE_PRIVATE)
-        val mark = "$today/4"
+        val mark = "$today/5"
         if (prefs.getString("seeded", null) == mark) return
         prefs.edit().putString("seeded", mark).apply()
         // A few days of plan from the coach, from today on, so Schedule and the widget show the plan.
@@ -166,6 +166,10 @@ object Demo {
             Triple(2L, "Intervals · 6 × 800 m", 9.0) to "Warm up 2 km, 6 × 800 m at 4:35 /km with 2 min easy jog, cool down.",
             Triple(4L, "Long run", 14.0) to "Slow and steady. Flat if your knee complains.",
             Triple(6L, "Easy run", 7.0) to "Chatty pace.",
+            // Behind: two the sample runs did (yesterday, 4 days ago) and one with no run that day (2 days ago).
+            Triple(-1L, "Easy run", 7.0) to "Easy, chatty pace.",
+            Triple(-2L, "Tempo run", 6.0) to "2 km easy, 3 km at 4:50 /km, 1 km easy.",
+            Triple(-4L, "Long run", 10.0) to "Slow and steady.",
         ).forEach { (t, detail) ->
             val (plus, title, km) = t
             PlanStore.put(c, PlanItem(java.util.UUID.randomUUID().toString(), today.plusDays(plus), title, detail, km.takeIf { it > 0 }, PlanStore.kindOf(title, km),

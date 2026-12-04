@@ -89,7 +89,11 @@ object WidgetData {
         val shown = plans.filter { it.source == PlanSource.YOU || plansOn }
         val byDate = days.associateBy { it.date }
         val week = (6 downTo 0).map { today.minusDays(it.toLong()) }
-        fun on(d: LocalDate) = shown.filter { it.date == d }.joinToString(", ") { itemText(it) }.ifEmpty { null }
+        // A planned training you've done shows as what you did ("Done · 5.5 km run"), the same rule as in Schedule.
+        fun on(d: LocalDate): String? {
+            val done = PlanStore.done(shown, byDate[d])
+            return shown.filter { it.date == d }.joinToString(", ") { p -> done[p.id]?.let { PlanStore.doneText(it) } ?: itemText(p) }.ifEmpty { null }
+        }
         // Last night belongs to today; if today has no night yet, the latest one.
         val night = days.lastOrNull { it.date == today && (it.sleepMin != null || it.hrv != null) } ?: days.lastOrNull { it.sleepMin != null || it.hrv != null }
         val chips = if (night == null) emptyList() else listOfNotNull(

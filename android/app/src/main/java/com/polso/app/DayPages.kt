@@ -127,7 +127,8 @@ internal fun WeekStrip(shown: LocalDate, today: LocalDate, first: LocalDate, las
 internal fun PlanCard(p: PlanItem, day: Day?, today: LocalDate, pending: Boolean, onMove: () -> Unit, onSkip: () -> Unit, onEdit: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val past = p.date.isBefore(today)
-    val outcome = PlanStore.outcome(p, day, today)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val outcome = remember(p, day, today) { PlanStore.outcome(p, day, today, PlanStore.on(context, p.date)) }
     val yours = p.source == PlanSource.YOU
     val border = when { past -> Color.Transparent; yours -> youColor().copy(alpha = 0.45f); else -> planLine() }
     Row(

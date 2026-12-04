@@ -10,6 +10,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import java.util.UUID
+import com.polso.core.PlanMatch
 
 /* ---------------- the plan: what you or the coach put on a day ---------------- */
 
@@ -111,12 +112,12 @@ object PlanStore {
      * (you asked for a plan). A day that already has a coach plan is never changed silently: the lines for it become a proposal.
      * Returns the id of the proposal made this way, if any.
      */
-    fun applyPlanTags(c: Context, raw: String, origin: String, today: LocalDate): String? {
+    fun applyPlanTags(c: Context, raw: String, origin: String, today: LocalDate, doneDays: Set<LocalDate> = emptySet()): String? {
         val now = LocalDateTime.now()
         val changes = PLAN.findAll(raw).mapNotNull { m ->
             val f = m.groupValues[1].split('|').map { it.trim() }
             val date = runCatching { LocalDate.parse(f.getOrNull(0)) }.getOrNull() ?: return@mapNotNull null
-            if (date.isBefore(today) || date.isAfter(today.plusDays(14))) return@mapNotNull null
+            if (date.isBefore(today) || date.isAfter(today.plusDays(14)) || date in doneDays) return@mapNotNull null
             PlanChange(date, f.getOrNull(1)?.ifEmpty { null } ?: return@mapNotNull null, f.getOrNull(2)?.let { num(it) }, f.getOrNull(3) ?: "")
         }.toList()
         if (changes.isEmpty()) return null
@@ -131,12 +132,14 @@ object PlanStore {
     }
 
     /** Reads [propose: question | why | YYYY-MM-DD=title,km,detail ; …] and stores it. Returns its id. */
-    fun applyProposeTag(c: Context, raw: String): String? {
+    fun applyProposeTag(c: Context, raw: String, today: LocalDate = LocalDate.now(), doneDays: Set<LocalDate> = emptySet()): String? {
         val m = PROPOSE.find(raw) ?: return null
         val f = m.groupValues[1].split('|').map { it.trim() }
         val changes = f.getOrNull(2)?.split(';')?.mapNotNull { part ->
             val (d, rest) = part.split('=', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
             val date = runCatching { LocalDate.parse(d.trim()) }.getOrNull() ?: return@mapNotNull null
+            // Not the past, and not a day whose training is already done.
+            if (date.isBefore(today) || date in doneDays) return@mapNotNull null
             val g = rest.split(',', limit = 3).map { it.trim() }
             PlanChange(date, g.getOrNull(0)?.ifEmpty { null } ?: return@mapNotNull null, g.getOrNull(1)?.let { num(it) }, g.getOrNull(2) ?: "")
         } ?: emptyList()
@@ -193,16 +196,39 @@ object PlanStore {
 
     /* ---------- planned vs done ---------- */
 
-    /** How a planned item went, from that day's data. Null for today and the days ahead. */
-    fun outcome(p: PlanItem, day: Day?, today: LocalDate): String? {
+    /** The sport a plan is for, when it says: a run plan is a run, "Group session" doesn't say. */
+    fun sportOf(p: PlanItem): String? = PlanMatch.sportOf(p.title) ?: if (p.kind == PlanKind.RUN) "run" else null
+
+    /**
+     * The planned trainings of [day] that a workout of that day did: plan id → that workout. One workout does one plan,
+     * in time order, and a run never does a ride (see [PlanMatch]). Rest days and skipped sessions are never "done".
+     * The one rule Schedule, the widget, the week's km and the coach all use.
+     */
+    fun done(plans: List<PlanItem>, day: Day?): Map<String, Workout> {
+        val d = day ?: return emptyMap()
+        val ps = plans.filter { it.date == d.date && it.kind != PlanKind.REST && it.status != PlanStatus.SKIPPED }
+        if (ps.isEmpty() || d.workouts.isEmpty()) return emptyMap()
+        val ws = d.workouts.sortedBy { it.start }
+        return PlanMatch.pair(ps.map { sportOf(it) }, ws.map { PlanMatch.sportOf(it.name) }).entries.associate { (p, w) -> ps[p].id to ws[w] }
+    }
+
+    /** Days among [days] (today and before) whose planned training is already done: the coach changes nothing there. */
+    fun doneDates(c: Context, days: List<Day>, today: LocalDate): Set<LocalDate> {
+        val plans = all(c)
+        return days.filter { !it.date.isAfter(today) && !it.date.isBefore(today.minusDays(1)) }.filter { done(plans, it).isNotEmpty() }.map { it.date }.toSet()
+    }
+
+    /** "Done · 5.5 km run": what was done instead of what was planned. */
+    fun doneText(w: Workout): String = "Done · " + listOfNotNull(w.km?.takeIf { it > 0.2 }?.let { kmText(it) }, (PlanMatch.sportOf(w.name) ?: w.name.lowercase()).ifBlank { null }).joinToString(" ")
+
+    /** How a planned item went, from that day's data and the other plans of that day. Null for today and the days ahead. */
+    fun outcome(p: PlanItem, day: Day?, today: LocalDate, dayPlans: List<PlanItem> = listOf(p)): String? {
         if (!p.date.isBefore(today)) return null
         val runs = day?.workouts?.filter { (it.km ?: 0.0) >= 1.0 } ?: emptyList()
         return when {
             p.status == PlanStatus.SKIPPED -> "Skipped"
             p.kind == PlanKind.REST -> if (runs.isEmpty()) "Rested ✓" else "Ran instead"
-            runs.isNotEmpty() -> "Done ✓"
-            day?.workouts?.isNotEmpty() == true -> "Done ✓"
-            else -> "Skipped"
+            else -> done(dayPlans + p, day)[p.id]?.let { "Done ✓ (${kmText(it.km ?: 0.0).takeIf { _ -> (it.km ?: 0.0) > 0.2 } ?: it.name})" } ?: "Not done"
         }
     }
 
@@ -212,9 +238,10 @@ object PlanStore {
     fun week(c: Context, days: List<Day>, today: LocalDate): Pair<Double, Double> {
         val mon = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val done = days.filter { !it.date.isBefore(mon) && !it.date.isAfter(today) }.flatMap { it.workouts }.sumOf { it.km ?: 0.0 }
-        val ranToday = days.firstOrNull { it.date == today }?.workouts?.any { (it.km ?: 0.0) >= 1.0 } == true
-        val planned = all(c).filter { it.status == PlanStatus.PLANNED && !it.date.isAfter(mon.plusDays(6)) &&
-            (it.date.isAfter(today) || (it.date == today && !ranToday)) }.sumOf { it.km ?: 0.0 }
+        val plans = all(c)
+        val doneToday = done(plans, days.firstOrNull { it.date == today })
+        val planned = plans.filter { it.status == PlanStatus.PLANNED && !it.date.isAfter(mon.plusDays(6)) &&
+            (it.date.isAfter(today) || (it.date == today && it.id !in doneToday)) }.sumOf { it.km ?: 0.0 }
         return done to planned
     }
 
@@ -224,14 +251,16 @@ object PlanStore {
         val ahead = items.filter { !it.date.isBefore(today) && !it.date.isAfter(today.plusDays(7)) }
         appendLine("The plan for the coming days (YOU = the person added it; never change those):")
         if (ahead.isEmpty()) appendLine("- nothing planned yet")
+        val doneToday = done(items, days.firstOrNull { it.date == today })
         ahead.forEach { p ->
+            val did = doneToday[p.id]?.let { " [DONE today: ${doneText(it).removePrefix("Done · ")}; don't change it]" } ?: ""
             appendLine("- ${p.date} (${p.date.format(dayFmt)}): ${p.title}${p.km?.let { " · ${kmText(it)}" } ?: ""}${p.time?.let { " at $it" } ?: ""}" +
-                (if (p.source == PlanSource.YOU) " [YOU]" else " [coach]") + (if (p.hard) " [hard]" else "") + (if (p.status == PlanStatus.SKIPPED) " [skipped]" else ""))
+                (if (p.source == PlanSource.YOU) " [YOU]" else " [coach]") + (if (p.hard) " [hard]" else "") + (if (p.status == PlanStatus.SKIPPED) " [skipped]" else "") + did)
         }
         val past = items.filter { it.date.isBefore(today) && !it.date.isBefore(today.minusDays(7)) }
         if (past.isNotEmpty()) {
             appendLine("How the last days went against the plan:")
-            past.forEach { p -> appendLine("- ${p.date.format(dayFmt)}: ${p.title} → ${outcome(p, days.firstOrNull { it.date == p.date }, today)}") }
+            past.forEach { p -> appendLine("- ${p.date.format(dayFmt)}: ${p.title} → ${outcome(p, days.firstOrNull { it.date == p.date }, today, items.filter { it.date == p.date })}") }
         }
         val pend = proposals(c).filter { it.status == "pending" }
         if (pend.isNotEmpty()) appendLine("Proposals still waiting for the person's answer: " + pend.joinToString("; ") { it.question })

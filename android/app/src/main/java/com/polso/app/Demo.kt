@@ -116,7 +116,7 @@ object Demo {
         val whoop = WhoopData(sleeps, recs, cycles, workouts)
         val list = runs.reversed()
         return Triple(whoop, list, Raw(sleeps, recs, cycles, workouts, list, details, notes,
-            listOf(JSONObject().put("date", today.minusDays(40).toString()).put("weight_kilogram", 72.4).put("height_meter", 1.80).put("max_heart_rate", 188),
+            whoopBody = listOf(JSONObject().put("date", today.minusDays(40).toString()).put("weight_kilogram", 72.4).put("height_meter", 1.80).put("max_heart_rate", 188),
                 JSONObject().put("date", today.toString()).put("weight_kilogram", 71.6).put("height_meter", 1.80).put("max_heart_rate", 188)))).also { made = today to it }
     }
 

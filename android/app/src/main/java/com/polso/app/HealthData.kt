@@ -19,6 +19,8 @@ data class Workout(
      *  the VO2max Garmin estimated, metres climbed, and the time actually moving (pauses left out). */
     val maxHr: Int? = null, val cadence: Int? = null, val effect: Double? = null, val effectLabel: String? = null,
     val vo2max: Double? = null, val climbM: Int? = null, val movingSec: Long? = null,
+    /** Garmin's id for it, and the weather where and when it started (from Open-Meteo, when Garmin had a position). */
+    val garminId: String? = null, val wx: RunWx? = null,
 ) {
     val minutes: Long get() = Duration.between(start, end).toMinutes()
     /** Seconds per km, when there is a distance. Uses the moving time when Garmin gave it, so stops don't slow the pace. */
@@ -28,6 +30,19 @@ data class Workout(
         val k = km?.takeIf { it >= 1.0 } ?: return null; val hr = avgHr ?: return null
         val secs = (movingSec ?: Duration.between(start, end).seconds).takeIf { it > 0 } ?: return null
         return k * 1000 / (secs / 60.0) / hr
+    }
+}
+
+/** The weather at the start of a workout: "13° · windy 28 km/h" on its pill, the numbers when it opens. */
+data class RunWx(val tempC: Double, val feelsC: Double?, val humidity: Int?, val windKmh: Int?, val sky: String?, val badge: String) {
+    companion object {
+        fun of(o: org.json.JSONObject?): RunWx? {
+            o ?: return null
+            val t = o.optDouble("temp_c").takeIf { !it.isNaN() } ?: return null
+            fun n(k: String) = o.optDouble(k).takeIf { !it.isNaN() }
+            return RunWx(t, n("feels_like_c"), n("humidity_pct")?.roundToInt(), n("wind_kmh")?.roundToInt(),
+                com.polso.core.Weather.sky(n("code")?.roundToInt()), com.polso.core.Weather.badge(o) ?: "${t.roundToInt()}°")
+        }
     }
 }
 
@@ -100,7 +115,12 @@ fun Metric.status(v: Double?, n: Normal?): Status {
 
 object HealthData {
     /** Every day Polso has, oldest first, built from the WHOOP and Garmin records saved on this phone. */
-    fun load(c: Context): List<Day> = WhoopMerge.apply(GarminMerge.apply(emptyList(), GarminStore.load(c)), WhoopStore.load(c))
+    fun load(c: Context): List<Day> {
+        val days = WhoopMerge.apply(GarminMerge.apply(emptyList(), GarminStore.load(c)), WhoopStore.load(c))
+        val wx = WeatherStore.runs(c)
+        if (wx.isEmpty()) return days
+        return days.map { d -> if (d.workouts.none { it.garminId in wx }) d else d.copy(workouts = d.workouts.map { w -> w.garminId?.let { wx[it] }?.let { w.copy(wx = RunWx.of(it)) } ?: w }) }
+    }
 
     /** Your normal: average ± one spread over earlier days (not today). Needs at least 3 days. */
     fun normal(days: List<Day>, m: Metric, today: LocalDate): Normal? {

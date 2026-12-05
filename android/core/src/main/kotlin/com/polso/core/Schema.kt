@@ -18,7 +18,8 @@ object Schema {
             sleep_performance_pct REAL, sleep_efficiency_pct REAL, sleep_consistency_pct REAL, sleep_need_min INTEGER,
             disturbances INTEGER, nap_min INTEGER,
             hrv_ms REAL, resting_hr_bpm REAL, breathing_rpm REAL, spo2_pct REAL, skin_temp_c REAL,
-            recovery_pct INTEGER, strain REAL, day_hr_avg_bpm INTEGER, day_hr_max_bpm INTEGER, day_kcal INTEGER
+            recovery_pct INTEGER, strain REAL, day_hr_avg_bpm INTEGER, day_hr_max_bpm INTEGER, day_kcal INTEGER,
+            night_low_c REAL, day_high_c REAL
         )""",
         """CREATE TABLE workout (
             id INTEGER PRIMARY KEY,
@@ -31,6 +32,7 @@ object Schema {
             effect_aerobic REAL, effect_anaerobic REAL, effect_label TEXT, vo2max REAL,
             power_avg_w INTEGER, ground_contact_ms INTEGER, vertical_osc_cm REAL, kcal INTEGER,
             m_per_beat REAL, strain REAL, has_km INTEGER NOT NULL DEFAULT 0, has_samples INTEGER NOT NULL DEFAULT 0,
+            temp_c REAL, feels_like_c REAL, humidity_pct INTEGER, wind_kmh INTEGER, rain_mm REAL, sky TEXT,
             garmin_id TEXT, whoop_id TEXT
         )""",
         "CREATE INDEX workout_date ON workout(date)",
@@ -44,6 +46,10 @@ object Schema {
             workout_id INTEGER NOT NULL, t_sec INTEGER NOT NULL,
             distance_km REAL, hr_bpm INTEGER, speed_kmh REAL, pace_sec_per_km INTEGER, altitude_m REAL, cadence_spm INTEGER,
             PRIMARY KEY (workout_id, t_sec)
+        )""",
+        """CREATE TABLE forecast (
+            time_local TEXT PRIMARY KEY, date TEXT NOT NULL,
+            temp_c REAL, feels_like_c REAL, humidity_pct INTEGER, wind_kmh INTEGER, rain_pct INTEGER, sky TEXT
         )""",
         "CREATE TABLE note (date TEXT, kind TEXT NOT NULL, text TEXT NOT NULL)",
         "CREATE TABLE normal (metric TEXT PRIMARY KEY, avg REAL, low REAL, high REAL, days INTEGER)",
@@ -65,7 +71,7 @@ object Schema {
         """CREATE VIEW run AS
             SELECT id, date, weekday, start_local, distance_km, moving_min, pace_sec_per_km, gap_sec_per_km, hr_avg_bpm, hr_max_bpm,
                    hr_zone4_min, hr_zone5_min, cadence_spm, climb_m, effect_aerobic, effect_label, vo2max, m_per_beat, strain,
-                   has_km, has_samples
+                   temp_c, feels_like_c, humidity_pct, wind_kmh, has_km, has_samples
             FROM workout WHERE type = 'run'""",
     )
 
@@ -101,5 +107,5 @@ object Schema {
     }
 
     /** The names Claude may read. */
-    val readable = listOf("day", "workout", "workout_km", "workout_sample", "note", "normal", "coverage", "calendar", "week", "month", "run")
+    val readable = listOf("day", "workout", "workout_km", "workout_sample", "note", "normal", "coverage", "calendar", "week", "month", "run", "forecast")
 }

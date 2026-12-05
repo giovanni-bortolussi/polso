@@ -135,7 +135,7 @@ private fun tabFrom(i: Intent?): HomeTab? = i?.getStringExtra("tab")?.let { t ->
 /**
  * Polso's pages as a stack: Coach at the bottom, each page opened on top of the one it was opened from.
  * Keys: "home" (the tabs), "settings", "claude", "profile", "trend:NAME",
- * and the smaller pages "notifications", "data", "lookups", "sees", "requests", "advanced", "privacy", "whoop", "garmin".
+ * and the smaller pages "notifications", "data", "lookups", "sees", "requests", "advanced", "privacy", "whoop", "garmin", "weather".
  * ("coach", "goal" and "morning" are the old pages, no longer opened from Settings.)
  */
 private fun startStack(launch: Intent?): List<String> = buildList {
@@ -144,7 +144,7 @@ private fun startStack(launch: Intent?): List<String> = buildList {
     when {
         page == null -> {}
         page == "settings" -> add("settings")
-        page in setOf("claude", "profile", "whoop", "garmin") -> { add("settings"); add(page) }
+        page in setOf("claude", "profile", "whoop", "garmin", "weather") -> { add("settings"); add(page) }
         page == "data" -> { add("settings"); add("privacy"); add("data") }
     }
     // Back from signing in to WHOOP in the browser.
@@ -261,6 +261,8 @@ private fun PolsoApp(launch: Intent?) {
                 val garminBefore = GarminSync.lastOk(context)
                 GarminSync.maybe(context)
                 if (GarminSync.lastOk(context) != garminBefore) reload()
+                // The weather at new runs, the home city's nights and its forecast (at most every 3 hours).
+                if (WeatherSync.maybe(context)) reload()
                 // Then the detail of the runs that have none yet (km splits, heart rate along the way), newest first.
                 GarminDetailSync.maybe(context)
             }
@@ -392,7 +394,7 @@ private fun PolsoApp(launch: Intent?) {
                         onRefresh = {
                             scope.launch {
                                 reload()
-                                if (!demo) { WhoopSync.maybe(context, force = true); GarminSync.maybe(context, force = true); reload(); GarminDetailSync.maybe(context) }
+                                if (!demo) { WhoopSync.maybe(context, force = true); GarminSync.maybe(context, force = true); WeatherSync.maybe(context, force = true); reload(); GarminDetailSync.maybe(context) }
                             }
                         },
                     )
@@ -437,7 +439,7 @@ private fun Page(
         "settings" -> SettingsScreen(
             today, profile,
             onBack = back, onProfile = { go("profile") }, onCoach = { go("claude") }, onNotifications = { go("notifications") },
-            onWhoop = { go("whoop") }, onGarmin = { go("garmin") },
+            onWhoop = { go("whoop") }, onGarmin = { go("garmin") }, onWeather = { go("weather") },
             updated = updated, refreshing = loading, onRefresh = onRefresh, onPrivacy = { go("privacy") },
         )
         "claude" -> CoachAiScreen(days, today, onBack = back, onChanged = onCoachChanged, onAdvanced = { go("advanced") })
@@ -446,6 +448,7 @@ private fun Page(
         "data" -> DataScreen(onBack = back)
         "whoop" -> WhoopScreen(whoopNote.value, onBack = back)
         "garmin" -> GarminScreen(onBack = back)
+        "weather" -> WeatherScreen(onBack = back)
         "sees" -> AiSeesScreen(days, today, onBack = back)
         "requests" -> RequestsScreen(onBack = back)
         "advanced" -> CoachAdvancedScreen(onBack = back)

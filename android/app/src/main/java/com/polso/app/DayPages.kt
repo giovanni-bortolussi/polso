@@ -225,7 +225,7 @@ internal fun ProposalCard(id: String) {
             Text(p.before, style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted, textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
                 modifier = Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(cs.background).padding(10.dp))
             Text("→", color = Muted)
-            Text(p.changes.joinToString("\n") { "${it.date.format(shortDay)} · ${it.title}${it.km?.takeIf { k -> k > 0 }?.let { k -> " ${kmText(k)}" } ?: ""}" },
+            Text(p.changes.joinToString("\n") { "${it.date.format(shortDay)}${it.time?.let { t -> " $t" } ?: ""} · ${it.title}${it.km?.takeIf { k -> k > 0 }?.let { k -> " ${kmText(k)}" } ?: ""}" },
                 style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, modifier = Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(cs.background).padding(10.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

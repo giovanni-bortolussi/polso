@@ -25,6 +25,12 @@ class Raw(
     val garminDetails: Map<String, JSONObject> = emptyMap(),
     /** Lasting things the person told the coach: (date or null, kind, text). */
     val notes: List<Triple<LocalDate?, String, String>> = emptyList(),
+    /** Weather at the start of each Garmin activity, by activity id ([Weather]). */
+    val runWeather: Map<String, JSONObject> = emptyMap(),
+    /** Night low and day high at the home city, by date 'YYYY-MM-DD'. */
+    val nights: Map<String, JSONObject> = emptyMap(),
+    /** The home city's forecast, one record per hour. */
+    val forecast: List<JSONObject> = emptyList(),
 )
 
 /**
@@ -39,8 +45,10 @@ object Loader {
 
     /** Empties the clean tables and fills them again from [raw]. [zone] is used when a record does not carry its own time zone. */
     fun load(db: Sql, raw: Raw, zone: ZoneId, today: LocalDate) = db.tx {
-        listOf("day", "workout", "workout_km", "workout_sample", "note", "normal", "coverage").forEach { db.exec("DELETE FROM $it") }
+        listOf("day", "workout", "workout_km", "workout_sample", "note", "normal", "coverage", "forecast").forEach { db.exec("DELETE FROM $it") }
         val days = days(raw, zone)
+        // The night's temperature at the home city, on days that have WHOOP data.
+        days.forEach { (d, row) -> raw.nights[d.toString()]?.let { n -> row["night_low_c"] = n.num("night_low_c"); row["day_high_c"] = n.num("day_high_c") } }
         days.values.forEach { insert(db, "day", it) }
         val workouts = workouts(raw, zone)
         workouts.forEachIndexed { i, w ->
@@ -50,9 +58,19 @@ object Loader {
             val samples = detail?.let { GarminDetail.samples(it) } ?: emptyList()
             // No laps from Garmin but samples with distance: work the km splits out from the samples.
             val kmRows = km.ifEmpty { GarminDetail.kmFromSamples(samples) }
+            w.garminId?.let { raw.runWeather[it] }?.let { wx ->
+                w.row["temp_c"] = wx.num("temp_c"); w.row["feels_like_c"] = wx.num("feels_like_c"); w.row["humidity_pct"] = wx.num("humidity_pct")?.roundToInt()
+                w.row["wind_kmh"] = wx.num("wind_kmh")?.roundToInt(); w.row["rain_mm"] = wx.num("rain_mm"); w.row["sky"] = Weather.sky(wx.num("code")?.roundToInt())
+            }
             insert(db, "workout", w.row + mapOf("id" to id, "has_km" to if (kmRows.isEmpty()) 0 else 1, "has_samples" to if (samples.isEmpty()) 0 else 1))
             kmRows.forEach { insert(db, "workout_km", it + ("workout_id" to id)) }
             samples.forEach { insert(db, "workout_sample", it + ("workout_id" to id)) }
+        }
+        raw.forecast.forEach { f ->
+            val t = f.optString("time_local").takeIf { it.length >= 16 } ?: return@forEach
+            insert(db, "forecast", mapOf("time_local" to t, "date" to t.take(10), "temp_c" to f.num("temp_c"), "feels_like_c" to f.num("feels_like_c"),
+                "humidity_pct" to f.num("humidity_pct")?.roundToInt(), "wind_kmh" to f.num("wind_kmh")?.roundToInt(), "rain_pct" to f.num("rain_pct")?.roundToInt(),
+                "sky" to Weather.sky(f.num("code")?.roundToInt())))
         }
         raw.notes.forEach { (d, kind, text) -> insert(db, "note", mapOf("date" to d?.toString(), "kind" to kind, "text" to text)) }
         normals(db, today)
@@ -265,6 +283,11 @@ object Loader {
             if (raw.garminDetails.isEmpty()) "Not downloaded yet." else null)
         add("Garmin", "samples along the run", "SELECT min(date), max(date), count(*) FROM workout WHERE has_samples = 1",
             if (raw.garminDetails.isEmpty()) "Not downloaded yet." else null)
+        add("Open-Meteo", "weather at the start of runs", "SELECT min(date), max(date), count(*) FROM workout WHERE temp_c IS NOT NULL",
+            "Only for activities Garmin recorded with GPS; treadmill and WHOOP-only sessions have none.")
+        add("Open-Meteo", "night temperature at the home city", "SELECT min(date), max(date), count(*) FROM day WHERE night_low_c IS NOT NULL",
+            "At the home city, so wrong on nights spent elsewhere.")
+        add("Open-Meteo", "forecast hours at the home city", "SELECT min(date), max(date), count(*) FROM forecast")
     }
 
     /* ---------------- small helpers ---------------- */

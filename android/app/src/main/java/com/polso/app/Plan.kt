@@ -31,7 +31,7 @@ data class PlanItem(
 )
 
 /** One change to a day the coach suggests: the new title, km and detail ("Rest day", 0, "after the group run"). */
-data class PlanChange(val date: LocalDate, val title: String, val km: Double?, val detail: String)
+data class PlanChange(val date: LocalDate, val title: String, val km: Double?, val detail: String, val time: String? = null)
 
 /** A change the coach proposes. Nothing moves until you choose "Use new plan". */
 data class Proposal(val id: String, val question: String, val why: String, val changes: List<PlanChange>, val before: String, val status: String, val created: LocalDateTime)
@@ -131,17 +131,19 @@ object PlanStore {
         return addProposal(c, "Change the plan for ${busy.joinToString(" and ") { it.date.format(dayFmt) }}?", "", busy)
     }
 
-    /** Reads [propose: question | why | YYYY-MM-DD=title,km,detail ; …] and stores it. Returns its id. */
+    /** Reads [propose: question | why | YYYY-MM-DD=title,km,detail ; …] and stores it. A day may carry a start time: YYYY-MM-DD@HH:MM. Returns its id. */
     fun applyProposeTag(c: Context, raw: String, today: LocalDate = LocalDate.now(), doneDays: Set<LocalDate> = emptySet()): String? {
         val m = PROPOSE.find(raw) ?: return null
         val f = m.groupValues[1].split('|').map { it.trim() }
         val changes = f.getOrNull(2)?.split(';')?.mapNotNull { part ->
             val (d, rest) = part.split('=', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
-            val date = runCatching { LocalDate.parse(d.trim()) }.getOrNull() ?: return@mapNotNull null
+            val dayAndTime = d.trim().split('@', ' ', limit = 2)
+            val date = runCatching { LocalDate.parse(dayAndTime[0].trim()) }.getOrNull() ?: return@mapNotNull null
+            val time = dayAndTime.getOrNull(1)?.let { Regex("(\\d{1,2})[:.](\\d{2})").find(it) }?.let { "%02d:%s".format(it.groupValues[1].toInt().coerceIn(0, 23), it.groupValues[2]) }
             // Not the past, and not a day whose training is already done.
             if (date.isBefore(today) || date in doneDays) return@mapNotNull null
             val g = rest.split(',', limit = 3).map { it.trim() }
-            PlanChange(date, g.getOrNull(0)?.ifEmpty { null } ?: return@mapNotNull null, g.getOrNull(1)?.let { num(it) }, g.getOrNull(2) ?: "")
+            PlanChange(date, g.getOrNull(0)?.ifEmpty { null } ?: return@mapNotNull null, g.getOrNull(1)?.let { num(it) }, g.getOrNull(2) ?: "", time)
         } ?: emptyList()
         if (changes.isEmpty()) return null
         return addProposal(c, f.getOrNull(0)?.ifEmpty { null } ?: "Change your plan?", f.getOrNull(1) ?: "", changes)
@@ -162,7 +164,8 @@ object PlanStore {
         val a = JSONArray(Vault.get(c, PROPOSALS) ?: return emptyList())
         (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { o -> runCatching {
             val ch = o.getJSONArray("changes").let { x -> (0 until x.length()).map { x.getJSONObject(it) } }.map {
-                PlanChange(LocalDate.parse(it.getString("date")), it.getString("title"), it.optDouble("km").takeIf { k -> !k.isNaN() }, it.optString("detail"))
+                PlanChange(LocalDate.parse(it.getString("date")), it.getString("title"), it.optDouble("km").takeIf { k -> !k.isNaN() }, it.optString("detail"),
+                    it.optString("time").ifEmpty { null })
             }
             Proposal(o.getString("id"), o.getString("question"), o.optString("why"), ch, o.optString("before"), o.optString("status", "pending"), LocalDateTime.parse(o.getString("created")))
         }.getOrNull() }
@@ -170,7 +173,7 @@ object PlanStore {
 
     private fun saveProposals(c: Context, list: List<Proposal>) = Vault.put(c, PROPOSALS, JSONArray(list.takeLast(60).map { p ->
         JSONObject().put("id", p.id).put("question", p.question).put("why", p.why).put("before", p.before).put("status", p.status).put("created", p.created.toString())
-            .put("changes", JSONArray(p.changes.map { JSONObject().put("date", it.date.toString()).put("title", it.title).apply { it.km?.let { k -> put("km", k) } }.put("detail", it.detail) }))
+            .put("changes", JSONArray(p.changes.map { JSONObject().put("date", it.date.toString()).put("title", it.title).apply { it.km?.let { k -> put("km", k) }; it.time?.let { t -> put("time", t) } }.put("detail", it.detail) }))
     }).toString())
 
     fun proposal(c: Context, id: String) = proposals(c).firstOrNull { it.id == id }
@@ -184,10 +187,13 @@ object PlanStore {
         if (use) {
             val now = LocalDateTime.now()
             val dates = p.changes.map { it.date }.toSet()
-            val kept = all(c).filterNot { it.date in dates && it.source == PlanSource.COACH && it.status == PlanStatus.PLANNED }
+            val replaced = all(c).filter { it.date in dates && it.source == PlanSource.COACH && it.status == PlanStatus.PLANNED }
+            val kept = all(c) - replaced.toSet()
             val added = p.changes.map { ch ->
+                // A change without a time keeps the time the day had.
+                val time = ch.time ?: replaced.firstOrNull { it.date == ch.date }?.time
                 PlanItem(UUID.randomUUID().toString(), ch.date, ch.title, ch.detail, ch.km?.takeIf { it > 0 }, kindOf(ch.title, ch.km), PlanSource.COACH, false,
-                    PlanStatus.PLANNED, null, "Updated ${now.format(DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ENGLISH))}", now, now)
+                    PlanStatus.PLANNED, time, "Updated ${now.format(DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ENGLISH))}", now, now)
             }
             save(c, kept + added)
         }
@@ -232,6 +238,18 @@ object PlanStore {
         }
     }
 
+    /** " — forecast at 07:30 (usual time): 26°, feels 28°, rain 10%, wind 8 km/h, clear", or nothing when there is no forecast for it. */
+    private fun forecastText(c: Context, p: PlanItem, usual: String?): String {
+        if (!WeatherSettings.on(c)) return ""
+        val given = p.time?.let { Regex("(\\d{1,2})[:.](\\d{2})").find(it) }?.let { "%02d:%s".format(it.groupValues[1].toInt().coerceIn(0, 23), it.groupValues[2]) }
+        val time = given ?: usual ?: return ""
+        val o = WeatherStore.hourAt(c, p.date, time) ?: return ""
+        fun n(k: String) = o.optDouble(k).takeIf { !it.isNaN() }?.let { Math.round(it).toInt() }
+        val parts = listOfNotNull(n("temp_c")?.let { "$it°" }, n("feels_like_c")?.let { "feels $it°" }, n("rain_pct")?.let { "rain $it%" },
+            n("wind_kmh")?.let { "wind $it km/h" }, com.polso.core.Weather.sky(n("code")))
+        return " — forecast at $time${if (given == null) " (usual time)" else ""}: ${parts.joinToString(", ")}" + (if (com.polso.core.Weather.notable(o)) " [weather worth a word]" else "")
+    }
+
     /* ---------- the week ---------- */
 
     /** Km run this week so far, and km still planned for the rest of it (today included if not run yet). */
@@ -252,10 +270,17 @@ object PlanStore {
         appendLine("The plan for the coming days (YOU = the person added it; never change those):")
         if (ahead.isEmpty()) appendLine("- nothing planned yet")
         val doneToday = done(items, days.firstOrNull { it.date == today })
+        val usual = if (WeatherSettings.on(c)) WeatherSync.usualTime(c) else null
         ahead.forEach { p ->
             val did = doneToday[p.id]?.let { " [DONE today: ${doneText(it).removePrefix("Done · ")}; don't change it]" } ?: ""
             appendLine("- ${p.date} (${p.date.format(dayFmt)}): ${p.title}${p.km?.let { " · ${kmText(it)}" } ?: ""}${p.time?.let { " at $it" } ?: ""}" +
-                (if (p.source == PlanSource.YOU) " [YOU]" else " [coach]") + (if (p.hard) " [hard]" else "") + (if (p.status == PlanStatus.SKIPPED) " [skipped]" else "") + did)
+                (if (p.source == PlanSource.YOU) " [YOU]" else " [coach]") + (if (p.hard) " [hard]" else "") + (if (p.status == PlanStatus.SKIPPED) " [skipped]" else "") + did +
+                (if (did.isEmpty() && p.kind != PlanKind.REST && p.status == PlanStatus.PLANNED) forecastText(c, p, usual) else ""))
+        }
+        if (usual != null || WeatherStore.forecast(c).isNotEmpty()) {
+            appendLine("Planned sessions happen in the home city${WeatherSettings.home(c)?.let { " (${it.name})" } ?: ""}, at the time given or else at the person's usual start time${usual?.let { " ($it)" } ?: ""}. " +
+                "If the forecast for a coach session is hot (feels like 25° or more), likely rain (60% or more), strong wind (30 km/h or more) or freezing, " +
+                "you may propose a better time the same day, or another day, once, with [propose:]. Never for sessions marked YOU: just mention it.")
         }
         val past = items.filter { it.date.isBefore(today) && !it.date.isBefore(today.minusDays(7)) }
         if (past.isNotEmpty()) {

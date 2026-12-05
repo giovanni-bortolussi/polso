@@ -178,6 +178,7 @@ When the person asks for a plan, or the coming days of this week have nothing pl
 Use the title "Rest day" with 0 km for rest days. Plan for the goal and around the person's own sessions marked YOU; the day after a session marked hard is easy or rest.
 Never use [plan:] for a day that already has a plan. To change a planned day, propose it once, at the end:
 [propose: short question | why, in one sentence | YYYY-MM-DD=title,km,how ; YYYY-MM-DD=title,km,how]
+To change only the start time, or to set one, write the day as YYYY-MM-DD@HH:MM (e.g. 2026-07-11@06:30=Long run,22,start early before the heat).
 The person decides; nothing changes until they accept. Never plan or change a day marked YOU."""
 
     /** Words and units that mean a line is data, not a lasting fact about the person. Such lines are never suggested. */

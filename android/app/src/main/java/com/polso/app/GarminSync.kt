@@ -14,13 +14,17 @@ import java.util.Locale
 
 /**
  * Garmin activities on this phone, in one encrypted file (key in the Keystore, like the rest of Polso).
- * Kept as Garmin sent them, minus who you are and where you were (name, photo, start/end position), so the coach's
- * data tables can be rebuilt from them at any time without syncing again.
+ * Kept as Garmin sent them, minus who you are and where you were (name, photo, exact start/end position), so the coach's
+ * data tables can be rebuilt from them at any time without syncing again. Only the start, rounded to about 10 km, is kept,
+ * for the weather at the run ([WeatherSync]).
  */
 object GarminStore {
     private const val FILE = "garmin.bin"
     /** Older than this is dropped: plenty for trends, and keeps the file small. */
     private val KEEP = Duration.ofDays(400)
+    /** The start of the activity, rounded to about 10 km (one decimal of a degree). */
+    const val LAT = "polsoApproxLat"
+    const val LON = "polsoApproxLon"
     /** Fields Polso never keeps: your identity and exact location. */
     private val DROP = Regex("^(owner.*|startLatitude|startLongitude|endLatitude|endLongitude|locationName)$")
 
@@ -47,10 +51,12 @@ object GarminStore {
 
     fun clear(c: Context) { file(c).delete(); cache = null }
 
-    /** A copy without the fields in [DROP]. */
+    /** A copy without the fields in [DROP], plus the start rounded to about 10 km when Garmin had a position. */
     fun clean(a: JSONObject): JSONObject {
         val out = JSONObject()
         a.keys().forEach { k -> if (!DROP.matches(k)) out.put(k, a.get(k)) }
+        val lat = a.optDouble("startLatitude"); val lon = a.optDouble("startLongitude")
+        if (!lat.isNaN() && !lon.isNaN() && !(lat == 0.0 && lon == 0.0)) { out.put(LAT, com.polso.core.Weather.round(lat)); out.put(LON, com.polso.core.Weather.round(lon)) }
         return out
     }
 
@@ -81,8 +87,11 @@ object GarminStore {
 object GarminSync {
     private const val PREFS = "polso_garmin_sync"
     private val FIRST = Duration.ofDays(270)
-    /** Set once the 9 months are on the phone: phones that only had the older 90 days fetch the rest once. */
-    private const val FULL = "has_270_days"
+    /**
+     * Set once the 9 months are on the phone. Renamed when what Polso keeps changes, so every phone fetches the 9 months
+     * once more: the second name added the rounded start place for the weather.
+     */
+    private const val FULL = "has_270_days_with_place"
     private val AGAIN = Duration.ofDays(7)
     private val QUIET = Duration.ofMinutes(15)
     private const val PAGE = 50
@@ -161,6 +170,7 @@ object GarminMerge {
             avgHr = num("averageHR")?.toInt(), hardMin = hard, maxHr = num("maxHR")?.toInt(), cadence = cadence,
             effect = num("aerobicTrainingEffect"), effectLabel = a.optString("trainingEffectLabel").takeIf { it.isNotEmpty() && it != "null" }?.let(::label),
             vo2max = num("vO2MaxValue"), climbM = num("elevationGain")?.toInt(), movingSec = num("movingDuration")?.toLong(),
+            garminId = a.optString("activityId").takeIf { it.isNotEmpty() && it != "null" },
         )
     }
 

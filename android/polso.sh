@@ -47,8 +47,8 @@ echo "Signed: $apk"
 if [[ "$cmd" == install ]]; then
   "$sdk/platform-tools/adb" install -r "$apk"
   # An incremental install skips compiling the app, so it would run slowly (interpreted) until the phone compiles it
-  # overnight. Compile it now with its baseline profile, as an install from a store would.
-  "$sdk/platform-tools/adb" shell cmd package compile -m speed-profile -f com.polso.app
+  # overnight. Compile all of it now (a few seconds): the baseline profile isn't on the phone until the app's first start.
+  "$sdk/platform-tools/adb" shell cmd package compile -m speed -f com.polso.app
 elif gh release view "v$version" --repo "$repo" >/dev/null 2>&1; then
   # The release exists already: replace its APK.
   gh release upload "v$version" "$apk" --repo "$repo" --clobber

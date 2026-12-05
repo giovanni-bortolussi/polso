@@ -144,10 +144,10 @@ fun CoachTab(
     val field = androidx.compose.foundation.text.input.rememberTextFieldState()
     val focus = remember { FocusRequester() }
     // Messages up to about a screen ahead are made ready before they scroll into view, so a tall chart doesn't cost a frame as it appears.
-    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
     // It opens already at the last message: the first frame draws only the end of the chat, never its top first (that jump,
     // and drawing the whole top on the way, was a visible lag when opening Coach). The rows above it: sources, cleared, brief line.
     val lastRow = remember { (if (noSources) 1 else 0) + (if (cleared != null) 1 else 0) + 1 + rows.size - 1 }
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
     val list = rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 900.dp, behind = 0.dp),
         initialFirstVisibleItemIndex = if (CoachJobs.showAnswer.value != null) 0 else lastRow.coerceAtLeast(0), initialFirstVisibleItemScrollOffset = 100_000)
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current

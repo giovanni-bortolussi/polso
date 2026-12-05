@@ -96,21 +96,29 @@ object CoachStore {
     fun update(c: Context, date: LocalDate, change: (CoachDay) -> CoachDay) = put(c, change(day(c, date)))
 
     /**
-     * A new brief starts a clean chat. Today's messages from before [since] (when the brief began to be written) are not
-     * deleted: they move to the end of yesterday's chat, where they stay as history and the coach still reads them.
-     * Your last questions stay if the coach is still answering them, so the answer lands next to them.
+     * A new brief only replaces the brief: the chat never resets by itself, only when you tap New chat.
+     * ([since] is kept for the callers; it no longer moves any message.)
      */
     @Synchronized
-    fun newBrief(c: Context, today: LocalDate, note: CoachNote, since: java.time.LocalDateTime) {
-        val d = day(c, today)
-        var cut = d.chat.indexOfLast { m -> m.at?.isBefore(since) ?: true } + 1
-        if (CoachJobs.sending.value) cut = minOf(cut, d.chat.indexOfLast { !it.fromMe } + 1)
-        val old = d.chat.take(cut)
-        if (old.isNotEmpty()) {
-            val y = day(c, today.minusDays(1))
-            put(c, y.copy(chat = y.chat + old))
+    fun newBrief(c: Context, today: LocalDate, note: CoachNote, @Suppress("UNUSED_PARAMETER") since: java.time.LocalDateTime) {
+        put(c, day(c, today).copy(note = note))
+    }
+
+    /** One message of the running chat, with the day it is saved under and its place in that day. */
+    data class ThreadMsg(val date: LocalDate, val index: Int, val msg: ChatMsg)
+
+    /**
+     * The Coach chat as one running conversation over the days, from your last New chat on (or all of it, if you never tapped it).
+     * Messages are still saved day by day; new ones go to today.
+     */
+    fun thread(c: Context, today: LocalDate): List<ThreadMsg> {
+        val since = NewChat.since(c)
+        return days(c).filter { !it.date.isAfter(today) && (since == null || !it.date.isBefore(since.toLocalDate())) }.flatMap { d ->
+            d.chat.mapIndexedNotNull { i, m ->
+                val keep = since == null || d.date.isAfter(since.toLocalDate()) || (m.at?.isAfter(since) ?: false)
+                if (keep) ThreadMsg(d.date, i, m) else null
+            }
         }
-        put(c, d.copy(note = note, chat = d.chat.drop(cut)))
     }
 
     @Synchronized

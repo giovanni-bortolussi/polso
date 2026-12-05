@@ -62,21 +62,35 @@ import java.util.Locale
 /* ---------------- Coach: today's brief and today's chat, nothing older ---------------- */
 
 /**
- * "New chat": today's chat is cleared. The brief stays as it is (it lives in the Today tab; only Regenerate there writes it
- * again). Remembers when, for the small "Chat cleared" line. The chat also starts empty every new day, and when the
- * morning brief arrives the chat from before it moves to yesterday, kept as history (see CoachStore.newBrief).
- * What the coach remembers stays.
+ * "New chat": the only thing that empties the Coach chat. The chat never resets by itself: not on a new day, not when the
+ * morning brief arrives, not on Regenerate. New chat deletes nothing either: it only remembers when you tapped it, and the
+ * chat shows what was said after that (see CoachStore.thread). Older messages stay saved, and the coach still reads them
+ * as history. The brief stays as it is. What the coach remembers stays.
  */
 object NewChat {
     private const val PREFS = "polso_new_chat"
-    fun clearedAt(c: Context, today: LocalDate): LocalDateTime? =
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("at", null)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }?.takeIf { it.toLocalDate() == today }
+    /** When you last tapped New chat, or null if never. */
+    fun since(c: Context): LocalDateTime? =
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("at", null)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+    /** The same, only if it was today: for the small "Chat cleared" line. */
+    fun clearedAt(c: Context, today: LocalDate): LocalDateTime? = since(c)?.takeIf { it.toLocalDate() == today }
 
-    fun start(c: Context, today: LocalDate) {
-        CoachStore.update(c, today) { it.copy(chat = emptyList()) }
+    fun start(c: Context) {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("at", LocalDateTime.now().toString()).apply()
         CoachJobs.version.value++
     }
+}
+
+/** A row of the chat: a day's heading ("Yesterday", "Thursday 3 December") or one message, with where it is saved. */
+private sealed class ChatRow {
+    data class DayLine(val date: LocalDate) : ChatRow()
+    data class Message(val date: LocalDate, val index: Int, val msg: ChatMsg) : ChatRow()
+}
+
+private fun dayLine(d: LocalDate, today: LocalDate) = when (d) {
+    today -> "Today"
+    today.minusDays(1) -> "Yesterday"
+    else -> d.format(longDay)
 }
 
 private val longDay = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
@@ -111,6 +125,18 @@ fun CoachTab(
     val sending by CoachJobs.sending.collectAsState()
     val sendError by CoachJobs.sendError.collectAsState()
     val day = remember(version, today) { CoachStore.day(context, today) }
+    val thread = remember(version, today) { CoachStore.thread(context, today) }
+    val rows = remember(thread, today) {
+        buildList<ChatRow> {
+            val manyDays = thread.map { it.date }.distinct().size > 1 || thread.firstOrNull()?.date?.let { it != today } == true
+            var last: LocalDate? = null
+            thread.forEach { t ->
+                if (manyDays && t.date != last) add(ChatRow.DayLine(t.date))
+                last = t.date
+                add(ChatRow.Message(t.date, t.index, t.msg))
+            }
+        }
+    }
     val cleared = remember(version, today) { NewChat.clearedAt(context, today) }
     val noSources = remember(version, days) { days.isEmpty() && !Whoop.signedIn(context) && !Garmin.hasKey(context) }
     val field = androidx.compose.foundation.text.input.rememberTextFieldState()
@@ -130,7 +156,7 @@ fun CoachTab(
     LaunchedEffect(draft.value) {
         draft.value?.let { field.setTextAndPlaceCursorAtEnd(it); draft.value = null; if (claudeOn) runCatching { focus.requestFocus() } }
     }
-    val firstSize = remember { day.chat.size }
+    val firstSize = remember { thread.size }
     /**
      * Keep the latest message in view while you're at the bottom: after you send, while the keyboard goes down and the bottom
      * bar comes back (the list gets taller in steps), when the typing dots appear and when the answer arrives. Scrolling up
@@ -148,14 +174,14 @@ fun CoachTab(
             listOf(l.viewportSize, l.totalItemsCount, l.visibleItemsInfo.lastOrNull()?.size, list.isScrollInProgress)
         }.collect { if (follow.value && !list.isScrollInProgress && list.canScrollForward) list.toBottom(animated = false) }
     }
-    LaunchedEffect(day.chat.size, sending) {
-        if (day.chat.size > firstSize || sending) { follow.value = true; list.toBottom(animated = true) }
+    LaunchedEffect(thread.size, sending) {
+        if (thread.size > firstSize || sending) { follow.value = true; list.toBottom(animated = true) }
     }
     // Opened from "Your coach answered": show the top of that answer.
     val showAnswer by CoachJobs.showAnswer.collectAsState()
-    LaunchedEffect(showAnswer, day.chat.size) {
+    LaunchedEffect(showAnswer, thread.size) {
         val at = showAnswer ?: return@LaunchedEffect
-        val i = day.chat.indexOfFirst { it.at == at }.takeIf { it >= 0 } ?: return@LaunchedEffect
+        val i = rows.indexOfFirst { it is ChatRow.Message && it.msg.at == at }.takeIf { it >= 0 } ?: return@LaunchedEffect
         // The items above the chat: the sources card, the "chat cleared" line and the line about today's brief.
         val above = (if (noSources) 1 else 0) + (if (cleared != null) 1 else 0) + 1
         follow.value = false
@@ -174,7 +200,7 @@ fun CoachTab(
 
     Column(Modifier.fillMaxSize().imePadding()) {
         TabHeader("Coach", today.format(longDay)) {
-            RoundIconButton(NewChatIcon, "New chat: clear today's chat (the brief stays)", { closeKeyboard(); NewChat.start(context, today) },
+            RoundIconButton(NewChatIcon, "New chat: start the chat again (the brief stays)", { closeKeyboard(); NewChat.start(context) },
                 enabled = !sending, tooltip = "New chat")
             AvatarButton { closeKeyboard(); onSettings() }
         }
@@ -205,12 +231,19 @@ fun CoachTab(
                     }
                 }
             }
-            day.chat.forEachIndexed { i, m ->
-                item(key = "m$i-${m.at}") { ChatBubble(m, day.note?.state, onFact = { ok -> CoachJobs.fact(context, today, i, ok) }) }
+            rows.forEach { r ->
+                when (r) {
+                    is ChatRow.DayLine -> item(key = "d${r.date}") {
+                        Text(dayLine(r.date, today), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    is ChatRow.Message -> item(key = "m${r.date}-${r.index}-${r.msg.at}") {
+                        ChatBubble(r.msg, CoachStore.day(context, r.date).note?.state ?: day.note?.state, onFact = { ok -> CoachJobs.fact(context, r.date, r.index, ok) })
+                    }
+                }
             }
             if (sending) item(key = "typing") { Box(Modifier.fillMaxWidth()) { Typing() } }
             sendError?.let { item(key = "err") { Text(it, color = WarnText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth()) } }
-            if (day.chat.lastOrNull()?.fromMe == true && !sending && claudeOn) item(key = "retry") {
+            if (thread.lastOrNull()?.let { it.date == today && it.msg.fromMe } == true && !sending && claudeOn) item(key = "retry") {
                 Box(Modifier.fillMaxWidth()) { PolsoOutlinedButton("No answer yet. Ask again", { CoachJobs.retry(context, days, today) }, cs.outlineVariant) }
             }
         }

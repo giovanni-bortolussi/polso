@@ -324,9 +324,9 @@ object CoachJobs {
         noteBusy.value = true; noteError.value = null
         scope.launch {
             try {
-                val since = java.time.LocalDateTime.now()
+                // Written or regenerated from the Today tab: only the brief changes, today's chat stays as it is.
                 val n = Coach.note(c, days, today)
-                CoachStore.newBrief(c, today, n, since); version.value++
+                CoachStore.update(c, today) { it.copy(note = n) }; version.value++
                 WidgetData.refresh(c, days, today)
             } catch (e: Exception) { noteError.value = Claude.explain(e, c) }
             noteBusy.value = false

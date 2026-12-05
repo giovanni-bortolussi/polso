@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,20 +62,20 @@ import java.util.Locale
 /* ---------------- Coach: today's brief and today's chat, nothing older ---------------- */
 
 /**
- * "New chat": today's chat is cleared and a new brief is written. Remembers when, for the small "Chat cleared" line.
- * The chat also starts empty every new day, and again when the morning brief arrives: the chat from before it moves to
- * yesterday, kept as history (see CoachStore.newBrief). What the coach remembers stays.
+ * "New chat": today's chat is cleared. The brief stays as it is (it lives in the Today tab; only Regenerate there writes it
+ * again). Remembers when, for the small "Chat cleared" line. The chat also starts empty every new day, and when the
+ * morning brief arrives the chat from before it moves to yesterday, kept as history (see CoachStore.newBrief).
+ * What the coach remembers stays.
  */
 object NewChat {
     private const val PREFS = "polso_new_chat"
     fun clearedAt(c: Context, today: LocalDate): LocalDateTime? =
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("at", null)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }?.takeIf { it.toLocalDate() == today }
 
-    fun start(c: Context, days: List<Day>, today: LocalDate, claudeOn: Boolean) {
-        CoachStore.update(c, today) { it.copy(chat = emptyList(), note = if (claudeOn) null else it.note) }
+    fun start(c: Context, today: LocalDate) {
+        CoachStore.update(c, today) { it.copy(chat = emptyList()) }
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("at", LocalDateTime.now().toString()).apply()
         CoachJobs.version.value++
-        if (claudeOn) CoachJobs.note(c, days, today)
     }
 }
 
@@ -100,19 +101,17 @@ internal fun bodyChips(days: List<Day>, today: LocalDate): List<Pair<String, Ton
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CoachTab(
-    days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: Boolean, autoNote: Boolean, draft: MutableState<String?>,
-    onSettings: () -> Unit, onClaude: () -> Unit,
+    days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: Boolean, draft: MutableState<String?>,
+    onSettings: () -> Unit, onClaude: () -> Unit, onToday: () -> Unit,
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val version by CoachJobs.version.collectAsState()
     val noteBusy by CoachJobs.noteBusy.collectAsState()
-    val noteError by CoachJobs.noteError.collectAsState()
     val sending by CoachJobs.sending.collectAsState()
     val sendError by CoachJobs.sendError.collectAsState()
     val day = remember(version, today) { CoachStore.day(context, today) }
     val cleared = remember(version, today) { NewChat.clearedAt(context, today) }
-    val chips = remember(days, today) { bodyChips(days, today) }
     val noSources = remember(version, days) { days.isEmpty() && !Whoop.signedIn(context) && !Garmin.hasKey(context) }
     val field = androidx.compose.foundation.text.input.rememberTextFieldState()
     val focus = remember { FocusRequester() }
@@ -127,7 +126,6 @@ fun CoachTab(
 
     LaunchedEffect(version) { WidgetData.refresh(context, days, today) }
     LaunchedEffect(askFocus) { if (askFocus && claudeOn) runCatching { focus.requestFocus() } }
-    LaunchedEffect(autoNote) { if (autoNote && claudeOn && day.note == null) CoachJobs.note(context, days, today) }
     // A question from another tab ("Ask coach about this run"): put it in the Ask field, ready to send or change.
     LaunchedEffect(draft.value) {
         draft.value?.let { field.setTextAndPlaceCursorAtEnd(it); draft.value = null; if (claudeOn) runCatching { focus.requestFocus() } }
@@ -158,7 +156,7 @@ fun CoachTab(
     LaunchedEffect(showAnswer, day.chat.size) {
         val at = showAnswer ?: return@LaunchedEffect
         val i = day.chat.indexOfFirst { it.at == at }.takeIf { it >= 0 } ?: return@LaunchedEffect
-        // The items above the chat: the sources card, the "chat cleared" line and the brief.
+        // The items above the chat: the sources card, the "chat cleared" line and the line about today's brief.
         val above = (if (noSources) 1 else 0) + (if (cleared != null) 1 else 0) + 1
         follow.value = false
         list.scrollToItem(above + i)
@@ -176,8 +174,8 @@ fun CoachTab(
 
     Column(Modifier.fillMaxSize().imePadding()) {
         TabHeader("Coach", today.format(longDay)) {
-            RoundIconButton(NewChatIcon, "New chat: clear today's chat and write a new brief", { closeKeyboard(); NewChat.start(context, days, today, claudeOn) },
-                enabled = !sending && !noteBusy, tooltip = "New chat")
+            RoundIconButton(NewChatIcon, "New chat: clear today's chat (the brief stays)", { closeKeyboard(); NewChat.start(context, today) },
+                enabled = !sending, tooltip = "New chat")
             AvatarButton { closeKeyboard(); onSettings() }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -187,27 +185,24 @@ fun CoachTab(
                 InfoCard("Connect your watches", "Polso reads your nights from WHOOP and your runs from Garmin. Connect them in Settings and the coach can see the last 9 months.", "Open Settings", onSettings)
             }
             if (cleared != null) item(key = "cleared") {
-                val n = day.note
-                val text = when {
-                    n != null && n.at.isAfter(cleared.minusSeconds(1)) -> "Chat cleared · new brief written at ${n.at.format(hhmm)}"
-                    noteBusy -> "Chat cleared · writing a new brief…"
-                    else -> "Chat cleared at ${cleared.format(hhmm)}"
-                }
-                Text(text, fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 6.dp))
+                Text("Chat cleared at ${cleared.format(hhmm)}", fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 6.dp))
             }
             item(key = "brief") {
-                when {
-                    !claudeOn -> InfoCard("Turn on your coach", "Add your own Claude key in Coach AI settings. The coach writes a brief each morning, answers your questions and draws charts.", "Open Coach AI", onClaude)
-                    day.note == null -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(CardColor).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (ClaudeSettings.noCredit(context)) NoCreditBanner()
-                        Row(verticalAlignment = Alignment.CenterVertically) { ClaudePill(); Text("  Morning brief", fontSize = 12.sp, color = Muted) }
-                        Text(if (noteBusy) "Reading your nights and runs…" else "No brief yet today", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        if (chips.isNotEmpty()) BodyChips(chips)
-                        if (noteBusy) androidx.compose.material3.LoadingIndicator(Modifier.size(32.dp))
-                        else PolsoButton("Write today's brief", { CoachJobs.note(context, days, today) })
-                        noteError?.let { Text(it, color = WarnText, style = MaterialTheme.typography.bodySmall) }
+                // The brief itself lives in the Today tab. Here, one line says the coach has read it, and opens it.
+                if (!claudeOn) InfoCard("Turn on your coach", "Add your own Claude key in Coach AI settings. The coach writes a brief each morning, answers your questions and draws charts.", "Open Coach AI", onClaude)
+                else {
+                    val n = day.note
+                    val text = when {
+                        n != null -> "Coach has read today's brief · open it"
+                        noteBusy -> "Writing today's brief…"
+                        else -> "No brief yet today · open Today"
                     }
-                    else -> BriefCard(day.note, chips, noteBusy, noteError)
+                    Row(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(ClaudeOrange.copy(alpha = if (isDark()) 0.22f else 0.12f))
+                        .clickable(onClickLabel = "Open Today") { closeKeyboard(); onToday() }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(ClaudeOrange))
+                        Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    }
                 }
             }
             day.chat.forEachIndexed { i, m ->
@@ -276,7 +271,7 @@ private suspend fun androidx.compose.foundation.lazy.LazyListState.toBottom(anim
 }
 
 @Composable
-private fun InfoCard(title: String, text: String, button: String, onClick: () -> Unit) {
+internal fun InfoCard(title: String, text: String, button: String, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(CardColor).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Text(text, fontSize = 14.sp, lineHeight = 20.sp, color = Muted)
@@ -287,32 +282,12 @@ private fun InfoCard(title: String, text: String, button: String, onClick: () ->
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BodyChips(chips: List<Pair<String, Tone>>) {
+internal fun BodyChips(chips: List<Pair<String, Tone>>) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         chips.forEach { (t, tone) ->
             Text(t, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = chipInk(tone),
                 modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(chipBg(tone)).padding(horizontal = 10.dp, vertical = 6.dp))
         }
-    }
-}
-
-/** The morning brief: Claude's pill and the time, the headline, a line or two, and last night in three small chips. */
-@Composable
-private fun BriefCard(n: CoachNote, chips: List<Pair<String, Tone>>, busy: Boolean, error: String?) {
-    val context = LocalContext.current
-    // In the colours of how rested you look today, as before: mint to sky when fresh, peach to rose when tired, sky to lilac otherwise.
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(stateBrush(n.state)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (ClaudeSettings.noCredit(context) && n.model != OLD_NANO) NoCreditBanner()
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ClaudePill()
-            Text("Morning brief · ${n.at.format(hhmm)}", fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
-            if (busy) androidx.compose.material3.LoadingIndicator(Modifier.size(24.dp))
-        }
-        Text(n.title, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-        val body = n.today.ifBlank { n.week }
-        if (body.isNotBlank()) Text(body, fontSize = 14.sp, lineHeight = 21.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))
-        if (chips.isNotEmpty()) BodyChips(chips)
-        error?.let { Text(it, color = WarnText, style = MaterialTheme.typography.bodySmall) }
     }
 }
 

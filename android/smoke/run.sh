@@ -22,7 +22,14 @@ echo "Installing $apk"
 adb install -r "$apk" || exit 1
 adb logcat -c
 adb shell am start -n com.polso.app/.MainActivity --ez demo true
-ui wait "Settings" 90 || { echo "Coach did not appear"; fail=1; }
+ui wait "Settings" 90 || { echo "Today did not appear"; fail=1; }
+sleep 3
+# Polso opens on Today: the brief on its own, with Regenerate. The km in the sample note change with the weekday, so only fixed words are checked.
+shot 0-today
+ui dump > "$out/0a.txt"
+seen 0 "Split the last"
+seen 0 "Regenerate"
+adb shell am start -n com.polso.app/.MainActivity --es tab COACH >/dev/null
 sleep 3
 shot 1-coach
 ui dump > "$out/1a.txt"
@@ -31,8 +38,7 @@ shot 1-coach-chat
 ui dump > "$out/1b.txt"
 up
 ui dump > "$out/1c.txt"
-# The number of km in the sample note changes with the day of the week, so only its fixed words are checked.
-seen 1 "Split the last"
+seen 1 "read today's brief"
 seen 1 "Pace on your runs, by month"
 seen 1 "Remember this?"
 

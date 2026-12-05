@@ -141,6 +141,8 @@ object MorningBrief {
         runCatching { WhoopSync.maybe(c) }
         // And yesterday's run from Garmin.
         runCatching { GarminSync.maybe(c) }
+        // And the weather: last night at home and the forecast for today's plan.
+        runCatching { WeatherSync.maybe(c) }
 
         val late = !now.isBefore(SAFETY)
         val slept = whoopSleptLastNight(c, today)

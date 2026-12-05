@@ -85,7 +85,7 @@ private fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n =
 fun SettingsScreen(
     today: LocalDate, profile: Profile,
     onBack: () -> Unit, onProfile: () -> Unit, onCoach: () -> Unit, onNotifications: () -> Unit,
-    onWhoop: () -> Unit, onGarmin: () -> Unit, updated: String?, refreshing: Boolean, onRefresh: () -> Unit, onPrivacy: () -> Unit,
+    onWhoop: () -> Unit, onGarmin: () -> Unit, onWeather: () -> Unit, updated: String?, refreshing: Boolean, onRefresh: () -> Unit, onPrivacy: () -> Unit,
 ) {
     val context = LocalContext.current
     val on = ClaudeSettings.level(context) != Level.OFF
@@ -119,6 +119,8 @@ fun SettingsScreen(
                 ListRow("WHOOP", value = when { Whoop.signedIn(context) -> "Connected"; Whoop.hasApp(context) -> "Not signed in"; else -> "Not connected" }, onClick = onWhoop)
                 RowDivider()
                 ListRow("Garmin", value = if (Garmin.hasKey(context)) "Connected" else "Not connected", onClick = onGarmin)
+                RowDivider()
+                ListRow("Weather", value = if (!WeatherSettings.on(context)) "Off" else WeatherSettings.home(context)?.name ?: "Set your city", onClick = onWeather)
             }
         }
         item {
@@ -148,7 +150,8 @@ fun PrivacyScreen(
     SubPage("Privacy", onBack) {
         item {
             Hint("Your WHOOP and Garmin data stays on this phone, encrypted. Polso sends data only when you ask the coach something (or for the morning note, if you turned it on), " +
-                "straight from this phone to Claude with your own key. Anthropic does not train on API data by default.")
+                "straight from this phone to Claude with your own key. Anthropic does not train on API data by default. " +
+                "For the weather, only a place rounded to about 10 km and a date go to Open-Meteo.")
         }
         item { GroupLabel("Your data") }
         item {

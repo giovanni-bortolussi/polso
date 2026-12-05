@@ -53,12 +53,12 @@ object Summary {
             }
             appendLine()
         }
-        val runRows = db.query("SELECT id, date, weekday, distance_km, pace_sec_per_km, hr_avg_bpm, effect_label, climb_m, has_km FROM run ORDER BY start_local DESC LIMIT $runs").rows.reversed()
+        val runRows = db.query("SELECT id, date, weekday, distance_km, pace_sec_per_km, hr_avg_bpm, effect_label, climb_m, has_km, feels_like_c FROM run ORDER BY start_local DESC LIMIT $runs").rows.reversed()
         if (runRows.isNotEmpty()) {
             appendLine("EVERY RUN (id is workout.id; detail = km splits and samples can be looked up)")
-            appendLine("id | date | weekday | km | pace | hr_avg | kind | climb_m | detail")
+            appendLine("id | date | weekday | km | pace | hr_avg | kind | climb_m | detail | feels_like_c")
             runRows.forEach { r ->
-                appendLine(listOf(r[0], r[1], r[2], Query.cell(r[3]), pace(r[4]), Query.cell(r[5]), r[6] ?: "", Query.cell(r[7]), if ((r[8] as Number).toInt() == 1) "yes" else "").joinToString(" | "))
+                appendLine(listOf(r[0], r[1], r[2], Query.cell(r[3]), pace(r[4]), Query.cell(r[5]), r[6] ?: "", Query.cell(r[7]), if ((r[8] as Number).toInt() == 1) "yes" else "", Query.cell(r[9])).joinToString(" | "))
             }
         }
     }.trim()

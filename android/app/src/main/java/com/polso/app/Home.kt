@@ -66,6 +66,7 @@ internal val BookmarkIcon = lineIcon("Bookmark", "M6 3h12v18l-6-4-6 4z", width =
 internal val ChatIcon = lineIcon("Chat", "M4 5h16v11H9l-5 4z")
 internal val CalendarIcon = lineIcon("Calendar", "M7 5h10a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z", "M4 10h16M9 3v4M15 3v4")
 internal val TrendLineIcon = lineIcon("TrendLine", "M4 17l5-5 4 3 7-8")
+internal val ThermometerIcon = lineIcon("Thermometer", "M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0z", width = 2f)
 internal val ChevronDownIcon = lineIcon("ChevronDown", "M6 9l6 6 6-6", width = 2f)
 internal val ChevronRightIcon = lineIcon("ChevronRight", "M9 6l6 6-6 6", width = 2f)
 internal val CloseIcon = lineIcon("Close", "M6 6l12 12M18 6L6 18", width = 2f)

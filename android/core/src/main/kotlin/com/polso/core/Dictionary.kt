@@ -9,13 +9,14 @@ object Dictionary {
     val text: String = """
 DATA DICTIONARY
 
-The person's data lives in a SQLite database on their phone. You can read it with the query tool. It holds two sources only:
-WHOOP (a strap worn day and night: sleep, heart, recovery, strain) and Garmin (a watch worn only for training: runs and other activities).
+The person's data lives in a SQLite database on their phone. You can read it with the query tool. It holds two sources:
+WHOOP (a strap worn day and night: sleep, heart, recovery, strain) and Garmin (a watch worn only for training: runs and other activities),
+plus the weather from Open-Meteo (at the start of each run, at night at the person's home city, and the forecast at the home city).
 
 General rules
 - Dates are text 'YYYY-MM-DD'. A night's sleep belongs to the date the person woke up.
 - An empty value (NULL) means "not measured". It never means zero. avg(), min(), max() skip empty values by themselves.
-- The unit is in the column name: _min minutes, _sec seconds, _km kilometres, _m metres, _bpm beats per minute, _pct percent, _ms milliseconds, _rpm breaths per minute, _spm steps per minute, _kmh km per hour.
+- The unit is in the column name: _min minutes, _sec seconds, _km kilometres, _m metres, _bpm beats per minute, _pct percent, _ms milliseconds, _rpm breaths per minute, _spm steps per minute, _kmh km per hour, _c degrees Celsius.
 - Pace is seconds per km (pace_sec_per_km). 330 means 5:30 per km. Lower is faster. Write paces as m:ss in your answer.
 - Compare the person with their own normal (table normal, or the week and month views), never with other people.
 - Check table coverage before you talk about a trend: it says from which date to which date each kind of data exists.
@@ -34,6 +35,7 @@ TABLE day: one row per date. Source: WHOOP.
 - spo2_pct: blood oxygen asleep. skin_temp_c: skin temperature asleep.
 - recovery_pct: WHOOP recovery, 0 to 100, higher is better. Empty when the strap was not worn at night.
 - strain: WHOOP day strain, 0 to 21, the load of the whole day. day_hr_avg_bpm, day_hr_max_bpm, day_kcal: the day's heart rate and energy.
+- night_low_c, day_high_c: lowest temperature of the date (usually the early hours of that night) and highest, at the home city (Open-Meteo). Wrong when the person slept elsewhere. Warm nights (low above about 20) often mean shorter, lighter sleep and lower HRV.
 
 TABLE workout: one row per activity. Source: Garmin for training, WHOOP for anything only the strap saw.
 - id: use it to join workout_km and workout_sample. date, weekday ('Mon'...'Sun'), start_local ('YYYY-MM-DD HH:MM').
@@ -51,6 +53,8 @@ TABLE workout: one row per activity. Source: Garmin for training, WHOOP for anyt
 - hr_drift_pct: cardiac drift of a run (aerobic decoupling, first 10 minutes left out): how much less speed per heartbeat in the second half than in the first. Under 5 means a steady heart, good endurance; high on hot days, when tired or when the run was too fast. Only for runs of 30+ minutes with samples.
 - m_per_beat: metres run per heartbeat. Rises as fitness improves (same pace at a lower heart rate). Only compare runs of a similar kind.
 - strain: WHOOP strain of the workout, 0 to 21. Empty when the strap did not record it.
+- temp_c, feels_like_c, humidity_pct, wind_kmh, rain_mm, sky: the weather where and when the workout started (Open-Meteo, place rounded to about 10 km). Empty for treadmill and WHOOP-only workouts.
+  Heat and humidity raise heart rate at the same pace (often 5 to 10 beats above about 25 feels-like), and strong wind slows the pace: compare like with like before calling a run good or bad.
 - has_km, has_samples: 1 when workout_km / workout_sample have rows for this workout.
 - garmin_id, whoop_id: the watches' own ids.
 
@@ -69,6 +73,10 @@ VIEW week: one row per week (week_start is its Monday). VIEW month: one row per 
 - The newest week and month are not finished yet: say so when you compare them.
 
 VIEW calendar: every date (date, week_start, month). Join it to find days without data.
+
+TABLE forecast: the weather forecast at the home city, one row per hour for the next 16 days. Source: Open-Meteo. Planned runs are assumed to happen there.
+- time_local ('YYYY-MM-DD HH:MM'), date, temp_c, feels_like_c, humidity_pct, wind_kmh, rain_pct (chance of rain), sky ('clear', 'cloudy', 'rain', 'fog'...).
+- Good for 3 to 5 days; further ahead it is only a rough guide.
 
 TABLE normal: the person's own normal over the last 28 days, one row per metric.
 - metric (a column name of day), avg, low, high (average minus and plus the usual spread), days (how many days it is based on).

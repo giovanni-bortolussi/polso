@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,7 +74,12 @@ enum class EvKind { TRAINING, BODY, PLAN, MISSED }
 data class EvStat(val k: String, val v: String, val word: String = "", val tone: Tone = Tone.FLAT)
 
 /** One pill on a day: a run from Garmin, the night from WHOOP, or a plan item from the coach or from you. */
-data class Ev(val id: String, val kind: EvKind, val title: String, val sub: String, val stats: List<EvStat>, val note: String, val cta: String, val ask: String)
+data class Ev(val id: String, val kind: EvKind, val title: String, val sub: String, val stats: List<EvStat>, val note: String, val cta: String, val ask: String,
+    /** The small weather line under the title ("13° · windy 28 km/h"), and for a planned run the hours around it. */
+    val wx: String? = null, val hours: List<HourCell> = emptyList())
+
+/** One hour of the forecast strip in an opened plan pill. [at]: the hour the run is planned for. */
+data class HourCell(val label: String, val temp: Int, val at: Boolean)
 
 sealed class SchedRow {
     data class Week(val label: String, val start: LocalDate) : SchedRow()
@@ -151,6 +157,12 @@ object Schedule {
             w.effect?.let { add(EvStat("Training effect", "%.1f".format(Locale.ENGLISH, it), w.effectLabel?.lowercase() ?: "")) }
                 ?: w.cadence?.let { add(EvStat("Cadence", "$it spm")) }
             if (w.effect == null && w.cadence == null) w.strain?.let { add(EvStat("Strain", "%.1f".format(Locale.ENGLISH, it))) }
+            w.wx?.let { x ->
+                val feels = x.feelsC ?: x.tempC
+                add(EvStat("Weather at start", "${x.tempC.roundToInt()}°", when { feels >= 25 -> "hot"; feels <= 2 -> "cold"; else -> x.sky ?: "" }, if (feels >= 25) Tone.BAD else Tone.FLAT))
+                x.windKmh?.takeIf { it >= 15 }?.let { add(EvStat("Wind", "$it km/h", if (it >= 25) "strong" else "", if (it >= 25) Tone.BAD else Tone.FLAT)) }
+                    ?: x.humidity?.let { add(EvStat("Humidity", "$it%")) }
+            }
         }
         // The plan this workout did: its pill is gone, so what was planned shows here.
         val note = when {
@@ -159,13 +171,44 @@ object Schedule {
             else -> ""
         }
         return Ev("run-${d.date}-$i", EvKind.TRAINING, runTitle(w), sub, stats, note, "Ask coach about this run",
-            "Tell me about my run on ${d.date.format(dayShort)}: ${runTitle(w)}${w.paceSec?.let { " at ${pace(it)}" } ?: ""}.")
+            "Tell me about my run on ${d.date.format(dayShort)}: ${runTitle(w)}${w.paceSec?.let { " at ${pace(it)}" } ?: ""}.", wx = w.wx?.badge)
     }
 
     private fun planTitle(p: PlanItem) = p.title + (p.km?.takeIf { it > 0 && p.kind != PlanKind.REST && !p.title.contains("km") }?.let { " · ${kmText(it).replace(".0 km", " km")}" } ?: "")
 
+    /** The forecast for a planned session: at its time, or at the person's usual start time. Null for rest days, past days, or beyond the forecast. */
+    private class PlanWx(val badge: String, val stats: List<EvStat>, val hours: List<HourCell>, val note: String?)
+
+    private fun planWx(c: Context, p: PlanItem, today: LocalDate, usual: String?): PlanWx? {
+        if (p.kind == PlanKind.REST || p.date.isBefore(today) || !WeatherSettings.on(c)) return null
+        val time = p.time?.let { Regex("(\\d{1,2})[:.](\\d{2})").find(it) }?.let { m -> "%02d:%s".format(m.groupValues[1].toInt().coerceIn(0, 23), m.groupValues[2]) } ?: usual ?: return null
+        val o = WeatherStore.hourAt(c, p.date, time) ?: return null
+        val far = p.date.isAfter(today.plusDays(5))
+        val t = o.optDouble("temp_c").takeIf { !it.isNaN() }?.roundToInt() ?: return null
+        val rain = o.optDouble("rain_pct").takeIf { !it.isNaN() }?.roundToInt()
+        val wind = o.optDouble("wind_kmh").takeIf { !it.isNaN() }?.roundToInt()
+        val feels = o.optDouble("feels_like_c").takeIf { !it.isNaN() }?.roundToInt()
+        val rest = com.polso.core.Weather.badge(o)?.substringAfter(" · ", "")?.takeIf { it.isNotBlank() } ?: if ((rain ?: 0) < 20) "dry" else null
+        val badge = (if (far) "About $t°" else "$t°") + (rest?.let { " · $it" } ?: "") + (if (p.time == null) " at $time" else "") + (if (far) " · rough" else "")
+        val stats = buildList {
+            add(EvStat("At $time", "$t°", if (far) "rough" else feels?.takeIf { it != t }?.let { "feels $it°" } ?: "", if ((feels ?: t) >= 25) Tone.BAD else Tone.FLAT))
+            rain?.let { add(EvStat("Rain", "$it%", if (it >= 60) "likely" else "", if (it >= 60) Tone.BAD else Tone.FLAT)) }
+            wind?.let { add(EvStat("Wind", "$it km/h", if (it >= 30) "strong" else "", if (it >= 30) Tone.BAD else Tone.FLAT)) }
+        }
+        val h = time.take(2).toInt()
+        val hours = (h - 2..h + 4).filter { it in 0..23 }.mapNotNull { hh ->
+            WeatherStore.hourAt(c, p.date, "%02d:00".format(hh))?.optDouble("temp_c")?.takeIf { !it.isNaN() }?.let { HourCell("%02d".format(hh), it.roundToInt(), hh == (if (time.drop(3).take(2).toInt() >= 30) h + 1 else h)) }
+        }
+        val note = when {
+            far -> "More than 5 days away: a rough guide, updated every day."
+            com.polso.core.Weather.notable(o) -> "The weather may matter for this one. Ask the coach for a better time."
+            else -> null
+        }
+        return PlanWx(badge, stats, hours, note)
+    }
+
     /** A planned session. [missed]: its day is over and no workout did it. */
-    private fun planEv(p: PlanItem, missed: Boolean = false): Ev {
+    private fun planEv(p: PlanItem, missed: Boolean = false, wx: PlanWx? = null): Ev {
         val title = planTitle(p)
         val who = if (p.source == PlanSource.YOU) "Added by you" else p.origin.ifBlank { "Planned with coach" }
         val sub = if (missed) listOfNotNull(if (p.status == PlanStatus.SKIPPED) "Skipped" else "Not done", who).joinToString(" · ")
@@ -178,8 +221,9 @@ object Schedule {
         }
         if (missed) return Ev("plan-${p.id}", EvKind.MISSED, title, sub, stats, p.detail, "Ask coach about it",
             "I didn't do ${p.title} on ${p.date.format(dayShort)}. Should I change the coming days?")
-        return Ev("plan-${p.id}", EvKind.PLAN, title, sub, stats, p.detail.ifBlank { if (p.source == PlanSource.YOU) "Your own session. The coach plans around it." else "No more detail yet." },
-            "Change with coach", "Can we change ${p.title} on ${p.date.format(dayShort)}?")
+        val detail = p.detail.ifBlank { if (p.source == PlanSource.YOU) "Your own session. The coach plans around it." else "No more detail yet." }
+        return Ev("plan-${p.id}", EvKind.PLAN, title, sub, if (wx != null) wx.stats + stats.filter { it.k != "Time" && it.k != "From" } else stats,
+            listOfNotNull(detail, wx?.note).joinToString("\n"), "Change with coach", "Can we change ${p.title} on ${p.date.format(dayShort)}?", wx = wx?.badge, hours = wx?.hours ?: emptyList())
     }
 
     /** The rows of the list: a label for each week, then each day that has something. Today always shows. */
@@ -188,6 +232,7 @@ object Schedule {
         val plans = PlanStore.all(c)
         val plansOn = Coach.plansOn(c)
         val shownPlans = plans.filter { it.source == PlanSource.YOU || plansOn }
+        val usual = WeatherSync.usualTime(c)
         val from = today.minusDays(BACK); val to = today.plusDays(AHEAD)
         // Your normal for each day: the 30 days before it, as everywhere else in Polso.
         fun normals(d: LocalDate): Map<Series, Normal?> { val upTo = days.filter { !it.date.isAfter(d) }; return listOf(Series.HRV, Series.RESTING_HR, Series.SLEEP, Series.BREATHING, Series.PACE).associateWith { it.normal(upTo, d) } }
@@ -208,7 +253,7 @@ object Schedule {
             }
             // A planned training a workout did is shown only as that workout. Ahead and today: the plan. Behind: what wasn't done.
             shownPlans.filter { it.date == d && it.status != PlanStatus.DONE && it.id !in done }.forEach { p ->
-                if (!d.isBefore(today)) evs += planEv(p)
+                if (!d.isBefore(today)) evs += planEv(p, wx = planWx(c, p, today, usual))
                 else if (p.kind != PlanKind.REST) evs += planEv(p, missed = true)
             }
             if (evs.isNotEmpty() || d == today) {
@@ -360,11 +405,13 @@ private fun Pill(e: Ev, expanded: Boolean, onToggle: () -> Unit, onAsk: (String)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(e.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
                 Text(e.sub, fontSize = 12.sp, color = ink.copy(alpha = 0.85f), maxLines = 1)
+                e.wx?.let { WxChip(it, ink, e.kind) }
             }
             Icon(ChevronDownIcon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp).graphicsLayer(rotationZ = turn))
         }
         if (expanded) Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val tile = if (e.kind == EvKind.PLAN || e.kind == EvKind.MISSED) MaterialTheme.colorScheme.surfaceContainer else CardColor.copy(alpha = 0.7f)
+            if (e.hours.size >= 3) HourStrip(e.hours, tile)
             e.stats.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     pair.forEach { s ->
@@ -385,6 +432,36 @@ private fun Pill(e: Ev, expanded: Boolean, onToggle: () -> Unit, onAsk: (String)
                 contentPadding = PaddingValues(horizontal = 14.dp),
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) {
                 Text(e.cta, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** The small weather line under a pill's title, with a thermometer. */
+@Composable
+private fun WxChip(text: String, ink: Color, kind: EvKind) {
+    val bg = if (kind == EvKind.TRAINING) CardColor.copy(alpha = 0.75f) else MaterialTheme.colorScheme.surfaceContainer
+    Row(Modifier.padding(top = 3.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(bg).padding(horizontal = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Icon(ThermometerIcon, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
+        Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
+    }
+}
+
+/** The hours around a planned run: one bar per hour, as tall as it is warm; the planned hour has a dashed orange edge. */
+@Composable
+private fun HourStrip(hours: List<HourCell>, tile: Color) {
+    val lo = hours.minOf { it.temp } - 3; val hi = (hours.maxOf { it.temp }).coerceAtLeast(lo + 6)
+    Row(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(12.dp)).background(tile).padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+        hours.forEach { h ->
+            val frac = ((h.temp - lo).toFloat() / (hi - lo)).coerceIn(0.15f, 1f)
+            Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.Bottom)) {
+                Text("${h.temp}°", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (h.at) ClaudeOrange else MaterialTheme.colorScheme.onSurface)
+                Box(Modifier.fillMaxWidth().fillMaxHeight(frac * 0.62f).clip(RoundedCornerShape(8.dp))
+                    .background(if (h.at) ClaudeOrange.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .let { if (h.at) it.dashed(ClaudeOrange, 8.dp, 1.5.dp) else it })
+                Text(h.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (h.at) ClaudeOrange else Muted)
             }
         }
     }

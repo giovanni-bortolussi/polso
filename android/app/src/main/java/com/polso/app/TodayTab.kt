@@ -76,7 +76,7 @@ fun TodayTab(
                     !claudeOn -> InfoCard("Turn on your coach", "Add your own Claude key in Coach AI settings. The coach writes a brief each morning, answers your questions and draws charts.", "Open Coach AI", onClaude)
                     n == null -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(CardColor).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (ClaudeSettings.noCredit(context)) NoCreditBanner()
-                        Row(verticalAlignment = Alignment.CenterVertically) { ClaudePill(); Text("  Morning brief", fontSize = 12.sp, color = Muted) }
+                        ClaudePill()
                         Text(if (noteBusy) "Reading your nights and runs…" else "No brief yet today", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                         if (chips.isNotEmpty()) BodyChips(chips)
                         if (noteBusy) androidx.compose.material3.LoadingIndicator(Modifier.size(32.dp))
@@ -88,7 +88,7 @@ fun TodayTab(
                         if (ClaudeSettings.noCredit(context) && n.model != OLD_NANO) NoCreditBanner()
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ClaudePill()
-                            Text("Morning brief · ${n.at.format(DateTimeFormatter.ofPattern("HH:mm"))}", fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
+                            Text(n.at.format(DateTimeFormatter.ofPattern("HH:mm")), fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
                         }
                         Text(n.title, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
                         val body = n.today.ifBlank { n.week }

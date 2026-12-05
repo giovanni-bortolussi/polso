@@ -163,6 +163,14 @@ fun CoachTab(
      * yourself stops it; coming back to the bottom starts it again.
      */
     val follow = remember { mutableStateOf(false) }
+    // Opening Coach always shows the end of the conversation (the last message sent or received), not its top.
+    // Not when opened from "Your coach answered": that scrolls to the top of that answer instead (below).
+    LaunchedEffect(Unit) {
+        if (CoachJobs.showAnswer.value != null) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        follow.value = true
+        list.toBottom(animated = false)
+    }
     val dragged by list.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(dragged) { if (dragged) follow.value = false }
     LaunchedEffect(list) {

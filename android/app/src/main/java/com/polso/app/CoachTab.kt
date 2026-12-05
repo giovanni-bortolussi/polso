@@ -62,7 +62,8 @@ import java.util.Locale
 
 /**
  * "New chat": today's chat is cleared and a new brief is written. Remembers when, for the small "Chat cleared" line.
- * The chat also starts empty every new day, because the Coach tab only shows today. What the coach remembers stays.
+ * The chat also starts empty every new day, and again when the morning brief arrives: the chat from before it moves to
+ * yesterday, kept as history (see CoachStore.newBrief). What the coach remembers stays.
  */
 object NewChat {
     private const val PREFS = "polso_new_chat"

@@ -138,12 +138,18 @@ fun CoachTab(
         }
     }
     val cleared = remember(version, today) { NewChat.clearedAt(context, today) }
+    /** How rested each day of the chat looked, for the colour of the coach's bubbles: read once, not for every bubble. */
+    val dayState = remember(version, thread) { thread.map { it.date }.distinct().associateWith { CoachStore.day(context, it).note?.state } }
     val noSources = remember(version, days) { days.isEmpty() && !Whoop.signedIn(context) && !Garmin.hasKey(context) }
     val field = androidx.compose.foundation.text.input.rememberTextFieldState()
     val focus = remember { FocusRequester() }
     // Messages up to about a screen ahead are made ready before they scroll into view, so a tall chart doesn't cost a frame as it appears.
     @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-    val list = rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 900.dp, behind = 0.dp))
+    // It opens already at the last message: the first frame draws only the end of the chat, never its top first (that jump,
+    // and drawing the whole top on the way, was a visible lag when opening Coach). The rows above it: sources, cleared, brief line.
+    val lastRow = remember { (if (noSources) 1 else 0) + (if (cleared != null) 1 else 0) + 1 + rows.size - 1 }
+    val list = rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 900.dp, behind = 0.dp),
+        initialFirstVisibleItemIndex = if (CoachJobs.showAnswer.value != null) 0 else lastRow.coerceAtLeast(0), initialFirstVisibleItemScrollOffset = 100_000)
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -167,9 +173,8 @@ fun CoachTab(
     // Not when opened from "Your coach answered": that scrolls to the top of that answer instead (below).
     LaunchedEffect(Unit) {
         if (CoachJobs.showAnswer.value != null) return@LaunchedEffect
-        androidx.compose.runtime.withFrameNanos { }
         follow.value = true
-        list.toBottom(animated = false)
+        if (list.canScrollForward) list.toBottom(animated = false)
     }
     val dragged by list.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(dragged) { if (dragged) follow.value = false }
@@ -245,7 +250,7 @@ fun CoachTab(
                         Text(dayLine(r.date, today), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                     }
                     is ChatRow.Message -> item(key = "m${r.date}-${r.index}-${r.msg.at}") {
-                        ChatBubble(r.msg, CoachStore.day(context, r.date).note?.state ?: day.note?.state, onFact = { ok -> CoachJobs.fact(context, r.date, r.index, ok) })
+                        ChatBubble(r.msg, dayState[r.date] ?: day.note?.state, onFact = { ok -> CoachJobs.fact(context, r.date, r.index, ok) })
                     }
                 }
             }

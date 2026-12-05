@@ -134,7 +134,7 @@ object PlanStore {
             val day = f.getOrNull(0)?.split('@')
             val date = runCatching { LocalDate.parse(day?.getOrNull(0)?.trim()) }.getOrNull() ?: return@mapNotNull null
             if (date.isBefore(today) || date.isAfter(today.plusDays(14)) || date in doneDays) return@mapNotNull null
-            PlanChange(date, f.getOrNull(1)?.ifEmpty { null } ?: return@mapNotNull null, f.getOrNull(2)?.let { num(it) }, f.getOrNull(3) ?: "", hhmm(day.getOrNull(1)))
+            PlanChange(date, f.getOrNull(1)?.ifEmpty { null } ?: return@mapNotNull null, f.getOrNull(2)?.let { num(it) }, f.getOrNull(3) ?: "", hhmm(day?.getOrNull(1)))
         }.toList()
         if (changes.isEmpty()) return null
         val items = all(c)

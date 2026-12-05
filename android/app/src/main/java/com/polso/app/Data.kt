@@ -119,7 +119,7 @@ object Data {
         val w = WhoopStore.load(c)
         val notes = Facts.all(c).map { Triple(it.added?.toLocalDate() ?: it.chatDay, if (MemoryGroups.of(it) == MemoryGroup.GOALS) "goal" else "about the person", it.text) }
         return Raw(w.sleeps, w.recoveries, w.cycles, w.workouts, GarminStore.load(c), GarminDetailStore.all(c), notes,
-            WeatherStore.runs(c), WeatherStore.nights(c), WeatherStore.forecast(c))
+            runWeather = WeatherStore.runs(c), nights = WeatherStore.nights(c), forecast = WeatherStore.forecast(c), whoopBody = w.body)
     }
 
     /** The database, up to date. Call it off the main thread: the first build reads and sorts nine months of records. */

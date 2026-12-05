@@ -157,8 +157,10 @@ object MorningBrief {
         var error: String? = null
         CoachJobs.noteBusy.value = true
         try {
+            val since = java.time.LocalDateTime.now()
             try { note = Coach.note(c, days, today, hint = hint) } catch (e: Exception) { error = Claude.explain(e, c) }
-            note?.let { n -> CoachStore.update(c, today) { it.copy(note = n) } }
+            // The new brief starts a clean chat; the chat before it is kept as yesterday's.
+            note?.let { n -> CoachStore.newBrief(c, today, n, since) }
         } finally {
             CoachJobs.noteBusy.value = false
         }

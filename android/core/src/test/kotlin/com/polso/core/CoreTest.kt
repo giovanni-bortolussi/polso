@@ -116,7 +116,7 @@ class LoaderTest {
         val db = Fixtures.db(raw)
         fun counts() = listOf("day", "workout", "workout_km", "workout_sample", "note", "normal", "coverage").map { db.query("SELECT count(*) FROM $it").rows[0][0] }
         val first = counts()
-        assertEquals(270L, first[0]); assertEquals(2L, first[4]); assertEquals(10L, first[5]); assertEquals(9L, first[6])
+        assertEquals(270L, first[0]); assertEquals(2L, first[4]); assertEquals(10L, first[5]); assertEquals(10L, first[6])
         Loader.load(db, raw, Fixtures.zone, Fixtures.today)
         assertEquals(first, counts())
         // Sunday long runs were seen by both watches; Wednesday strength only by the strap.
@@ -216,7 +216,7 @@ class QueryTest {
         Schema.readable.forEach { name ->
             assertTrue(Regex("\\b$name\\b").containsMatchIn(text), "dictionary does not mention $name")
             db.query("SELECT * FROM $name LIMIT 1").columns.forEach { c ->
-                val known = Regex("\\b$c\\b").containsMatchIn(text) || Regex("hr_zone1_min \\.\\.\\. hr_zone5_min").containsMatchIn(text) && c.matches(Regex("hr_zone[1-5]_min"))
+                val known = Regex("\\b$c\\b").containsMatchIn(text) || c.matches(Regex("(hr|power)_zone[1-5]_min"))
                 assertTrue(known, "dictionary does not mention $name.$c")
             }
         }

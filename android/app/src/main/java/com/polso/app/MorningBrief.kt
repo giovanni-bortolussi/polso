@@ -205,9 +205,9 @@ object MorningBrief {
         })
     }
 
-    /** Opens Coach on today. [write]: write the note on opening if there's none yet. */
-    private fun openCoach(c: Context, code: Int, write: Boolean) = PendingIntent.getActivity(c, code,
-        Intent(c, MainActivity::class.java).putExtra("tab", Tab.COACH.name).putExtra("brief", write)
+    /** Opens [tab] (Today for the brief, Coach for a plan change). [write]: write the note on opening if there's none yet. */
+    private fun openCoach(c: Context, code: Int, write: Boolean, tab: Tab = Tab.TODAY) = PendingIntent.getActivity(c, code,
+        Intent(c, MainActivity::class.java).putExtra("tab", tab.name).putExtra("brief", write)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
@@ -234,7 +234,7 @@ object MorningBrief {
 
     private fun tapToGet(c: Context, title: String, text: String) = post(c, ID_NOTE, CH_NOTE, title, text, openCoach(c, ID_NOTE, true))
 
-    private fun notifyPlan(c: Context, title: String, text: String) = post(c, ID_PLAN, CH_PLAN, title, text, openCoach(c, ID_PLAN, false))
+    private fun notifyPlan(c: Context, title: String, text: String) = post(c, ID_PLAN, CH_PLAN, title, text, openCoach(c, ID_PLAN, false, Tab.COACH))
 }
 
 class MorningWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

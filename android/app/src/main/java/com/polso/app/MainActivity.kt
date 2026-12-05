@@ -122,12 +122,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class Tab(val label: String) { COACH("Coach") }
+enum class Tab(val label: String) { TODAY("Today"), COACH("Coach") }
 
 /** What the tabs share across pages: the tab shown, a question for the coach, and the Trends range. */
 class HomeState(val tab: HomeTab, val onTab: (HomeTab) -> Unit, val draft: androidx.compose.runtime.MutableState<String?>, val range: TrendRange, val onRange: (TrendRange) -> Unit)
 
-/** The tab an intent asks for ("tab" extra: COACH, SCHEDULE, TRENDS or MEMORY). */
+/** The tab an intent asks for ("tab" extra: TODAY, COACH, SCHEDULE, TRENDS or MEMORY). */
 private fun tabFrom(i: Intent?): HomeTab? = i?.getStringExtra("tab")?.let { t -> HomeTab.entries.firstOrNull { it.name.equals(t, true) } }
 
 /* ---------------- moving between pages ---------------- */
@@ -172,7 +172,7 @@ private fun PolsoApp(launch: Intent?) {
     val demo = remember { (first?.getBooleanExtra("demo", false) == true && Demo.allowed(context)).also { if (it) Demo.slowSeconds = first?.getIntExtra("slow", 0) ?: 0 } }
     /** Opened from the widget's "Ask your coach": Coach tab with the keyboard up. */
     val askFocus = remember(launch) { launch?.getBooleanExtra("ask", false) == true }
-    /** Opened from a "your note is waiting" notification: write today's note straight away. */
+    /** Opened from a "your note is waiting" notification: Today, writing today's note straight away. */
     val autoNote = remember(launch) { launch?.getBooleanExtra("brief", false) == true }
     var days by remember { mutableStateOf<List<Day>?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -180,7 +180,7 @@ private fun PolsoApp(launch: Intent?) {
         startStack(launch).toMutableStateList()
     }
     /** The tab shown under the bottom bar; the widget opens Schedule. */
-    var tab by rememberSaveable { mutableStateOf(tabFrom(launch) ?: HomeTab.COACH) }
+    var tab by rememberSaveable { mutableStateOf(tabFrom(launch) ?: HomeTab.TODAY) }
     /** A question another tab put in the Coach's Ask field. */
     val draft = remember { mutableStateOf<String?>(null) }
     var trendRange by rememberSaveable { mutableStateOf(TrendRange.M1) }
@@ -190,7 +190,8 @@ private fun PolsoApp(launch: Intent?) {
             val want = startStack(launch)
             if (stack.toList() != want) { stack.clear(); stack.addAll(want) }
             tabFrom(launch)?.let { tab = it }
-            if (launch.getBooleanExtra("ask", false) || launch.getBooleanExtra("brief", false)) tab = HomeTab.COACH
+            if (launch.getBooleanExtra("ask", false)) tab = HomeTab.COACH
+            if (launch.getBooleanExtra("brief", false)) tab = HomeTab.TODAY
         }
         // From a "Your coach answered" notification: Coach, scrolled to that answer.
         launch?.getStringExtra("answer")?.let { a ->

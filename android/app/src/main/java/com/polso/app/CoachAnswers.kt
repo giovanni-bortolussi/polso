@@ -114,7 +114,8 @@ class CoachAnswerWorker(context: Context, params: WorkerParameters) : CoroutineW
             // Already answered (or the chat was cleared): nothing to do.
             if (d.chat.lastOrNull()?.fromMe != true) return Result.success()
             val days = CoachJobs.days ?: withContext(Dispatchers.IO) { HealthData.load(c) }
-            val r = Coach.reply(c, days, today, d.note, d.chat)
+            // The chat runs on over the days: the coach gets its last 40 messages, not only today's.
+            val r = Coach.reply(c, days, today, d.note, CoachStore.thread(c, today).map { it.msg }.takeLast(40))
             withContext(Dispatchers.Main) {
                 CoachStore.update(c, today) { it.copy(chat = it.chat + r) }
                 CoachJobs.version.value++

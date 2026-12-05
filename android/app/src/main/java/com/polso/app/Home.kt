@@ -49,9 +49,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 
-/* ---------------- the new home: four tabs (Coach, Schedule, Trends, Memory) with a bottom bar ---------------- */
+/* ---------------- the home: five tabs (Today, Coach, Schedule, Trends, Memory) with a bottom bar ---------------- */
 
-enum class HomeTab(val label: String) { COACH("Coach"), SCHEDULE("Schedule"), TRENDS("Trends"), MEMORY("Memory") }
+enum class HomeTab(val label: String) { TODAY("Today"), COACH("Coach"), SCHEDULE("Schedule"), TRENDS("Trends"), MEMORY("Memory") }
 
 /** Claude's terracotta, for the coach's pill, the send button, today in Schedule and the plan's dashed edge. */
 internal val ClaudeOrange = Color(0xFFC15F3C)
@@ -148,7 +148,7 @@ internal fun TabHeader(title: String, sub: String?, actions: @Composable RowScop
 }
 
 /**
- * The four tabs and the bar under them. Settings opens from the avatar on each tab. [draft] is a question another tab
+ * The five tabs and the bar under them. Settings opens from the avatar on each tab. [draft] is a question another tab
  * put in the Coach's Ask field ("Ask coach about this run"): the Coach tab takes it, then clears it.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -160,13 +160,14 @@ fun HomeScreen(
     trendRange: TrendRange, onTrendRange: (TrendRange) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    // Back on Schedule, Trends or Memory goes to Coach first, then leaves the app.
-    androidx.activity.compose.BackHandler(enabled = LocalPageOnTop.current && tab != HomeTab.COACH) { onTab(HomeTab.COACH) }
+    // Back on any other tab goes to Today first, then leaves the app.
+    androidx.activity.compose.BackHandler(enabled = LocalPageOnTop.current && tab != HomeTab.TODAY) { onTab(HomeTab.TODAY) }
     fun ask(text: String) { draft.value = text; onTab(HomeTab.COACH) }
     Column(Modifier.fillMaxSize().background(cs.background)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
-                HomeTab.COACH -> CoachTab(days, today, claudeOn, askFocus, autoNote, draft, onSettings = onSettings, onClaude = onClaude)
+                HomeTab.TODAY -> TodayTab(days, today, claudeOn, autoNote, onSettings = onSettings, onClaude = onClaude, onAsk = { ask("") })
+                HomeTab.COACH -> CoachTab(days, today, claudeOn, askFocus, draft, onSettings = onSettings, onClaude = onClaude, onToday = { onTab(HomeTab.TODAY) })
                 HomeTab.SCHEDULE -> ScheduleTab(days, today, onSettings = onSettings, onAsk = ::ask, onMemory = { onTab(HomeTab.MEMORY) })
                 HomeTab.TRENDS -> TrendsTab(days, today, trendRange, onTrendRange, onSettings = onSettings, onOpen = onTrend)
                 HomeTab.MEMORY -> MemoryTab(today, onSettings = onSettings)
@@ -178,7 +179,7 @@ fun HomeScreen(
                 val on = t == tab
                 NavigationBarItem(
                     selected = on, onClick = { onTab(t) },
-                    icon = { Icon(when (t) { HomeTab.COACH -> ChatIcon; HomeTab.SCHEDULE -> CalendarIcon; HomeTab.TRENDS -> TrendLineIcon; HomeTab.MEMORY -> BookmarkIcon }, contentDescription = null, modifier = Modifier.size(22.dp)) },
+                    icon = { Icon(when (t) { HomeTab.TODAY -> SunIcon; HomeTab.COACH -> ChatIcon; HomeTab.SCHEDULE -> CalendarIcon; HomeTab.TRENDS -> TrendLineIcon; HomeTab.MEMORY -> BookmarkIcon }, contentDescription = null, modifier = Modifier.size(22.dp)) },
                     label = { Text(t.label, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium) },
                     colors = NavigationBarItemDefaults.colors(
                         indicatorColor = cs.primary, selectedIconColor = cs.onPrimary, selectedTextColor = cs.onSurface,

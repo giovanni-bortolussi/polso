@@ -16,7 +16,7 @@ object Schema {
             sleep_min INTEGER, in_bed_min INTEGER, deep_min INTEGER, rem_min INTEGER, light_min INTEGER, awake_min INTEGER,
             sleep_start_local TEXT, sleep_end_local TEXT,
             sleep_performance_pct REAL, sleep_efficiency_pct REAL, sleep_consistency_pct REAL, sleep_need_min INTEGER,
-            disturbances INTEGER, nap_min INTEGER,
+            disturbances INTEGER, nap_min INTEGER, sleep_cycles INTEGER, sleep_debt_min INTEGER, sleep_need_strain_min INTEGER,
             hrv_ms REAL, resting_hr_bpm REAL, breathing_rpm REAL, spo2_pct REAL, skin_temp_c REAL,
             recovery_pct INTEGER, strain REAL, day_hr_avg_bpm INTEGER, day_hr_max_bpm INTEGER, day_kcal INTEGER
         )""",
@@ -29,7 +29,10 @@ object Schema {
             hr_zone1_min REAL, hr_zone2_min REAL, hr_zone3_min REAL, hr_zone4_min REAL, hr_zone5_min REAL,
             cadence_spm INTEGER, stride_m REAL, climb_m INTEGER, descent_m INTEGER,
             effect_aerobic REAL, effect_anaerobic REAL, effect_label TEXT, vo2max REAL,
-            power_avg_w INTEGER, ground_contact_ms INTEGER, vertical_osc_cm REAL, kcal INTEGER,
+            power_avg_w INTEGER, power_norm_w INTEGER,
+            power_zone1_min REAL, power_zone2_min REAL, power_zone3_min REAL, power_zone4_min REAL, power_zone5_min REAL,
+            ground_contact_ms INTEGER, vertical_osc_cm REAL, vertical_ratio_pct REAL, kcal INTEGER, steps INTEGER,
+            training_load REAL, body_battery_used INTEGER, best_1k_sec INTEGER, best_mile_sec INTEGER, best_5k_sec INTEGER, hr_drift_pct REAL,
             m_per_beat REAL, strain REAL, has_km INTEGER NOT NULL DEFAULT 0, has_samples INTEGER NOT NULL DEFAULT 0,
             garmin_id TEXT, whoop_id TEXT
         )""",
@@ -45,6 +48,7 @@ object Schema {
             distance_km REAL, hr_bpm INTEGER, speed_kmh REAL, pace_sec_per_km INTEGER, altitude_m REAL, cadence_spm INTEGER,
             PRIMARY KEY (workout_id, t_sec)
         )""",
+        "CREATE TABLE body (date TEXT PRIMARY KEY, weight_kg REAL, height_m REAL, max_hr_bpm INTEGER)",
         "CREATE TABLE note (date TEXT, kind TEXT NOT NULL, text TEXT NOT NULL)",
         "CREATE TABLE normal (metric TEXT PRIMARY KEY, avg REAL, low REAL, high REAL, days INTEGER)",
         "CREATE TABLE coverage (source TEXT NOT NULL, what TEXT NOT NULL, first_date TEXT, last_date TEXT, rows INTEGER NOT NULL, note TEXT)",
@@ -65,6 +69,7 @@ object Schema {
         """CREATE VIEW run AS
             SELECT id, date, weekday, start_local, distance_km, moving_min, pace_sec_per_km, gap_sec_per_km, hr_avg_bpm, hr_max_bpm,
                    hr_zone4_min, hr_zone5_min, cadence_spm, climb_m, effect_aerobic, effect_label, vo2max, m_per_beat, strain,
+                   training_load, hr_drift_pct, best_1k_sec, best_5k_sec,
                    has_km, has_samples
             FROM workout WHERE type = 'run'""",
     )
@@ -101,5 +106,5 @@ object Schema {
     }
 
     /** The names Claude may read. */
-    val readable = listOf("day", "workout", "workout_km", "workout_sample", "note", "normal", "coverage", "calendar", "week", "month", "run")
+    val readable = listOf("day", "workout", "body", "workout_km", "workout_sample", "note", "normal", "coverage", "calendar", "week", "month", "run")
 }

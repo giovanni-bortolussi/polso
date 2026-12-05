@@ -118,7 +118,7 @@ object Data {
         override?.let { return it }
         val w = WhoopStore.load(c)
         val notes = Facts.all(c).map { Triple(it.added?.toLocalDate() ?: it.chatDay, if (MemoryGroups.of(it) == MemoryGroup.GOALS) "goal" else "about the person", it.text) }
-        return Raw(w.sleeps, w.recoveries, w.cycles, w.workouts, GarminStore.load(c), GarminDetailStore.all(c), notes)
+        return Raw(w.sleeps, w.recoveries, w.cycles, w.workouts, GarminStore.load(c), GarminDetailStore.all(c), notes, w.body)
     }
 
     /** The database, up to date. Call it off the main thread: the first build reads and sorts nine months of records. */

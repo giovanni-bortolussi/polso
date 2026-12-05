@@ -26,7 +26,8 @@ TABLE day: one row per date. Source: WHOOP.
 - deep_min, rem_min, light_min: sleep stages. Deep repairs the body, REM the mind.
 - sleep_start_local, sleep_end_local: 'HH:MM' local time the person fell asleep and woke up.
 - sleep_performance_pct: sleep got as a share of sleep needed. sleep_efficiency_pct: share of time in bed spent asleep. sleep_consistency_pct: how regular bed and wake times were. sleep_need_min: what WHOOP thinks was needed.
-- disturbances: times the sleep was disturbed. nap_min: minutes asleep in naps that day.
+- disturbances: times the sleep was disturbed. nap_min: minutes asleep in naps that day. sleep_cycles: full sleep cycles in the night.
+- sleep_debt_min: the part of sleep_need_min that came from earlier short nights. sleep_need_strain_min: the part that came from the day's strain.
 - hrv_ms: heart rate variability during sleep (RMSSD). Higher than the person's normal means rested; lower means stress, hard training, alcohol or illness.
 - resting_hr_bpm: resting heart rate during sleep. A few beats above normal can mean fatigue or a cold coming.
 - breathing_rpm: breaths per minute asleep. Very stable, so +1 or more is worth noticing.
@@ -43,7 +44,11 @@ TABLE workout: one row per activity. Source: Garmin for training, WHOOP for anyt
 - hr_avg_bpm, hr_max_bpm. hr_zone1_min ... hr_zone5_min: minutes in each heart rate zone; zones 4 and 5 are hard effort.
 - cadence_spm: steps per minute, both feet. stride_m: stride length. climb_m, descent_m.
 - effect_aerobic, effect_anaerobic: Garmin training effect, 0 to 5. effect_label: Garmin's name for the session, e.g. 'Base', 'Tempo', 'Lactate threshold', 'Vo2max', 'Recovery'.
-- vo2max: Garmin's fitness estimate after that run. power_avg_w, ground_contact_ms, vertical_osc_cm: running dynamics. kcal.
+- vo2max: Garmin's fitness estimate after that run. kcal, steps.
+- Running dynamics (Garmin): power_avg_w, power_norm_w (normalized power), power_zone1_min ... power_zone5_min, ground_contact_ms, vertical_osc_cm, vertical_ratio_pct (bounce as a share of stride; lower is more economical).
+- training_load: Garmin's training load of the session (EPOC based). body_battery_used: Body Battery points the session took.
+- best_1k_sec, best_mile_sec, best_5k_sec: the fastest 1 km, mile and 5 km inside the activity, in seconds. Use them for personal bests over time.
+- hr_drift_pct: cardiac drift of a run (aerobic decoupling, first 10 minutes left out): how much less speed per heartbeat in the second half than in the first. Under 5 means a steady heart, good endurance; high on hot days, when tired or when the run was too fast. Only for runs of 30+ minutes with samples.
 - m_per_beat: metres run per heartbeat. Rises as fitness improves (same pace at a lower heart rate). Only compare runs of a similar kind.
 - strain: WHOOP strain of the workout, 0 to 21. Empty when the strap did not record it.
 - has_km, has_samples: 1 when workout_km / workout_sample have rows for this workout.
@@ -67,6 +72,9 @@ VIEW calendar: every date (date, week_start, month). Join it to find days withou
 
 TABLE normal: the person's own normal over the last 28 days, one row per metric.
 - metric (a column name of day), avg, low, high (average minus and plus the usual spread), days (how many days it is based on).
+
+TABLE body: weight and size from WHOOP, one row per date Polso saw them (WHOOP keeps only the latest, so the history starts when Polso started saving it).
+- date, weight_kg, height_m, max_hr_bpm (the maximum heart rate WHOOP uses for zones).
 
 TABLE note: lasting things the person told the coach. date (may be empty), kind, text.
 

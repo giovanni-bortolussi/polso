@@ -118,7 +118,7 @@ fun CoachTab(
     val focus = remember { FocusRequester() }
     // Messages up to about a screen ahead are made ready before they scroll into view, so a tall chart doesn't cost a frame as it appears.
     @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-    val list = rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 900.dp, behind = 300.dp))
+    val list = rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 900.dp, behind = 0.dp))
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -266,7 +266,9 @@ private suspend fun androidx.compose.foundation.lazy.LazyListState.toBottom(anim
             if (left <= 2f || now - started > 2_000_000_000L) break
             // A critically damped spring towards the end: speeds up gently, never overshoots, keeps its speed when the target moves.
             v += (omega * omega * left - 2 * omega * v) * dt
-            val step = (v * dt).coerceIn(0.5f, minOf(left, l.viewportSize.height * 0.9f).coerceAtLeast(0.5f))
+            // The spring's last stretch slows forever; in the last 60 px take at least a quarter of what's left each frame, so it lands crisply.
+            val floor = if (left < 60f) maxOf(left * 0.25f, 1f) else 0.5f
+            val step = (v * dt).coerceIn(floor, minOf(left, l.viewportSize.height * 0.9f).coerceAtLeast(floor))
             if (scrollBy(step) < step - 0.5f) break
         }
         scrollBy(100_000f)

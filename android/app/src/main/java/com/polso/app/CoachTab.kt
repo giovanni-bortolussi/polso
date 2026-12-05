@@ -116,7 +116,9 @@ fun CoachTab(
     val noSources = remember(version, days) { days.isEmpty() && !Whoop.signedIn(context) && !Garmin.hasKey(context) }
     val field = androidx.compose.foundation.text.input.rememberTextFieldState()
     val focus = remember { FocusRequester() }
-    val list = rememberLazyListState()
+    // Messages up to about a screen ahead are made ready before they scroll into view, so a tall chart doesn't cost a frame as it appears.
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+    val list = rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 900.dp, behind = 300.dp))
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -244,7 +246,7 @@ private suspend fun androidx.compose.foundation.lazy.LazyListState.toBottom(anim
     val lastSeen = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
     if (last - lastSeen > 15) scrollToItem(last - 4)
     scroll {
-        val omega = 11f            // how quickly the spring pulls: settles in about half a second
+        val omega = 13f            // how quickly the spring pulls
         var v = 0f                 // px per second
         var t = androidx.compose.runtime.withFrameNanos { it }
         val started = t
@@ -260,7 +262,8 @@ private suspend fun androidx.compose.foundation.lazy.LazyListState.toBottom(anim
                 val tail = seen.lastOrNull()?.let { (it.offset + it.size - l.viewportEndOffset).toFloat() } ?: 0f
                 tail + avg * (last - (seen.lastOrNull()?.index ?: 0))
             }
-            if (left <= 0.5f || now - started > 2_000_000_000L) break
+            // The last pixel or two would only creep: finish them in this frame.
+            if (left <= 2f || now - started > 2_000_000_000L) break
             // A critically damped spring towards the end: speeds up gently, never overshoots, keeps its speed when the target moves.
             v += (omega * omega * left - 2 * omega * v) * dt
             val step = (v * dt).coerceIn(0.5f, minOf(left, l.viewportSize.height * 0.9f).coerceAtLeast(0.5f))

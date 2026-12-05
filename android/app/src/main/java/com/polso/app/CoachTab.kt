@@ -222,7 +222,7 @@ fun CoachTab(
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (noSources) item(key = "sources") {
-                InfoCard("Connect your watches", "Polso reads your nights from WHOOP and your runs from Garmin. Connect them in Settings and the coach can see the last 9 months.", "Open Settings", onSettings)
+                InfoCard("Connect your watches", "Polso reads your nights from WHOOP and your runs from Garmin. Connect them in Settings and the coach can see everything since January 2025.", "Open Settings", onSettings)
             }
             if (cleared != null) item(key = "cleared") {
                 Text("Chat cleared at ${cleared.format(hhmm)}", fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 6.dp))

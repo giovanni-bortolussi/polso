@@ -45,7 +45,7 @@ fun WhoopScreen(signInNote: String?, onBack: () -> Unit) {
     var copied by remember { mutableStateOf(false) }
 
     SubPage("WHOOP", onBack) {
-        item { Hint("Reads your nights (sleep stages, HRV, recovery) and your day strain straight from WHOOP: the last 9 months the first time, then what's new. " +
+        item { Hint("Reads your nights (sleep stages, HRV, recovery) and your day strain straight from WHOOP: everything since January 2025 the first time, then what's new. " +
             "It uses your own WHOOP developer app, so nothing goes through a Polso server.") }
 
         item { GroupLabel("1. Your WHOOP app") }

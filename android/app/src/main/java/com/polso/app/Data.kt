@@ -122,7 +122,7 @@ object Data {
             runWeather = WeatherStore.runs(c), nights = WeatherStore.nights(c), forecast = WeatherStore.forecast(c), whoopBody = w.body)
     }
 
-    /** The database, up to date. Call it off the main thread: the first build reads and sorts nine months of records. */
+    /** The database, up to date. Call it off the main thread: the first build reads and sorts every record since January 2025. */
     @Synchronized
     fun db(c: Context): Sql {
         val app = c.applicationContext

@@ -92,7 +92,7 @@ object Vault {
 
 enum class Level(val title: String, val means: String) {
     OFF("Off", "Nothing is sent. Polso works only on this phone."),
-    SUMMARIES("Summaries", "A summary of your WHOOP and Garmin data: the last 14 days day by day, about 9 months week by week and run by run, and your normal ranges. " +
+    SUMMARIES("Summaries", "A summary of your WHOOP and Garmin data: the last 14 days day by day, 40 weeks week by week, your last 150 runs, and your normal ranges. " +
         "Also your goals, your age and height if you added them, what the coach knows about you, the last few days' notes and today's chat. " +
         "When the summary is not enough, Claude can look things up in your data on this phone: only the rows it asks for are sent. " +
         "No positions, no name or email, never your exact birth date."),

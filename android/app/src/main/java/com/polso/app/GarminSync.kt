@@ -20,8 +20,6 @@ import java.util.Locale
  */
 object GarminStore {
     private const val FILE = "garmin.bin"
-    /** Older than this is dropped: plenty for trends, and keeps the file small. */
-    private val KEEP = Duration.ofDays(400)
     /** The start of the activity, rounded to about 10 km (one decimal of a degree). */
     const val LAT = "polsoApproxLat"
     const val LON = "polsoApproxLon"
@@ -65,12 +63,12 @@ object GarminStore {
         runCatching { LocalDateTime.parse(a.optString("startTimeGMT").replace(' ', 'T')).toInstant(ZoneOffset.UTC) }.getOrNull()
             ?: a.optLong("beginTimestamp", 0).takeIf { it > 0 }?.let { Instant.ofEpochMilli(it) }
 
-    /** Adds new activities and replaces ones Garmin changed (you renamed one, say), by id, newest first. Drops very old ones. */
+    /** Adds new activities and replaces ones Garmin changed (you renamed one, say), by id, newest first. Drops ones before 1 January 2025. */
     fun merge(old: List<JSONObject>, new: List<JSONObject>): List<JSONObject> {
         val m = LinkedHashMap<String, JSONObject>()
         old.forEach { m[it.optString("activityId")] = it }
         new.forEach { m[it.optString("activityId")] = it }
-        val cutoff = Instant.now().minus(KEEP)
+        val cutoff = com.polso.core.History.startInstant()
         return m.values.filter { start(it)?.isAfter(cutoff) ?: true }.sortedByDescending { start(it) ?: Instant.EPOCH }
     }
 
@@ -79,19 +77,18 @@ object GarminStore {
 }
 
 /**
- * Brings Garmin's activities to the phone. The first time it fetches the last 9 months; after that only the last
+ * Brings Garmin's activities to the phone. The first time it fetches everything since 1 January 2025; after that only the last
  * week (so an activity you edit on Garmin Connect is picked up again).
  *
  * Runs when Polso opens (at most every 15 minutes) and from the morning job. One sync at a time.
  */
 object GarminSync {
     private const val PREFS = "polso_garmin_sync"
-    private val FIRST = Duration.ofDays(270)
     /**
-     * Set once the 9 months are on the phone. Renamed when what Polso keeps changes, so every phone fetches the 9 months
-     * once more: the second name added the rounded start place for the weather.
+     * Set once everything since 1 January 2025 is on the phone. Renamed when what Polso keeps changes, so every phone fetches
+     * the whole history once more: earlier names added the rounded start place for the weather, then went back to January 2025.
      */
-    private const val FULL = "has_270_days_with_place"
+    private const val FULL = "has_since_2025_with_place"
     private val AGAIN = Duration.ofDays(7)
     private val QUIET = Duration.ofMinutes(15)
     private const val PAGE = 50
@@ -114,7 +111,7 @@ object GarminSync {
 
     private suspend fun run(c: Context): String? = lock.withLock {
         val first = !p(c).getBoolean(FULL, false)
-        val from = Instant.now().minus(if (first) FIRST else AGAIN)
+        val from = if (first) com.polso.core.History.startInstant() else Instant.now().minus(AGAIN)
         try {
             // Garmin lists activities newest first: read page by page until one starts before [from].
             val got = mutableListOf<JSONObject>()

@@ -59,8 +59,8 @@ object Whoop {
         p(c).edit().remove("expires").remove("state").apply()
         if (app) {
             Vault.put(c, "whoop_secret", null); p(c).edit().remove("client_id").apply(); WhoopStore.clear(c)
-            // The next sign-in starts from the full 9 months again.
-            c.getSharedPreferences("polso_whoop", Context.MODE_PRIVATE).edit().remove("has_270_days").remove("synced").apply()
+            // The next sign-in fetches everything since 1 January 2025 again.
+            c.getSharedPreferences("polso_whoop", Context.MODE_PRIVATE).edit().remove(WhoopSync.FULL).remove("synced").apply()
         }
     }
 

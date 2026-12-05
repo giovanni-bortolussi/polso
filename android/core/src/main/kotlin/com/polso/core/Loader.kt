@@ -316,7 +316,11 @@ object Loader {
             val r = db.query(sql).rows.first()
             insert(db, "coverage", mapOf("source" to source, "what" to what, "first_date" to r[0], "last_date" to r[1], "rows" to ((r[2] as? Number)?.toLong() ?: 0L), "note" to note))
         }
-        add("WHOOP", "nights (sleep, HRV, recovery)", "SELECT min(date), max(date), count(*) FROM day WHERE sleep_min IS NOT NULL")
+        // A long stretch without nights means the WHOOP was not worn: say so, so the coach does not read it as no sleep.
+        val nights = db.query("SELECT date FROM day WHERE sleep_min IS NOT NULL").rows.mapNotNull { r -> (r[0] as? String)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } }
+        val gaps = History.gaps(nights).take(5).sortedBy { it.first }
+        add("WHOOP", "nights (sleep, HRV, recovery)", "SELECT min(date), max(date), count(*) FROM day WHERE sleep_min IS NOT NULL",
+            gaps.takeIf { it.isNotEmpty() }?.joinToString("; ", "WHOOP not worn (no nights) ", ". Those dates are missing data, not missing sleep.") { (a, b) -> "from $a to $b" })
         add("WHOOP", "day strain", "SELECT min(date), max(date), count(*) FROM day WHERE strain IS NOT NULL")
         add("WHOOP", "workouts", "SELECT min(date), max(date), count(*) FROM workout WHERE source LIKE '%WHOOP%'")
         add("Garmin", "activities", "SELECT min(date), max(date), count(*) FROM workout WHERE source LIKE 'Garmin%'",

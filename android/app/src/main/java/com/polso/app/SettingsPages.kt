@@ -223,7 +223,7 @@ fun DataScreen(onBack: () -> Unit) {
     var runs by remember { mutableIntStateOf(0) }
     var withDetail by remember { mutableIntStateOf(0) }
     val detailNote = remember { GarminDetailSync.lastNote(context) }
-    // Building the tables reads nine months of records: off the main thread.
+    // Building the tables reads every record since January 2025: off the main thread.
     LaunchedEffect(Unit) {
         val c = withContext(Dispatchers.IO) {
             runs = GarminStore.runs(GarminStore.load(context)).size
@@ -241,7 +241,7 @@ fun DataScreen(onBack: () -> Unit) {
                 val c = coverage
                 when {
                     c == null -> ListRow("Reading your data…")
-                    c.all { it.rows == 0 } -> ListRow("Nothing yet", "Connect WHOOP and Garmin in Settings. The first sync brings the last 9 months.")
+                    c.all { it.rows == 0 } -> ListRow("Nothing yet", "Connect WHOOP and Garmin in Settings. The first sync brings everything since January 2025.")
                     else -> c.forEachIndexed { i, r ->
                         if (i > 0) RowDivider()
                         ListRow(r.source + " " + r.what, if (r.rows == 0) "Nothing yet" else "${dataDay(r.first)} to ${dataDay(r.last)}", value = if (r.rows == 0) "" else "%,d".format(Locale.ENGLISH, r.rows))

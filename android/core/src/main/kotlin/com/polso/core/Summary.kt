@@ -6,7 +6,7 @@ import java.util.Locale
 
 /**
  * The short picture Claude gets with every message, before it looks anything up:
- * what data exists, the person's normal, the last two weeks day by day, and nine months as one line per week and per run.
+ * what data exists, the person's normal, the last two weeks day by day, the last 40 weeks one line each and the last 150 runs one line each.
  */
 object Summary {
     private val en = Locale.ENGLISH

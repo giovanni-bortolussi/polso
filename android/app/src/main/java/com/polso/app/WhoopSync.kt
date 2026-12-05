@@ -28,8 +28,6 @@ data class WhoopData(
  */
 object WhoopStore {
     private const val FILE = "whoop.bin"
-    /** Older than this is dropped: plenty for trends, and keeps the file small. */
-    private val KEEP = Duration.ofDays(400)
 
     @Volatile private var cache: WhoopData? = null
 
@@ -62,27 +60,28 @@ object WhoopStore {
 
     fun clear(c: Context) { file(c).delete(); cache = null }
 
-    /** Adds new records and replaces ones WHOOP changed (a night is often re-scored later), by id. Drops very old ones. */
+    /** Adds new records and replaces ones WHOOP changed (a night is often re-scored later), by id. Drops ones before 1 January 2025. */
     fun merge(old: List<JSONObject>, new: List<JSONObject>, id: (JSONObject) -> String): List<JSONObject> {
         val m = LinkedHashMap<String, JSONObject>()
         old.forEach { m[id(it)] = it }
         new.forEach { m[id(it)] = it }
-        val cutoff = Instant.now().minus(KEEP)
+        val cutoff = com.polso.core.History.startInstant()
         return m.values.filter { r -> runCatching { Instant.parse(r.optString("start", r.optString("created_at"))).isAfter(cutoff) }.getOrDefault(true) }
     }
 }
 
 /**
- * Brings WHOOP's records to the phone. The first time it fetches the last 9 months; after that only the last few days
+ * Brings WHOOP's records to the phone. The first time it fetches everything since 1 January 2025; after that only the last few days
  * (WHOOP re-scores a night or a day for a while, so those are fetched again).
  *
  * Runs when Polso opens (at most every 15 minutes) and from the morning job. One sync at a time.
  */
 object WhoopSync {
     private const val PREFS = "polso_whoop"
-    private val FIRST = Duration.ofDays(270)
-    /** Set once the 9 months are on the phone: phones that only had the older 90 days fetch the rest once. */
-    private const val FULL = "has_270_days"
+    /** Set once everything since 1 January 2025 is on the phone: phones that only had the older 9 months fetch the rest once. */
+    const val FULL = "has_since_2025"
+    /** WHOOP allows 100 requests a minute: a pause between pages keeps the long first sync under that. */
+    private const val PAGE_PAUSE_MS = 700L
     private val AGAIN = Duration.ofDays(4)
     private val QUIET = Duration.ofMinutes(15)
 
@@ -103,7 +102,7 @@ object WhoopSync {
 
     private suspend fun run(c: Context): String? = lock.withLock {
         val first = !p(c).getBoolean(FULL, false)
-        val from = Instant.now().minus(if (first) FIRST else AGAIN)
+        val from = if (first) com.polso.core.History.startInstant() else Instant.now().minus(AGAIN)
         try {
             val sleeps = fetch(c, "/v2/activity/sleep", from)
             val recoveries = fetch(c, "/v2/recovery", from)
@@ -144,7 +143,8 @@ object WhoopSync {
             j.optJSONArray("records")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let(out::add) }
             next = j.optString("next_token").takeIf { it.isNotEmpty() && it != "null" }
             pages++
-        } while (next != null && pages < 80) // 80 pages = 2,000 records, far more than 9 months.
+            if (next != null) kotlinx.coroutines.delay(PAGE_PAUSE_MS)
+        } while (next != null && pages < 200) // 200 pages = 5,000 records, far more than since January 2025.
         return out
     }
 

@@ -181,7 +181,8 @@ object Schedule {
 
     private fun planWx(c: Context, p: PlanItem, today: LocalDate, usual: String?): PlanWx? {
         if (p.kind == PlanKind.REST || p.date.isBefore(today) || !WeatherSettings.on(c)) return null
-        val time = p.time?.let { Regex("(\\d{1,2})[:.](\\d{2})").find(it) }?.let { m -> "%02d:%s".format(m.groupValues[1].toInt().coerceIn(0, 23), m.groupValues[2]) } ?: usual ?: return null
+        val given = PlanStore.startTime(p)
+        val time = given ?: usual ?: return null
         val o = WeatherStore.hourAt(c, p.date, time) ?: return null
         val far = p.date.isAfter(today.plusDays(5))
         val t = o.optDouble("temp_c").takeIf { !it.isNaN() }?.roundToInt() ?: return null
@@ -189,15 +190,16 @@ object Schedule {
         val wind = o.optDouble("wind_kmh").takeIf { !it.isNaN() }?.roundToInt()
         val feels = o.optDouble("feels_like_c").takeIf { !it.isNaN() }?.roundToInt()
         val rest = com.polso.core.Weather.badge(o)?.substringAfter(" · ", "")?.takeIf { it.isNotBlank() } ?: if ((rain ?: 0) < 20) "dry" else null
-        val badge = (if (far) "About $t°" else "$t°") + (rest?.let { " · $it" } ?: "") + (if (p.time == null) " at $time" else "") + (if (far) " · rough" else "")
+        val badge = (if (far) "About $t°" else "$t°") + (rest?.let { " · $it" } ?: "") + (if (given == null) " at $time" else "") + (if (far) " · rough" else "")
         val stats = buildList {
             add(EvStat("At $time", "$t°", if (far) "rough" else feels?.takeIf { it != t }?.let { "feels $it°" } ?: "", if ((feels ?: t) >= 25) Tone.BAD else Tone.FLAT))
             rain?.let { add(EvStat("Rain", "$it%", if (it >= 60) "likely" else "", if (it >= 60) Tone.BAD else Tone.FLAT)) }
             wind?.let { add(EvStat("Wind", "$it km/h", if (it >= 30) "strong" else "", if (it >= 30) Tone.BAD else Tone.FLAT)) }
         }
-        val h = time.take(2).toInt()
-        val hours = (h - 2..h + 4).filter { it in 0..23 }.mapNotNull { hh ->
-            WeatherStore.hourAt(c, p.date, "%02d:00".format(hh))?.optDouble("temp_c")?.takeIf { !it.isNaN() }?.let { HourCell("%02d".format(hh), it.roundToInt(), hh == (if (time.drop(3).take(2).toInt() >= 30) h + 1 else h)) }
+        // Three hours either side of the run's hour, across midnight too (a midnight run shows 21 to 03).
+        val at = p.date.atTime(time.take(2).toInt(), 0).plusHours(if (time.drop(3).take(2).toInt() >= 30) 1 else 0)
+        val hours = (-3L..3L).map { at.plusHours(it) }.mapNotNull { t ->
+            WeatherStore.hourAt(c, t.toLocalDate(), "%02d:00".format(t.hour))?.optDouble("temp_c")?.takeIf { !it.isNaN() }?.let { HourCell("%02d".format(t.hour), it.roundToInt(), t == at) }
         }
         val note = when {
             far -> "More than 5 days away: a rough guide, updated every day."

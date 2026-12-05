@@ -116,7 +116,9 @@ fun CoachTab(
     val noSources = remember(version, days) { days.isEmpty() && !Whoop.signedIn(context) && !Garmin.hasKey(context) }
     val field = androidx.compose.foundation.text.input.rememberTextFieldState()
     val focus = remember { FocusRequester() }
-    val list = rememberLazyListState()
+    // Messages up to about a screen ahead are made ready before they scroll into view, so a tall chart doesn't cost a frame as it appears.
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+    val list = rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 900.dp, behind = 0.dp))
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -231,11 +233,46 @@ fun CoachTab(
     }
 }
 
-/** Scroll to the very end of the chat, even when the last message is taller than the screen. */
+/**
+ * Scroll to the very end of the chat, even when the last message is taller than the screen.
+ * Animated, it is one continuous glide, like a spring pulled to the bottom edge of the last message. A list doesn't know how tall
+ * the messages it hasn't drawn are, so the distance left is guessed from the messages on screen and corrected every frame
+ * as they are drawn; the spring follows the corrected target without stopping. (Chained animations stopped and restarted.)
+ */
 private suspend fun androidx.compose.foundation.lazy.LazyListState.toBottom(animated: Boolean) {
     val last = (layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-    if (animated) animateScrollToItem(last) else scrollToItem(last)
-    scroll { scrollBy(100_000f) }
+    if (!animated) { scrollToItem(last); scroll { scrollBy(100_000f) }; return }
+    // Very far up a long chat: start a few messages above the end, so the glide stays short.
+    val lastSeen = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+    if (last - lastSeen > 15) scrollToItem(last - 4)
+    scroll {
+        val omega = 13f            // how quickly the spring pulls
+        var v = 0f                 // px per second
+        var t = androidx.compose.runtime.withFrameNanos { it }
+        val started = t
+        while (true) {
+            val now = androidx.compose.runtime.withFrameNanos { it }
+            val dt = ((now - t) / 1e9f).coerceIn(0.001f, 0.05f); t = now
+            val l = layoutInfo
+            val seen = l.visibleItemsInfo
+            val end = seen.lastOrNull { it.index == last }
+            val left = if (end != null) (end.offset + end.size + l.afterContentPadding - l.viewportEndOffset).toFloat()
+            else {
+                val avg = if (seen.isEmpty()) l.viewportSize.height.toFloat() else seen.sumOf { it.size }.toFloat() / seen.size
+                val tail = seen.lastOrNull()?.let { (it.offset + it.size - l.viewportEndOffset).toFloat() } ?: 0f
+                tail + avg * (last - (seen.lastOrNull()?.index ?: 0))
+            }
+            // The last pixel or two would only creep: finish them in this frame.
+            if (left <= 2f || now - started > 2_000_000_000L) break
+            // A critically damped spring towards the end: speeds up gently, never overshoots, keeps its speed when the target moves.
+            v += (omega * omega * left - 2 * omega * v) * dt
+            // The spring's last stretch slows forever; in the last 60 px take at least a quarter of what's left each frame, so it lands crisply.
+            val floor = if (left < 60f) maxOf(left * 0.25f, 1f) else 0.5f
+            val step = (v * dt).coerceIn(floor, minOf(left, l.viewportSize.height * 0.9f).coerceAtLeast(floor))
+            if (scrollBy(step) < step - 0.5f) break
+        }
+        scrollBy(100_000f)
+    }
 }
 
 @Composable

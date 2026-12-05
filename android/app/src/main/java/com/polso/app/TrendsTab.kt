@@ -56,12 +56,18 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-/* ---------------- Trends: every line Polso has, over 14 days, a month or 3 months, against the period before ---------------- */
+/* ---------------- Trends: every line Polso has, from 14 days to everything since January 2025, against the period before ---------------- */
 
-enum class TrendRange(val label: String, val days: Long, val caption: String, val words: String) {
+/** [fixed] days back from today; null for "All", which runs from [com.polso.core.History.START] to today. */
+enum class TrendRange(val label: String, private val fixed: Long?, val caption: String, val words: String) {
     D14("14D", 14, "Last 14 days, average, vs the 14 before", "last 14 days"),
     M1("1M", 30, "Last month, average, vs the month before", "last month"),
     M3("3M", 90, "Last 3 months, average, vs the 3 before", "last 3 months"),
+    M9("9M", 270, "Last 9 months, average, vs the 9 before", "last 9 months"),
+    ALL("All", null, "Everything since January 2025, average", "whole time since January 2025");
+
+    /** How many days the range covers, today included. */
+    val days: Long get() = fixed ?: (java.time.temporal.ChronoUnit.DAYS.between(com.polso.core.History.START, LocalDate.now()) + 1).coerceAtLeast(1)
 }
 
 /** One trend over one range: its points, average, the period before, and your normal band. */
@@ -127,7 +133,7 @@ internal val StageColors @Composable get() = if (isDark())
 
 @Composable internal fun toneLine(t: Tone): Color = when (t) { Tone.GOOD -> GoodColor; Tone.BAD -> BadColor; Tone.FLAT -> MaterialTheme.colorScheme.onSurfaceVariant }
 
-/** 14D / 1M / 3M as one connected Material 3 Expressive button group. */
+/** 14D / 1M / 3M / 9M / All as one connected Material 3 Expressive button group. */
 @Composable
 internal fun RangeSwitch(range: TrendRange, onRange: (TrendRange) -> Unit, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
@@ -398,9 +404,13 @@ private fun BigChart(v: TrendView, modifier: Modifier) {
         }
         v.avg?.let { a -> val ya = y(a); drawLine(avgLine, Offset(gutter, ya), Offset(size.width, ya), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))) }
         val pts = v.points.map { Offset(x(it.date), y(it.value)) }
-        val path = Path().apply { pts.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
+        // A long stretch without data (the WHOOP not worn, a break from running) is left open, not bridged by a line.
+        val path = Path().apply { pts.forEachIndexed { i, p ->
+            val gap = i > 0 && java.time.temporal.ChronoUnit.DAYS.between(v.points[i - 1].date, v.points[i].date) > 21
+            if (i == 0 || gap) moveTo(p.x, p.y) else lineTo(p.x, p.y)
+        } }
         drawPath(path, color.copy(alpha = 0.4f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        val r = (if (vals.size > 40) 2.dp else 3.5.dp).toPx()
+        val r = (if (vals.size > 200) 1.3.dp else if (vals.size > 40) 2.dp else 3.5.dp).toPx()
         pts.forEach { drawCircle(color, r, it) }
         pts.last().let { drawCircle(ring, 6.dp.toPx(), it); drawCircle(color, 6.dp.toPx(), it, style = Stroke(3.dp.toPx())) }
         drawText(measurer, startLabel, Offset(gutter, size.height - 15.dp.toPx()), label)

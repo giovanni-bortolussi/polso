@@ -195,9 +195,10 @@ object Schedule {
             rain?.let { add(EvStat("Rain", "$it%", if (it >= 60) "likely" else "", if (it >= 60) Tone.BAD else Tone.FLAT)) }
             wind?.let { add(EvStat("Wind", "$it km/h", if (it >= 30) "strong" else "", if (it >= 30) Tone.BAD else Tone.FLAT)) }
         }
-        val h = time.take(2).toInt()
-        val hours = (h - 2..h + 4).filter { it in 0..23 }.mapNotNull { hh ->
-            WeatherStore.hourAt(c, p.date, "%02d:00".format(hh))?.optDouble("temp_c")?.takeIf { !it.isNaN() }?.let { HourCell("%02d".format(hh), it.roundToInt(), hh == (if (time.drop(3).take(2).toInt() >= 30) h + 1 else h)) }
+        // Three hours either side of the run's hour, across midnight too (a midnight run shows 21 to 03).
+        val at = p.date.atTime(time.take(2).toInt(), 0).plusHours(if (time.drop(3).take(2).toInt() >= 30) 1 else 0)
+        val hours = (-3L..3L).map { at.plusHours(it) }.mapNotNull { t ->
+            WeatherStore.hourAt(c, t.toLocalDate(), "%02d:00".format(t.hour))?.optDouble("temp_c")?.takeIf { !it.isNaN() }?.let { HourCell("%02d".format(t.hour), it.roundToInt(), t == at) }
         }
         val note = when {
             far -> "More than 5 days away: a rough guide, updated every day."

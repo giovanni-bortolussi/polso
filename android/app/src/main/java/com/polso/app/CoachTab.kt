@@ -231,11 +231,33 @@ fun CoachTab(
     }
 }
 
-/** Scroll to the very end of the chat, even when the last message is taller than the screen. */
+/**
+ * Scroll to the very end of the chat, even when the last message is taller than the screen.
+ * Animated, it is one glide to the bottom edge of the last message: a list can't know how tall the messages it hasn't drawn are,
+ * so it glides a screen at a time until the last message is drawn, then by exactly what is left. (Scrolling to the last item's
+ * top and then jumping the rest stopped above a tall chart, then jerked to the end.)
+ */
 private suspend fun androidx.compose.foundation.lazy.LazyListState.toBottom(animated: Boolean) {
     val last = (layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-    if (animated) animateScrollToItem(last) else scrollToItem(last)
-    scroll { scrollBy(100_000f) }
+    if (!animated) { scrollToItem(last); scroll { scrollBy(100_000f) }; return }
+    // Far up a long chat: jump to a few messages above the end, then glide the rest.
+    val lastSeen = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+    if (last - lastSeen > 6) scrollToItem(last - 3)
+    scroll {
+        repeat(40) {
+            val l = layoutInfo
+            val end = l.visibleItemsInfo.lastOrNull { it.index == last }
+            // Overshooting is harmless: the list stops at its end.
+            val left = if (end != null) (end.offset + end.size + l.afterContentPadding - l.viewportEndOffset).toFloat() else l.viewportSize.height.toFloat()
+            if (left <= 0.5f) return@scroll
+            var done = 0f
+            androidx.compose.animation.core.animate(0f, left, animationSpec =
+                if (end != null) androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                else androidx.compose.animation.core.tween(70, easing = androidx.compose.animation.core.LinearEasing)) { v, _ -> done += scrollBy(v - done) }
+            if (done < left - 0.5f) return@scroll
+        }
+        scrollBy(100_000f)
+    }
 }
 
 @Composable

@@ -85,8 +85,9 @@ object WeatherStore {
     fun hourAt(c: Context, date: LocalDate, time: String): JSONObject? {
         val hour = time.take(2).toIntOrNull() ?: return null
         val min = time.drop(3).take(2).toIntOrNull() ?: 0
-        val h = (if (min >= 30) hour + 1 else hour).coerceAtMost(23)
-        val key = "%s %02d:00".format(date, h)
+        // 23:30 rounds to midnight of the next day.
+        val t = date.atTime(hour.coerceIn(0, 23), 0).plusHours(if (min >= 30) 1 else 0)
+        val key = "%s %02d:00".format(t.toLocalDate(), t.hour)
         return forecast(c).firstOrNull { it.optString("time_local") == key }
     }
 }

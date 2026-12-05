@@ -155,7 +155,7 @@ internal fun TabHeader(title: String, sub: String?, actions: @Composable RowScop
 fun HomeScreen(
     tab: HomeTab, onTab: (HomeTab) -> Unit, draft: MutableState<String?>,
     days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: Boolean, autoNote: Boolean,
-    onSettings: () -> Unit, onClaude: () -> Unit, onTrend: (TrendMetric) -> Unit,
+    onSettings: () -> Unit, onClaude: () -> Unit, onTrend: (String) -> Unit,
     trendRange: TrendRange, onTrendRange: (TrendRange) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme

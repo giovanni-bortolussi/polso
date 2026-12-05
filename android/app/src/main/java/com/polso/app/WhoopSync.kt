@@ -16,6 +16,8 @@ data class WhoopData(
     val recoveries: List<JSONObject> = emptyList(),
     val cycles: List<JSONObject> = emptyList(),
     val workouts: List<JSONObject> = emptyList(),
+    /** WHOOP's body measurements, one per date they were synced (WHOOP itself keeps only the latest). */
+    val body: List<JSONObject> = emptyList(),
 ) {
     val nights get() = sleeps.count { !it.optBoolean("nap") }
 }
@@ -44,13 +46,13 @@ object WhoopStore {
 
     private fun parse(j: JSONObject): WhoopData {
         fun list(k: String) = j.optJSONArray(k)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: emptyList()
-        return WhoopData(list("sleeps"), list("recoveries"), list("cycles"), list("workouts"))
+        return WhoopData(list("sleeps"), list("recoveries"), list("cycles"), list("workouts"), list("body"))
     }
 
     fun save(c: Context, d: WhoopData) {
         val j = JSONObject()
             .put("sleeps", JSONArray(d.sleeps)).put("recoveries", JSONArray(d.recoveries))
-            .put("cycles", JSONArray(d.cycles)).put("workouts", JSONArray(d.workouts))
+            .put("cycles", JSONArray(d.cycles)).put("workouts", JSONArray(d.workouts)).put("body", JSONArray(d.body))
         val f = file(c)
         val tmp = File(f.parentFile, "$FILE.tmp")
         tmp.writeBytes(Vault.seal(j.toString()))
@@ -107,6 +109,10 @@ object WhoopSync {
             val recoveries = fetch(c, "/v2/recovery", from)
             val cycles = fetch(c, "/v2/cycle", from)
             val workouts = fetch(c, "/v2/activity/workout", from)
+            // Weight, height and max heart rate: WHOOP has only today's values, so Polso keeps one row per date to build a history.
+            val body = runCatching { Whoop.get(c, "/v2/user/measurement/body") }.getOrNull()
+                ?.takeIf { it.has("weight_kilogram") || it.has("height_meter") }
+                ?.let { JSONObject(it.toString()).put("date", java.time.LocalDate.now().toString()) }
             val d = WhoopStore.load(c)
             WhoopStore.save(c, WhoopData(
                 sleeps = WhoopStore.merge(d.sleeps, sleeps) { it.optString("id") },
@@ -114,6 +120,7 @@ object WhoopSync {
                 recoveries = WhoopStore.merge(d.recoveries, recoveries) { it.optString("sleep_id").ifEmpty { it.optString("cycle_id") } },
                 cycles = WhoopStore.merge(d.cycles, cycles) { it.optString("id") },
                 workouts = WhoopStore.merge(d.workouts, workouts) { it.optString("id") },
+                body = (d.body.filter { it.optString("date") != body?.optString("date") } + listOfNotNull(body)).sortedBy { it.optString("date") }.takeLast(800),
             ))
             p(c).edit().putLong("synced", System.currentTimeMillis()).putBoolean(FULL, true).remove("sync_error").apply()
             null

@@ -417,15 +417,14 @@ private fun Page(
     /** From a sub-page: back to the tabs, with a question waiting in the Coach's Ask field. */
     fun askCoach(text: String) { home.draft.value = text; home.onTab(HomeTab.COACH); back() }
     if (key.startsWith("trend:")) {
-        val m = runCatching { TrendMetric.valueOf(key.removePrefix("trend:")) }.getOrNull() ?: return
-        TrendDetailPage(m, days, today, home.range, home.onRange, onBack = back, onAsk = ::askCoach)
+        TrendDetailPage(key.removePrefix("trend:"), days, today, home.range, home.onRange, onBack = back, onAsk = ::askCoach)
         return
     }
     when (key) {
         "home" -> HomeScreen(
             home.tab, home.onTab, home.draft, days, today, claudeOn, askFocus, autoNote,
             onSettings = { go("settings") }, onClaude = { go("settings", "claude") },
-            onTrend = { go("trend:" + it.name) }, trendRange = home.range, onTrendRange = home.onRange,
+            onTrend = { go("trend:" + it) }, trendRange = home.range, onTrendRange = home.onRange,
         )
         "coach" -> CoachScreen(
             days, today, claudeOn, askFocus, autoNote,

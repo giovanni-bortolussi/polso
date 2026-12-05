@@ -25,6 +25,8 @@ class Raw(
     val garminDetails: Map<String, JSONObject> = emptyMap(),
     /** Lasting things the person told the coach: (date or null, kind, text). */
     val notes: List<Triple<LocalDate?, String, String>> = emptyList(),
+    /** WHOOP's body measurements as Polso saw them over time: each {"date", "weight_kilogram", "height_meter", "max_heart_rate"}. */
+    val whoopBody: List<JSONObject> = emptyList(),
 )
 
 /**
@@ -39,7 +41,7 @@ object Loader {
 
     /** Empties the clean tables and fills them again from [raw]. [zone] is used when a record does not carry its own time zone. */
     fun load(db: Sql, raw: Raw, zone: ZoneId, today: LocalDate) = db.tx {
-        listOf("day", "workout", "workout_km", "workout_sample", "note", "normal", "coverage").forEach { db.exec("DELETE FROM $it") }
+        listOf("day", "workout", "workout_km", "workout_sample", "body", "note", "normal", "coverage").forEach { db.exec("DELETE FROM $it") }
         val days = days(raw, zone)
         days.values.forEach { insert(db, "day", it) }
         val workouts = workouts(raw, zone)
@@ -50,9 +52,15 @@ object Loader {
             val samples = detail?.let { GarminDetail.samples(it) } ?: emptyList()
             // No laps from Garmin but samples with distance: work the km splits out from the samples.
             val kmRows = km.ifEmpty { GarminDetail.kmFromSamples(samples) }
+            if (w.row["type"] == "run") w.row["hr_drift_pct"] = drift(samples)
             insert(db, "workout", w.row + mapOf("id" to id, "has_km" to if (kmRows.isEmpty()) 0 else 1, "has_samples" to if (samples.isEmpty()) 0 else 1))
             kmRows.forEach { insert(db, "workout_km", it + ("workout_id" to id)) }
             samples.forEach { insert(db, "workout_sample", it + ("workout_id" to id)) }
+        }
+        raw.whoopBody.forEach { b ->
+            val d = b.optString("date").takeIf { it.length == 10 } ?: return@forEach
+            insert(db, "body", mapOf("date" to d, "weight_kg" to b.pos("weight_kilogram")?.round1(), "height_m" to b.pos("height_meter")?.round2(),
+                "max_hr_bpm" to b.pos("max_heart_rate")?.roundToInt()))
         }
         raw.notes.forEach { (d, kind, text) -> insert(db, "note", mapOf("date" to d?.toString(), "kind" to kind, "text" to text)) }
         normals(db, today)
@@ -86,6 +94,7 @@ object Loader {
                 d["deep_min"] = deep; d["rem_min"] = rem; d["light_min"] = light
                 d["in_bed_min"] = st.min("total_in_bed_time_milli"); d["awake_min"] = st.min("total_awake_time_milli")
                 d["disturbances"] = st?.num("disturbance_count")?.toInt()
+                d["sleep_cycles"] = st?.num("sleep_cycle_count")?.toInt()
                 d["sleep_start_local"] = local(s, "start", zone)?.format(hm); d["sleep_end_local"] = local(s, "end", zone)?.format(hm)
                 d["sleep_performance_pct"] = score.num("sleep_performance_percentage")
                 d["sleep_efficiency_pct"] = score.num("sleep_efficiency_percentage")?.round1()
@@ -93,6 +102,8 @@ object Loader {
                 score.optJSONObject("sleep_needed")?.let { n ->
                     val need = listOf("baseline_milli", "need_from_sleep_debt_milli", "need_from_recent_strain_milli", "need_from_recent_nap_milli").sumOf { n.num(it) ?: 0.0 }
                     if (need > 0) d["sleep_need_min"] = (need / 60_000).roundToInt()
+                    d["sleep_debt_min"] = n.num("need_from_sleep_debt_milli")?.let { (it / 60_000).roundToInt() }
+                    d["sleep_need_strain_min"] = n.num("need_from_recent_strain_milli")?.let { (it / 60_000).roundToInt() }
                 }
                 d["breathing_rpm"] = score.num("respiratory_rate")?.takeIf { it > 0 }?.round2()
                 recoveryBySleep[s.optString("id")]?.optJSONObject("score")?.let { r ->
@@ -195,9 +206,17 @@ object Loader {
             "effect_label" to a.optString("trainingEffectLabel").takeIf { it.isNotEmpty() && it != "null" }?.let(::label),
             "vo2max" to a.pos("vO2MaxValue"), "power_avg_w" to a.pos("avgPower")?.roundToInt(),
             "ground_contact_ms" to a.pos("avgGroundContactTime")?.roundToInt(), "vertical_osc_cm" to a.pos("avgVerticalOscillation")?.round1(),
-            "kcal" to a.pos("calories")?.roundToInt(),
+            "vertical_ratio_pct" to a.pos("avgVerticalRatio")?.round1(), "power_norm_w" to a.pos("normPower")?.roundToInt(),
+            "kcal" to a.pos("calories")?.roundToInt(), "steps" to a.pos("steps")?.roundToInt(),
+            "training_load" to a.pos("activityTrainingLoad")?.round1(),
+            // Garmin sends the Body Battery change as a negative number: what the session used.
+            "body_battery_used" to a.num("differenceBodyBattery")?.takeIf { it < 0 }?.let { -it.roundToInt() },
+            // The fastest 1 km, mile and 5 km inside this activity, in seconds.
+            "best_1k_sec" to a.pos("fastestSplit_1000")?.roundToInt(), "best_mile_sec" to a.pos("fastestSplit_1609")?.roundToInt(),
+            "best_5k_sec" to a.pos("fastestSplit_5000")?.roundToInt(),
         )
         (1..5).forEach { z -> row["hr_zone${z}_min"] = a.num("hrTimeInZone_$z")?.let { (it / 60).round1() } }
+        (1..5).forEach { z -> row["power_zone${z}_min"] = a.num("powerTimeInZone_$z")?.let { (it / 60).round1() } }
         efficiency(row)
         return W(start, start.plusMillis((elapsed * 1000).roundToLong()), a.optString("activityId").ifEmpty { null }, row)
     }
@@ -206,6 +225,29 @@ object Loader {
     private fun efficiency(row: MutableMap<String, Any?>) {
         val km = row["distance_km"] as? Double ?: return; val hr = row["hr_avg_bpm"] as? Int ?: return; val min = row["moving_min"] as? Double ?: return
         if (km >= 1.0 && hr > 0 && min > 0) row["m_per_beat"] = (km * 1000 / min / hr).round2()
+    }
+
+    /**
+     * Cardiac drift (aerobic decoupling): how much less speed each heartbeat bought in the second half of a run than in the first, in percent.
+     * Under about 5% means the heart held steady: good aerobic endurance. Only for runs of 30 minutes or more with heart rate and speed.
+     */
+    internal fun drift(samples: List<Map<String, Any?>>): Double? {
+        val pts = samples.mapNotNull { s ->
+            val t = (s["t_sec"] as? Number)?.toInt() ?: return@mapNotNull null
+            val hr = (s["hr_bpm"] as? Number)?.toDouble()?.takeIf { it > 60 } ?: return@mapNotNull null
+            val v = (s["speed_kmh"] as? Number)?.toDouble()?.takeIf { it > 3 } ?: return@mapNotNull null
+            Triple(t, hr, v)
+        }
+        if (pts.size < 20) return null
+        // Leave out the first 10 minutes (warming up), then compare the two halves of what is left.
+        val from = pts.first().first + 600
+        val rest = pts.filter { it.first >= from }
+        if (rest.isEmpty() || rest.last().first - from < 1200) return null
+        val mid = from + (rest.last().first - from) / 2
+        fun ratio(l: List<Triple<Int, Double, Double>>) = l.map { it.third }.average() / l.map { it.second }.average()
+        val a = rest.filter { it.first < mid }; val b = rest.filter { it.first >= mid }
+        if (a.size < 5 || b.size < 5) return null
+        return ((ratio(a) - ratio(b)) / ratio(a) * 100).round1()
     }
 
     private fun garminStart(a: JSONObject): Instant? =
@@ -261,6 +303,8 @@ object Loader {
         add("WHOOP", "workouts", "SELECT min(date), max(date), count(*) FROM workout WHERE source LIKE '%WHOOP%'")
         add("Garmin", "activities", "SELECT min(date), max(date), count(*) FROM workout WHERE source LIKE 'Garmin%'",
             "The Garmin watch is worn only for training: a date without a Garmin row means no recorded workout, not missing data.")
+        add("WHOOP", "body (weight, height, max heart rate)", "SELECT min(date), max(date), count(*) FROM body",
+            "WHOOP keeps only the latest values; Polso saves a row each day they are synced, so the history starts when Polso started keeping it.")
         add("Garmin", "km splits", "SELECT min(date), max(date), count(*) FROM workout WHERE has_km = 1",
             if (raw.garminDetails.isEmpty()) "Not downloaded yet." else null)
         add("Garmin", "samples along the run", "SELECT min(date), max(date), count(*) FROM workout WHERE has_samples = 1",

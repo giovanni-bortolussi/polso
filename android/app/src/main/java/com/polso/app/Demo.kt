@@ -75,7 +75,7 @@ object Demo {
                 .put("score_state", "SCORED").put("score", JSONObject()
                     .put("stage_summary", JSONObject().put("total_in_bed_time_milli", (asleep + 28) * 60_000L).put("total_awake_time_milli", 28 * 60_000L)
                         .put("total_light_sleep_time_milli", (asleep - deep - rem) * 60_000L).put("total_slow_wave_sleep_time_milli", deep * 60_000L)
-                        .put("total_rem_sleep_time_milli", rem * 60_000L).put("disturbance_count", 6 + back % 5))
+                        .put("total_rem_sleep_time_milli", rem * 60_000L).put("disturbance_count", 6 + back % 5).put("sleep_cycle_count", 4 + back % 2))
                     .put("sleep_needed", JSONObject().put("baseline_milli", 460 * 60_000L).put("need_from_sleep_debt_milli", 15 * 60_000L)
                         .put("need_from_recent_strain_milli", 10 * 60_000L).put("need_from_recent_nap_milli", 0))
                     .put("respiratory_rate", 14.5 + 0.15 * sin(k * 0.7) + tired * 0.06).put("sleep_performance_percentage", 86.0 - tired)
@@ -101,6 +101,9 @@ object Demo {
                     .put("elevationGain", 40.0 + back % 30).put("elevationLoss", 38.0 + back % 30).put("aerobicTrainingEffect", 3.1).put("anaerobicTrainingEffect", 0.3)
                     .put("trainingEffectLabel", if (back % 5 == 3) "TEMPO" else "AEROBIC_BASE").put("vO2MaxValue", 50.0 + (269 - back) / 135.0).put("calories", km * 68)
                     .put("hrTimeInZone_1", 200.0).put("hrTimeInZone_2", secs * 0.5).put("hrTimeInZone_3", secs * 0.3).put("hrTimeInZone_4", secs * 0.12).put("hrTimeInZone_5", 30.0)
+                    .put("avgPower", 265.0 + back % 7).put("normPower", 272.0 + back % 7).put("avgGroundContactTime", 248.0).put("avgVerticalOscillation", 8.6).put("avgVerticalRatio", 8.1)
+                    .put("activityTrainingLoad", 60.0 + km * 9).put("differenceBodyBattery", -(6 + km * 1.4)).put("steps", km * 1180)
+                    .put("fastestSplit_1000", pace * 0.95).let { if (km >= 5) it.put("fastestSplit_5000", pace * 5 * 0.98) else it }
                 workouts += JSONObject().put("id", "w$back").put("start", inst(start.plusMinutes(1)).toString()).put("end", inst(start.plusSeconds(secs.toLong())).toString())
                     .put("timezone_offset", offset(start)).put("sport_name", "running").put("score_state", "SCORED")
                     .put("score", JSONObject().put("strain", 11.0 + km * 0.35).put("average_heart_rate", 147).put("max_heart_rate", 170).put("kilojoule", km * 280))
@@ -112,7 +115,9 @@ object Demo {
             Triple(null, "about the person", "Knee hurts on long downhills"), Triple(null, "about the person", "Prefers running in the morning"))
         val whoop = WhoopData(sleeps, recs, cycles, workouts)
         val list = runs.reversed()
-        return Triple(whoop, list, Raw(sleeps, recs, cycles, workouts, list, details, notes)).also { made = today to it }
+        return Triple(whoop, list, Raw(sleeps, recs, cycles, workouts, list, details, notes,
+            listOf(JSONObject().put("date", today.minusDays(40).toString()).put("weight_kilogram", 72.4).put("height_meter", 1.80).put("max_heart_rate", 188),
+                JSONObject().put("date", today.toString()).put("weight_kilogram", 71.6).put("height_meter", 1.80).put("max_heart_rate", 188)))).also { made = today to it }
     }
 
     /** Garmin's two answers for one run, in the shapes Garmin Connect uses: a lap per km and a sample every 5 seconds. */

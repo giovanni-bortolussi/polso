@@ -95,6 +95,24 @@ object CoachStore {
     @Synchronized
     fun update(c: Context, date: LocalDate, change: (CoachDay) -> CoachDay) = put(c, change(day(c, date)))
 
+    /**
+     * A new brief starts a clean chat. Today's messages from before [since] (when the brief began to be written) are not
+     * deleted: they move to the end of yesterday's chat, where they stay as history and the coach still reads them.
+     * Your last questions stay if the coach is still answering them, so the answer lands next to them.
+     */
+    @Synchronized
+    fun newBrief(c: Context, today: LocalDate, note: CoachNote, since: java.time.LocalDateTime) {
+        val d = day(c, today)
+        var cut = d.chat.indexOfLast { m -> m.at?.isBefore(since) ?: true } + 1
+        if (CoachJobs.sending.value) cut = minOf(cut, d.chat.indexOfLast { !it.fromMe } + 1)
+        val old = d.chat.take(cut)
+        if (old.isNotEmpty()) {
+            val y = day(c, today.minusDays(1))
+            put(c, y.copy(chat = y.chat + old))
+        }
+        put(c, d.copy(note = note, chat = d.chat.drop(cut)))
+    }
+
     @Synchronized
     fun clearChats(c: Context) { Vault.put(c, DAYS, null); cache = emptyList() }
 
@@ -304,8 +322,9 @@ object CoachJobs {
         noteBusy.value = true; noteError.value = null
         scope.launch {
             try {
+                val since = java.time.LocalDateTime.now()
                 val n = Coach.note(c, days, today)
-                CoachStore.update(c, today) { it.copy(note = n) }; version.value++
+                CoachStore.newBrief(c, today, n, since); version.value++
                 WidgetData.refresh(c, days, today)
             } catch (e: Exception) { noteError.value = Claude.explain(e, c) }
             noteBusy.value = false

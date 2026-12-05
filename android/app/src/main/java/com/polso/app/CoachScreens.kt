@@ -242,7 +242,7 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
                 Box14 {
                     Text("Connect your watches", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
-                    Text("Polso reads your nights from WHOOP and your runs from Garmin. Connect them in Settings and the coach can see the last 9 months.",
+                    Text("Polso reads your nights from WHOOP and your runs from Garmin. Connect them in Settings and the coach can see everything since January 2025.",
                         style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp, color = Muted)
                     Spacer(Modifier.height(14.dp))
                     Button(onClick = onSources) { Text("Open Settings") }

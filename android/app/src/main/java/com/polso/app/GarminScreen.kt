@@ -42,7 +42,7 @@ fun GarminScreen(onBack: () -> Unit) {
     }
 
     SubPage("Garmin", onBack) {
-        item { Hint("Reads your runs and other workouts straight from Garmin, with heart rate, cadence and training effect: the last 9 months the first time, then what's new. " +
+        item { Hint("Reads your runs and other workouts straight from Garmin, with heart rate, cadence and training effect: everything since January 2025 the first time, then what's new. " +
             "It uses your own Garmin Personal API key, so nothing goes through a Polso server.") }
 
         item { GroupLabel("1. Your key") }

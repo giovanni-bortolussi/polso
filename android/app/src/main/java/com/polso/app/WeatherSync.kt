@@ -99,7 +99,6 @@ object WeatherStore {
 object WeatherSync {
     private val lock = Mutex()
     private val FORECAST_AGAIN = Duration.ofHours(3)
-    private const val NIGHTS_BACK = 270L
     private const val RETRY_MS = 24 * 3600_000L
 
     /** What went wrong last time, or null. */
@@ -163,7 +162,7 @@ object WeatherSync {
     private suspend fun nights(c: Context, home: WeatherSettings.Home) {
         val today = LocalDate.now()
         val have = WeatherStore.nights(c).keys
-        val from = today.minusDays(NIGHTS_BACK)
+        val from = com.polso.core.History.START
         val archiveTo = today.minusDays(Weather.ARCHIVE_DELAY_DAYS)
         val missingOld = generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(archiveTo) }.filter { it.toString() !in have }.toList()
         val got = HashMap<String, JSONObject>()

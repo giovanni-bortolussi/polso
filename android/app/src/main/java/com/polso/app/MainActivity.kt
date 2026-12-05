@@ -204,7 +204,7 @@ private fun PolsoApp(launch: Intent?) {
             val err = Whoop.finishSignIn(context, uri)
             if (err != null) whoopNote.value = err
             else {
-                whoopNote.value = "Signed in. Saving your last 9 months from WHOOP…"
+                whoopNote.value = "Signed in. Saving everything since January 2025 from WHOOP (about a minute)…"
                 whoopNote.value = WhoopSync.maybe(context, force = true)?.let { "Signed in, but saving failed: $it" }
                     ?: "Signed in. Saved ${WhoopStore.load(context).nights} nights from WHOOP."
             }

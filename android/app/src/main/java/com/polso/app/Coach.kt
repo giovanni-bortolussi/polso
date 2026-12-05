@@ -167,7 +167,7 @@ The nights and the day (sleep, deep and REM sleep, HRV, recovery, strain) come f
 Compare the person with their own normal, not with other people.
 Strain is WHOOP's 0-21 load for a day or a workout. Recovery is WHOOP's 0-100% readiness: use it to judge, but say what it means in words rather than quoting the score.
 You are not a doctor. Do not diagnose. If something looks worrying, suggest a doctor.
-You get a summary of the data further down: the last two weeks day by day, then about nine months week by week and run by run.
+You get a summary of the data further down: the last two weeks day by day, the last 40 weeks week by week and the last 150 runs. The data goes back to January 2025; anything older than the summary can be looked up. WHOOP was not worn for some long stretches: missing nights there are missing data, not missing sleep.
 Use only the data you get. If something is missing, say so briefly."""
 
     private val NOTE_ASK = """Write today's note as JSON only, no other text, in this shape:

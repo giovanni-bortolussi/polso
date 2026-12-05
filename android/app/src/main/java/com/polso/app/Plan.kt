@@ -105,6 +105,21 @@ object PlanStore {
     /** Removes the plan tags from the coach's words, so you only read the text. */
     fun strip(raw: String) = raw.replace(PLAN, "").replace(PROPOSE, "").replace(Regex("\n{3,}"), "\n\n").trim()
 
+    /** "6:30", "06.30" or "at 23:00" as "HH:MM", or null. */
+    fun hhmm(s: String?): String? = s?.let { Regex("(\\d{1,2})[:.](\\d{2})").find(it) }?.let { "%02d:%s".format(it.groupValues[1].toInt().coerceIn(0, 23), it.groupValues[2]) }
+
+    /**
+     * When a session starts: its own time, else a time its title or note names ("Telethon di mezzanotte", "parkrun 09:00"), else null.
+     * (A coach plan without a time used to get the usual hour even when its name said midnight.)
+     */
+    fun startTime(p: PlanItem): String? = hhmm(p.time) ?: (p.title + " " + p.detail).lowercase().let { t ->
+        when {
+            Regex("mezzanotte|midnight").containsMatchIn(t) -> "00:00"
+            Regex("mezzogiorno|\\bnoon\\b").containsMatchIn(t) -> "12:00"
+            else -> Regex("(?<![\\d.,])([01]?\\d|2[0-3])[:.]([0-5]\\d)(?![\\d.,]| ?km| ?/km| ?min)").find(t)?.let { "%02d:%s".format(it.groupValues[1].toInt(), it.groupValues[2]) }
+        }
+    }
+
     private fun num(s: String) = s.trim().replace(',', '.').replace(Regex("[^0-9.]"), "").toDoubleOrNull()
 
     /**
@@ -116,16 +131,17 @@ object PlanStore {
         val now = LocalDateTime.now()
         val changes = PLAN.findAll(raw).mapNotNull { m ->
             val f = m.groupValues[1].split('|').map { it.trim() }
-            val date = runCatching { LocalDate.parse(f.getOrNull(0)) }.getOrNull() ?: return@mapNotNull null
+            val day = f.getOrNull(0)?.split('@')
+            val date = runCatching { LocalDate.parse(day?.getOrNull(0)?.trim()) }.getOrNull() ?: return@mapNotNull null
             if (date.isBefore(today) || date.isAfter(today.plusDays(14)) || date in doneDays) return@mapNotNull null
-            PlanChange(date, f.getOrNull(1)?.ifEmpty { null } ?: return@mapNotNull null, f.getOrNull(2)?.let { num(it) }, f.getOrNull(3) ?: "")
+            PlanChange(date, f.getOrNull(1)?.ifEmpty { null } ?: return@mapNotNull null, f.getOrNull(2)?.let { num(it) }, f.getOrNull(3) ?: "", hhmm(day.getOrNull(1)))
         }.toList()
         if (changes.isEmpty()) return null
         val items = all(c)
         val (busy, free) = changes.partition { ch -> items.any { it.date == ch.date && it.source == PlanSource.COACH && it.status == PlanStatus.PLANNED } }
         free.forEach { ch ->
             put(c, PlanItem(UUID.randomUUID().toString(), ch.date, ch.title, ch.detail, ch.km?.takeIf { it > 0 }, kindOf(ch.title, ch.km), PlanSource.COACH,
-                false, PlanStatus.PLANNED, null, origin, now, now))
+                false, PlanStatus.PLANNED, ch.time, origin, now, now))
         }
         if (busy.isEmpty()) return null
         return addProposal(c, "Change the plan for ${busy.joinToString(" and ") { it.date.format(dayFmt) }}?", "", busy)
@@ -241,7 +257,7 @@ object PlanStore {
     /** " — forecast at 07:30 (usual time): 26°, feels 28°, rain 10%, wind 8 km/h, clear", or nothing when there is no forecast for it. */
     private fun forecastText(c: Context, p: PlanItem, usual: String?): String {
         if (!WeatherSettings.on(c)) return ""
-        val given = p.time?.let { Regex("(\\d{1,2})[:.](\\d{2})").find(it) }?.let { "%02d:%s".format(it.groupValues[1].toInt().coerceIn(0, 23), it.groupValues[2]) }
+        val given = startTime(p)
         val time = given ?: usual ?: return ""
         val o = WeatherStore.hourAt(c, p.date, time) ?: return ""
         fun n(k: String) = o.optDouble(k).takeIf { !it.isNaN() }?.let { Math.round(it).toInt() }

@@ -181,7 +181,8 @@ object Schedule {
 
     private fun planWx(c: Context, p: PlanItem, today: LocalDate, usual: String?): PlanWx? {
         if (p.kind == PlanKind.REST || p.date.isBefore(today) || !WeatherSettings.on(c)) return null
-        val time = p.time?.let { Regex("(\\d{1,2})[:.](\\d{2})").find(it) }?.let { m -> "%02d:%s".format(m.groupValues[1].toInt().coerceIn(0, 23), m.groupValues[2]) } ?: usual ?: return null
+        val given = PlanStore.startTime(p)
+        val time = given ?: usual ?: return null
         val o = WeatherStore.hourAt(c, p.date, time) ?: return null
         val far = p.date.isAfter(today.plusDays(5))
         val t = o.optDouble("temp_c").takeIf { !it.isNaN() }?.roundToInt() ?: return null
@@ -189,7 +190,7 @@ object Schedule {
         val wind = o.optDouble("wind_kmh").takeIf { !it.isNaN() }?.roundToInt()
         val feels = o.optDouble("feels_like_c").takeIf { !it.isNaN() }?.roundToInt()
         val rest = com.polso.core.Weather.badge(o)?.substringAfter(" · ", "")?.takeIf { it.isNotBlank() } ?: if ((rain ?: 0) < 20) "dry" else null
-        val badge = (if (far) "About $t°" else "$t°") + (rest?.let { " · $it" } ?: "") + (if (p.time == null) " at $time" else "") + (if (far) " · rough" else "")
+        val badge = (if (far) "About $t°" else "$t°") + (rest?.let { " · $it" } ?: "") + (if (given == null) " at $time" else "") + (if (far) " · rough" else "")
         val stats = buildList {
             add(EvStat("At $time", "$t°", if (far) "rough" else feels?.takeIf { it != t }?.let { "feels $it°" } ?: "", if ((feels ?: t) >= 25) Tone.BAD else Tone.FLAT))
             rain?.let { add(EvStat("Rain", "$it%", if (it >= 60) "likely" else "", if (it >= 60) Tone.BAD else Tone.FLAT)) }

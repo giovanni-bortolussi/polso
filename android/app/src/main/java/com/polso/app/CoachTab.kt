@@ -156,7 +156,8 @@ fun CoachTab(
     /** Put the keyboard away before doing something else (sending, opening Settings, a new chat). */
     fun closeKeyboard() { keyboard?.hide(); focusManager.clearFocus() }
 
-    LaunchedEffect(version) { WidgetData.refresh(context, days, today) }
+    // Off the main thread: it costs 10-15 ms, which would delay the first frame when you open the tab.
+    LaunchedEffect(version) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { WidgetData.refresh(context, days, today) } }
     LaunchedEffect(askFocus) { if (askFocus && claudeOn) runCatching { focus.requestFocus() } }
     // A question from another tab ("Ask coach about this run"): put it in the Ask field, ready to send or change.
     LaunchedEffect(draft.value) {

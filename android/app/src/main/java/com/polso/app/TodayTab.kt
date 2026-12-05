@@ -61,7 +61,8 @@ fun TodayTab(
     val noSources = remember(version, days) { days.isEmpty() && !Whoop.signedIn(context) && !Garmin.hasKey(context) }
 
     LaunchedEffect(autoNote) { if (autoNote && claudeOn && day.note == null) CoachJobs.note(context, days, today) }
-    LaunchedEffect(version) { WidgetData.refresh(context, days, today) }
+    // Off the main thread: it costs 10-15 ms, which would delay the first frame when you open the tab.
+    LaunchedEffect(version) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { WidgetData.refresh(context, days, today) } }
 
     Column(Modifier.fillMaxSize()) {
         TabHeader("Today", today.format(todayLong)) { AvatarButton(onSettings) }

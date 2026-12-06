@@ -347,14 +347,15 @@ class PolsoWidget : GlanceAppWidget() {
         val rows = ((shown.size + cols - 1) / cols).coerceAtLeast(1)
         val tileH = (inner - 6f * (rows - 1)) / rows
         val tileW = (rightW - 6f * (cols - 1)) / cols
+        val fontScale = androidx.glance.LocalContext.current.resources.configuration.fontScale
         val valueSp = ((tileH - 8f - 14f) / 1.3f).coerceIn(11f, if (wide) 15f else 16f)
         // The line goes beside the number only when the name and number still have their room; with large text they need more.
-        val fontScale = androidx.glance.LocalContext.current.resources.configuration.fontScale
         val spark = tileW - 18f - SPARK_W - 4f >= TILE_TEXT_MIN * fontScale
         val recSp = if (wide) 34f else 28f
         // What is left under the recovery number for the bars and their day initials.
         // (label about 16 dp, the number about 1.35 × its size, the initials about 18 dp with their gap).
-        val barMax = (inner - 16f - recSp * 1.35f - 6f - 18f).coerceIn(14f, 90f)
+        // Text grows with the phone's text size, so its share grows with it.
+        val barMax = (inner - 6f - (16f + recSp * 1.5f + 18f) * fontScale).coerceIn(14f, 90f)
         Row(GlanceModifier.fillMaxSize()) {
             Column(GlanceModifier.width(left.dp).fillMaxHeight()) {
                 Text("RECOVERY", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold))

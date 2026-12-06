@@ -75,7 +75,7 @@ Everything stays on your phone, and nothing is sent anywhere unless the coach is
   <tr>
     <td colspan="2" valign="top">
       <b>Home screen widget</b><br>
-      Today's advice, your key numbers and your km this week, in the colours of your wallpaper. Tap it to open today's note.
+      Your recovery for the week and last night's key numbers, each with a small line of its last 7 nights, in the colours of your wallpaper.
     </td>
   </tr>
   <tr>

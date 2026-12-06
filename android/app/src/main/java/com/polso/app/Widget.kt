@@ -54,65 +54,63 @@ import kotlin.math.roundToInt
 
 /* ---------------- what the widget shows, saved by the app ---------------- */
 
-/** One of last night's numbers on the widget: [kind] (sleep, hrv, heart, breath), its words ("6h10↓"), and good, bad or flat against your normal. */
-data class WidgetChip(val kind: String, val text: String, val tone: String)
+/**
+ * One of last night's numbers on the widget: [kind] (sleep, hrv, heart, breath), its words ("6h10↓"), and good, bad or flat against your normal.
+ * [week] is the last 7 nights, oldest first (null: no number that night), and [low]..[high] your normal, for the small line beside it.
+ */
+data class WidgetChip(
+    val kind: String, val text: String, val tone: String,
+    val week: List<Double?> = emptyList(), val low: Double? = null, val high: Double? = null,
+)
 
 /**
- * A small copy of what the widget needs, written by the app each time it reads the data, gets a brief or changes the plan.
+ * A small copy of what the widget needs, written by the app each time it reads the data.
  * [recovery] is WHOOP's recovery for the last 7 days, oldest first, the last one today (null: no score that day).
+ * Only numbers: no plan and nothing written by the coach (Giovanni's choice, 6 Dec 2026).
  */
-data class WidgetSnapshot(
-    val recovery: List<Int?>, val days: List<String>, val chips: List<WidgetChip>,
-    val today: String?, val tomorrow: String?,
-)
+data class WidgetSnapshot(val recovery: List<Int?>, val days: List<String>, val chips: List<WidgetChip>)
 
 object WidgetData {
     private const val PREFS = "polso_widget"
-    private const val KEY = "snap6"
-
-    private fun itemText(p: PlanItem) = p.title + (p.km?.takeIf { it > 0 && p.kind != PlanKind.REST && !p.title.contains("km") }?.let { " · ${kmText(it).replace(".0 km", " km")}" } ?: "") +
-        (p.time?.let { " · $it" } ?: "")
+    private const val KEY = "snap7"
 
     /** Last night against your normal: the number, an arrow when it moved, green or red when that is good or bad. */
-    private fun chip(s: Series, night: Day, days: List<Day>, kind: String, text: (Double) -> String): WidgetChip? {
+    private fun chip(s: Series, night: Day, days: List<Day>, week: List<Day?>, kind: String, text: (Double) -> String): WidgetChip? {
         val v = s.of(night) ?: return null
-        val sp = spot(s, v, s.normal(days, night.date))
+        val n = s.normal(days, night.date)
+        val sp = spot(s, v, n)
         val up = sp == Spot.BETTER && !s.lowerIsBetter || sp == Spot.WORSE && s.lowerIsBetter || sp == Spot.LOOK && !s.lowerIsBetter
         val arrow = when (sp) { Spot.BETTER, Spot.WORSE, Spot.LOOK -> if (up) "↑" else "↓"; else -> "" }
-        return WidgetChip(kind, text(v) + arrow, when (sp) { Spot.BETTER -> "good"; Spot.WORSE -> "bad"; else -> "flat" })
+        return WidgetChip(kind, text(v) + arrow, when (sp) { Spot.BETTER -> "good"; Spot.WORSE -> "bad"; else -> "flat" },
+            week.map { d -> d?.let { s.of(it) } }, n?.low, n?.high)
     }
 
-    fun build(c: Context, days: List<Day>, today: LocalDate): WidgetSnapshot {
-        val plans = PlanStore.all(c).filter { it.status == PlanStatus.PLANNED }
-        // Your own sessions always count; the coach's plan only with a goal, as in the app.
-        val plansOn = Coach.plansOn(c)
-        val shown = plans.filter { it.source == PlanSource.YOU || plansOn }
+    fun build(days: List<Day>, today: LocalDate): WidgetSnapshot {
         val byDate = days.associateBy { it.date }
         val week = (6 downTo 0).map { today.minusDays(it.toLong()) }
-        // A planned training you've done shows as what you did ("Done · 5.5 km run"), the same rule as in Schedule.
-        fun on(d: LocalDate): String? {
-            val done = PlanStore.done(shown, byDate[d])
-            return shown.filter { it.date == d }.joinToString(", ") { p -> done[p.id]?.let { PlanStore.doneText(it) } ?: itemText(p) }.ifEmpty { null }
-        }
         // Last night belongs to today; if today has no night yet, the latest one.
         val night = days.lastOrNull { it.date == today && (it.sleepMin != null || it.hrv != null) } ?: days.lastOrNull { it.sleepMin != null || it.hrv != null }
+        // The small lines end on the night shown, so they always agree with the number beside them.
+        val nights = night?.let { n -> (6 downTo 0).map { byDate[n.date.minusDays(it.toLong())] } }.orEmpty()
         val chips = if (night == null) emptyList() else listOfNotNull(
-            chip(Series.SLEEP, night, days, "sleep") { v -> v.roundToInt().let { "${it / 60}h${"%02d".format(it % 60)}" } },
-            chip(Series.HRV, night, days, "hrv") { v -> "${v.roundToInt()}" },
-            chip(Series.RESTING_HR, night, days, "heart") { v -> "${v.roundToInt()}" },
-            chip(Series.BREATHING, night, days, "breath") { v -> "%.1f".format(Locale.ENGLISH, v) },
+            chip(Series.SLEEP, night, days, nights, "sleep") { v -> v.roundToInt().let { "${it / 60}h${"%02d".format(it % 60)}" } },
+            chip(Series.HRV, night, days, nights, "hrv") { v -> "${v.roundToInt()}" },
+            chip(Series.RESTING_HR, night, days, nights, "heart") { v -> "${v.roundToInt()}" },
+            chip(Series.BREATHING, night, days, nights, "breath") { v -> "%.1f".format(Locale.ENGLISH, v) },
         )
         return WidgetSnapshot(
-            week.map { byDate[it]?.recovery }, week.map { it.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, Locale.ENGLISH) },
-            chips, on(today), on(today.plusDays(1)),
+            week.map { byDate[it]?.recovery }, week.map { it.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, Locale.ENGLISH) }, chips,
         )
     }
 
     /** Stores the snapshot; returns false when it is the same as the one already stored. */
     fun save(c: Context, s: WidgetSnapshot): Boolean {
         val o = JSONObject().put("rec", JSONArray(s.recovery.map { it ?: JSONObject.NULL })).put("days", JSONArray(s.days))
-            .put("chips", JSONArray(s.chips.map { JSONObject().put("k", it.kind).put("t", it.text).put("tone", it.tone) }))
-        s.today?.let { o.put("today", it) }; s.tomorrow?.let { o.put("tomorrow", it) }
+            .put("chips", JSONArray(s.chips.map { ch ->
+                JSONObject().put("k", ch.kind).put("t", ch.text).put("tone", ch.tone)
+                    .put("w", JSONArray(ch.week.map { it ?: JSONObject.NULL }))
+                    .also { o -> ch.low?.let { o.put("lo", it) }; ch.high?.let { o.put("hi", it) } }
+            }))
         val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val json = o.toString()
         if (prefs.getString(KEY, null) == json) return false
@@ -126,8 +124,12 @@ object WidgetData {
             val o = JSONObject(raw)
             val r = o.getJSONArray("rec"); val d = o.optJSONArray("days") ?: JSONArray(); val ch = o.optJSONArray("chips") ?: JSONArray()
             WidgetSnapshot((0 until r.length()).map { if (r.isNull(it)) null else r.getInt(it) }, (0 until d.length()).map { d.getString(it) },
-                (0 until ch.length()).map { ch.getJSONObject(it) }.map { WidgetChip(it.optString("k"), it.getString("t"), it.getString("tone")) },
-                o.optString("today").ifEmpty { null }, o.optString("tomorrow").ifEmpty { null })
+                (0 until ch.length()).map { ch.getJSONObject(it) }.map { j ->
+                    val w = j.optJSONArray("w") ?: JSONArray()
+                    WidgetChip(j.optString("k"), j.getString("t"), j.getString("tone"),
+                        (0 until w.length()).map { if (w.isNull(it)) null else w.getDouble(it) },
+                        if (j.has("lo")) j.getDouble("lo") else null, if (j.has("hi")) j.getDouble("hi") else null)
+                })
         }.getOrNull()
     }
 
@@ -137,7 +139,7 @@ object WidgetData {
      * while the launcher was animating the app back into it.
      */
     suspend fun refresh(c: Context, days: List<Day>, today: LocalDate, force: Boolean = false) {
-        if (save(c, build(c, days, today)) || force) runCatching { redraw(c) }
+        if (save(c, build(days, today)) || force) runCatching { redraw(c) }
     }
 
     /** The key the widget watches: bumping it makes an open Glance session draw again, so it reads the new snapshot. */
@@ -165,26 +167,60 @@ object WidgetData {
     }
 }
 
-/* ---------------- the widget (4 × 2): recovery and last night on top, today and tomorrow below ---------------- */
+/* ---------------- the widget: recovery for the week, and last night's numbers with their last 7 nights ---------------- */
 
 class PolsoWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = PolsoWidget()
 }
 
-/** Only the colours that carry meaning are fixed: green 67% and up, grey in between, red 33% and below, and Claude's orange for Today. */
+/** Only the colours that carry meaning are fixed: green 67% and up, grey in between, red 33% and below. */
 private val WGood = DayNight(Color(0xFF1E9457), Color(0xFF6FD69A))
 private val WGoodInk = DayNight(Color(0xFF1F7A45), Color(0xFF7FD59D))
 private val WMid = DayNight(Color(0xFFA7B0AC), Color(0xFF6B7470))
 private val WBad = DayNight(Color(0xFFC4314B), Color(0xFFFF8A9B))
 private val WBadInk = DayNight(Color(0xFFA12A3E), Color(0xFFFF8A9B))
-private val WOrange = DayNight(Color(0xFFC15F3C), Color(0xFFE98A66))
 private val WChipGood = DayNight(Color(0xFFDDF2E5), Color(0xFF1F3D2E))
 private val WChipBad = DayNight(Color(0xFFFBE3E7), Color(0xFF45222A))
 
-/** The sizes the widget draws for: 4 × 1 (one line), 3 × 2 (three chips) and 4 × 2, the default (all four chips). */
+/** The sizes the widget draws for: 4 × 1 (one line), 3 × 2 (two numbers) and 4 × 2, the default (all four). */
 private val ROW = DpSize(200.dp, 50.dp)
 private val MEDIUM = DpSize(170.dp, 105.dp)
 private val LARGE = DpSize(320.dp, 105.dp)
+
+/** A tile shows its small line only when it is at least this wide; below that the number alone. */
+private const val SPARK_MIN_TILE = 100f
+
+/**
+ * The last 7 nights as a small line, drawn in white so the widget can tint it: your normal as a faint band, the nights as a line,
+ * and a dot on the last one. Null when fewer than two nights have a number.
+ */
+internal fun sparkline(week: List<Double?>, low: Double?, high: Double?, wPx: Int = 132, hPx: Int = 66): android.graphics.Bitmap? {
+    val pts = week.withIndex().filter { it.value != null }
+    if (pts.size < 2) return null
+    val all = pts.map { it.value!! } + listOfNotNull(low, high)
+    var mn = all.min(); var mx = all.max()
+    if (mx - mn < 1e-6) { mn -= 1; mx += 1 }
+    val pad = hPx * 0.12f
+    fun y(v: Double) = (hPx - pad - (v - mn) / (mx - mn) * (hPx - 2 * pad)).toFloat()
+    val dot = hPx * 0.09f
+    fun x(i: Int) = dot + i * (wPx - 2 * dot) / (week.size - 1).coerceAtLeast(1)
+    val bmp = android.graphics.Bitmap.createBitmap(wPx, hPx, android.graphics.Bitmap.Config.ARGB_8888)
+    val cv = android.graphics.Canvas(bmp)
+    if (low != null && high != null) {
+        val band = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0x2EFFFFFF }
+        cv.drawRoundRect(0f, y(high), wPx.toFloat(), y(low).coerceAtLeast(y(high) + 2f), hPx * 0.08f, hPx * 0.08f, band)
+    }
+    val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE; style = android.graphics.Paint.Style.STROKE
+        strokeWidth = hPx * 0.07f; strokeJoin = android.graphics.Paint.Join.ROUND; strokeCap = android.graphics.Paint.Cap.ROUND
+    }
+    val path = android.graphics.Path()
+    pts.forEachIndexed { k, p -> if (k == 0) path.moveTo(x(p.index), y(p.value!!)) else path.lineTo(x(p.index), y(p.value!!)) }
+    cv.drawPath(path, line)
+    val last = pts.last()
+    cv.drawCircle(x(last.index), y(last.value!!), dot, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE })
+    return bmp
+}
 
 class PolsoWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
@@ -222,118 +258,130 @@ class PolsoWidget : GlanceAppWidget() {
                 .clickable(actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>("tab") to "SCHEDULE"))),
             contentAlignment = Alignment.CenterStart,
         ) {
-            if (oneRow) OneRow(s, size) else TwoRows(s, size, chips = if (size.width >= LARGE.width) 4 else 3)
+            if (oneRow) OneRow(s, size) else TwoRows(s, size)
         }
     }
 
-    /** 4 × 1: today's recovery and the week's bars, then today and tomorrow on one line. */
+    /**
+     * 4 × 1: today's recovery and the week's bars, then last night's numbers, small, as many as fit
+     * (one line, or two lines of two when the widget is a little taller).
+     */
     @Composable
     private fun OneRow(s: WidgetSnapshot?, size: DpSize) {
         val today = s?.recovery?.lastOrNull()
-        // "Today: … · Tomorrow: …" does not fit one line at a readable size on a phone, so the two sit one under the other.
         val tall = size.height >= 64.dp
+        val room = size.width.value - 32f - 56f - 10f - 70f - 14f
+        val perRow = (room / 56f).toInt().coerceIn(1, 4)
+        val chips = s?.chips.orEmpty().take(if (tall) (perRow * 2).coerceAtMost(4) else perRow)
+        val cols = if (tall && chips.size > perRow || tall && chips.size == 4) 2 else chips.size.coerceAtLeast(1)
         Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             Text(today?.let { "$it%" } ?: "–", maxLines = 1, style = TextStyle(color = ink(today), fontSize = 24.sp, fontWeight = FontWeight.Bold))
             Spacer(GlanceModifier.width(10.dp))
             Bars(s, GlanceModifier.width(70.dp), maxBar = if (tall) 34f else 22f, initials = false)
             Spacer(GlanceModifier.width(14.dp))
-            Column(GlanceModifier.defaultWeight()) {
-                Line("Today", WOrange, s?.today ?: if (s == null) "Open Polso once" else "Nothing planned")
-                if (tall) Spacer(GlanceModifier.height(4.dp))
-                Line("Tomorrow", GlanceTheme.colors.onSurfaceVariant, s?.tomorrow ?: "Nothing planned")
+            if (s == null) Text("Open Polso once", maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+            else Column(GlanceModifier.defaultWeight()) {
+                chips.chunked(cols).forEachIndexed { i, line ->
+                    if (i > 0) Spacer(GlanceModifier.height(4.dp))
+                    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        line.forEach { ch -> Mini(ch, GlanceModifier.defaultWeight()) }
+                    }
+                }
             }
         }
     }
 
-    /** "Today: Easy run · 6 km", the label in its colour. */
+    /** "☾ 7h35" on one line, coloured by good or bad. */
     @Composable
-    private fun Line(label: String, color: ColorProvider, text: String) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("$label: ", maxLines = 1, style = TextStyle(color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold))
-            Text(text, maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+    private fun Mini(ch: WidgetChip, modifier: GlanceModifier) {
+        val ink = toneInk(ch.tone, GlanceTheme.colors.onSurface)
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            Image(ImageProvider(icon(ch.kind)), contentDescription = null, modifier = GlanceModifier.size(11.dp), colorFilter = ColorFilter.tint(ink))
+            Spacer(GlanceModifier.width(4.dp))
+            Text(ch.text.replace("↑", " ↑").replace("↓", " ↓"), maxLines = 1, style = TextStyle(color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold))
         }
     }
 
     /**
-     * 4 × 2 and 3 × 2, filled edge to edge: on top, recovery and last night's numbers as tiles (a 2 × 2 grid, or 2 + 1 on 3 × 2);
-     * below, the week's bars and today and tomorrow. Heights are worked out from the widget's own size, so nothing floats.
+     * 4 × 2 and 3 × 2, filled edge to edge: on the left, recovery and the week's bars; on the right, last night's numbers as tiles,
+     * each with its last 7 nights as a small line against your normal (4 tiles on 4 × 2, sleep and HRV on 3 × 2).
+     * Heights are worked out from the widget's own size, so nothing floats.
      */
     @Composable
-    private fun TwoRows(s: WidgetSnapshot?, size: DpSize, chips: Int) {
+    private fun TwoRows(s: WidgetSnapshot?, size: DpSize) {
         val today = s?.recovery?.lastOrNull()
         val c = GlanceTheme.colors
-        val wide = chips == 4
+        val wide = size.width >= LARGE.width
         val inner = size.height.value - 28f
-        val gap = 8f
-        val topH = (inner * 0.58f).coerceAtLeast(56f)
-        val bottomH = (inner - topH - gap).coerceAtLeast(30f)
-        val left = if (wide) 96.dp else 74.dp
-        val shown = s?.chips.orEmpty().filter { wide || it.kind != "breath" }
-        // Each tile's height on this phone (launchers and display sizes differ), and a value size that fits in it with its name.
-        val tileH = (topH - 6f) / 2f
-        val valueSp = ((tileH - 8f - 14f) / 1.3f).coerceIn(11f, if (wide) 17f else 15f)
-        Column(GlanceModifier.fillMaxSize()) {
-            Row(GlanceModifier.fillMaxWidth().height(topH.dp)) {
-                Column(GlanceModifier.width(left).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("RECOVERY", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold))
-                    Text(today?.let { "$it%" } ?: "–", maxLines = 1, style = TextStyle(color = ink(today), fontSize = if (wide) 34.sp else 28.sp, fontWeight = FontWeight.Bold))
-                }
-                Spacer(GlanceModifier.width(8.dp))
-                // Two rows of tiles; each tile stretches to fill its cell.
-                Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
-                    shown.chunked(2).forEachIndexed { i, pair ->
-                        if (i > 0) Spacer(GlanceModifier.height(6.dp))
-                        Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                            pair.forEachIndexed { j, ch ->
-                                if (j > 0) Spacer(GlanceModifier.width(6.dp))
-                                Tile(ch, valueSp, GlanceModifier.defaultWeight().fillMaxHeight())
-                            }
+        val left = if (wide) 112f else 88f
+        val gapW = if (wide) 12f else 10f
+        val rightW = size.width.value - 32f - left - gapW
+        val cols = if (wide) 2 else 1
+        val shown = s?.chips.orEmpty().filter { wide || it.kind == "sleep" || it.kind == "hrv" }
+        val rows = ((shown.size + cols - 1) / cols).coerceAtLeast(1)
+        val tileH = (inner - 6f * (rows - 1)) / rows
+        val tileW = (rightW - 6f * (cols - 1)) / cols
+        val valueSp = ((tileH - 8f - 14f) / 1.3f).coerceIn(11f, if (wide) 17f else 16f)
+        val recSp = if (wide) 34f else 28f
+        // What is left under the recovery number for the bars and their day initials.
+        val barMax = (inner - 13f - recSp * 1.25f - 8f - 13f).coerceIn(14f, 90f)
+        Row(GlanceModifier.fillMaxSize()) {
+            Column(GlanceModifier.width(left.dp).fillMaxHeight()) {
+                Text("RECOVERY", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                Text(today?.let { "$it%" } ?: "–", maxLines = 1, style = TextStyle(color = ink(today), fontSize = recSp.sp, fontWeight = FontWeight.Bold))
+                Spacer(GlanceModifier.defaultWeight())
+                Bars(s, GlanceModifier.fillMaxWidth(), maxBar = barMax, initials = true)
+            }
+            Spacer(GlanceModifier.width(gapW.dp))
+            Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
+                if (s == null) Text("Open Polso once", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                shown.chunked(cols).forEachIndexed { i, line ->
+                    if (i > 0) Spacer(GlanceModifier.height(6.dp))
+                    Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                        line.forEachIndexed { j, ch ->
+                            if (j > 0) Spacer(GlanceModifier.width(6.dp))
+                            Tile(ch, valueSp, spark = tileW >= SPARK_MIN_TILE, GlanceModifier.defaultWeight().fillMaxHeight())
                         }
                     }
                 }
             }
-            Spacer(GlanceModifier.height(gap.dp))
-            Row(GlanceModifier.fillMaxWidth().height(bottomH.dp), verticalAlignment = Alignment.Bottom) {
-                Bars(s, GlanceModifier.width(if (wide) 132.dp else 96.dp), maxBar = (bottomH - 14f).coerceIn(14f, 80f), initials = true)
-                Spacer(GlanceModifier.width(if (wide) 14.dp else 10.dp))
-                Column(GlanceModifier.defaultWeight().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                    Item("TODAY", WOrange, s?.today ?: if (s == null) "Open Polso once" else "Nothing planned", wide = wide)
-                    Spacer(GlanceModifier.height(4.dp))
-                    Item("TOMORROW", c.onSurfaceVariant, s?.tomorrow ?: "Nothing planned", wide = wide)
-                }
-            }
         }
     }
 
-    /** One of last night's numbers as a tile: the value large, the name and icon small above it, coloured by good or bad. */
+    /**
+     * One of last night's numbers as a tile: the name and icon small, the value large, coloured by good or bad,
+     * and on the right its last 7 nights as a line, with your normal as a faint band.
+     */
     @Composable
-    private fun Tile(ch: WidgetChip, valueSp: Float, modifier: GlanceModifier) {
+    private fun Tile(ch: WidgetChip, valueSp: Float, spark: Boolean, modifier: GlanceModifier) {
         val c = GlanceTheme.colors
-        val ink = when (ch.tone) { "good" -> WGoodInk; "bad" -> WBadInk; else -> c.onSecondaryContainer }
-        val name = when (ch.kind) { "heart" -> "RHR"; "breath" -> "Breathing"; "hrv" -> "HRV"; else -> "Sleep" }
+        val ink = toneInk(ch.tone, c.onSecondaryContainer)
+        val name = when (ch.kind) { "heart" -> "RHR"; "breath" -> if (spark) "Breath" else "Breathing"; "hrv" -> "HRV"; else -> "Sleep" }
+        val line = if (spark) sparkline(ch.week, ch.low, ch.high) else null
         Box(modifier.background(when (ch.tone) { "good" -> WChipGood; "bad" -> WChipBad; else -> c.secondaryContainer })
-            .cornerRadius(14.dp).padding(horizontal = 10.dp, vertical = 3.dp), contentAlignment = Alignment.CenterStart) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(ImageProvider(when (ch.kind) { "heart" -> R.drawable.ic_w_heart; "breath" -> R.drawable.ic_w_breath; "hrv" -> R.drawable.ic_w_hrv; else -> R.drawable.ic_w_sleep }),
-                        contentDescription = null, modifier = GlanceModifier.size(10.dp), colorFilter = ColorFilter.tint(ink))
-                    Spacer(GlanceModifier.width(4.dp))
-                    Text(name, maxLines = 1, style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Medium, color = ink))
+            .cornerRadius(14.dp).padding(start = 10.dp, end = 8.dp, top = 3.dp, bottom = 3.dp), contentAlignment = Alignment.CenterStart) {
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(GlanceModifier.defaultWeight()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(ImageProvider(icon(ch.kind)), contentDescription = null, modifier = GlanceModifier.size(10.dp), colorFilter = ColorFilter.tint(ink))
+                        Spacer(GlanceModifier.width(4.dp))
+                        Text(name, maxLines = 1, style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Medium, color = ink))
+                    }
+                    Text(ch.text.replace("↑", " ↑").replace("↓", " ↓"), maxLines = 1,
+                        style = TextStyle(fontSize = valueSp.sp, fontWeight = FontWeight.Bold, color = ink))
                 }
-                Text(ch.text.replace("↑", " ↑").replace("↓", " ↓"), maxLines = 1,
-                    style = TextStyle(fontSize = valueSp.sp, fontWeight = FontWeight.Bold, color = ink))
+                if (line != null) {
+                    Spacer(GlanceModifier.width(4.dp))
+                    Image(ImageProvider(line), contentDescription = null, modifier = GlanceModifier.size(44.dp, 22.dp),
+                        contentScale = androidx.glance.layout.ContentScale.Fit, colorFilter = ColorFilter.tint(ink))
+                }
             }
         }
     }
 
-    /** "TODAY  Easy run · 6 km" on one line. */
-    @Composable
-    private fun Item(label: String, color: ColorProvider, text: String, wide: Boolean) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, maxLines = 1, modifier = GlanceModifier.width(if (wide) 66.dp else 54.dp), style = TextStyle(color = color, fontSize = if (wide) 10.sp else 8.5.sp, fontWeight = FontWeight.Bold))
-            Text(text, maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = if (wide) 13.sp else 12.sp, fontWeight = FontWeight.Medium))
-        }
-    }
+    private fun icon(kind: String) = when (kind) { "heart" -> R.drawable.ic_w_heart; "breath" -> R.drawable.ic_w_breath; "hrv" -> R.drawable.ic_w_hrv; else -> R.drawable.ic_w_sleep }
+
+    private fun toneInk(tone: String, flat: ColorProvider): ColorProvider = when (tone) { "good" -> WGoodInk; "bad" -> WBadInk; else -> flat }
 
     @Composable
     private fun ink(v: Int?): ColorProvider = when { v == null -> GlanceTheme.colors.onSurfaceVariant; v >= 67 -> WGoodInk; v <= 33 -> WBadInk; else -> GlanceTheme.colors.onSurface }
@@ -367,8 +415,12 @@ class PolsoWidget : GlanceAppWidget() {
 
     companion object {
         /** Sample numbers for the widget picker. */
-        private val PREVIEW = WidgetSnapshot(listOf(66, 28, 71, 69, 45, 82, 41), listOf("S", "S", "M", "T", "W", "T", "F"),
-            listOf(WidgetChip("sleep", "6h10↓", "bad"), WidgetChip("hrv", "58↓", "bad"), WidgetChip("heart", "53", "flat"), WidgetChip("breath", "14.6", "flat")),
-            "Easy run · 6 km", "Rest day")
+        private val PREVIEW = WidgetSnapshot(listOf(62, 74, 71, 45, 80, 66, 78), listOf("S", "M", "T", "W", "T", "F", "S"),
+            listOf(
+                WidgetChip("sleep", "7h35", "flat", listOf(408.0, 432.0, 420.0, 366.0, 474.0, 414.0, 455.0), 400.0, 460.0),
+                WidgetChip("hrv", "69", "flat", listOf(61.0, 66.0, 64.0, 55.0, 72.0, 63.0, 69.0), 58.0, 70.0),
+                WidgetChip("heart", "51↓", "good", listOf(53.0, 52.0, 52.0, 55.0, 50.0, 52.0, 51.0), 51.5, 54.0),
+                WidgetChip("breath", "14.9↓", "good", listOf(15.1, 15.0, 15.0, 15.4, 14.8, 15.0, 14.9), 14.95, 15.3),
+            ))
     }
 }

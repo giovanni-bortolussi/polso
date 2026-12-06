@@ -187,14 +187,15 @@ private val ROW = DpSize(200.dp, 50.dp)
 private val MEDIUM = DpSize(170.dp, 105.dp)
 private val LARGE = DpSize(320.dp, 105.dp)
 
-/** A tile shows its small line only when it is at least this wide; below that the number alone. */
-private const val SPARK_MIN_TILE = 100f
+/** The small line beside a tile's number, and the room the name and number need next to it (at normal text size). */
+private const val SPARK_W = 36f
+private const val TILE_TEXT_MIN = 52f
 
 /**
  * The last 7 nights as a small line, drawn in white so the widget can tint it: your normal as a faint band, the nights as a line,
  * and a dot on the last one. Null when fewer than two nights have a number.
  */
-internal fun sparkline(week: List<Double?>, low: Double?, high: Double?, wPx: Int = 132, hPx: Int = 66): android.graphics.Bitmap? {
+internal fun sparkline(week: List<Double?>, low: Double?, high: Double?, wPx: Int = 108, hPx: Int = 60): android.graphics.Bitmap? {
     val pts = week.withIndex().filter { it.value != null }
     if (pts.size < 2) return null
     val all = pts.map { it.value!! } + listOfNotNull(low, high)
@@ -258,7 +259,11 @@ class PolsoWidget : GlanceAppWidget() {
                 .clickable(actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>("tab") to "SCHEDULE"))),
             contentAlignment = Alignment.CenterStart,
         ) {
-            if (oneRow) OneRow(s, size) else TwoRows(s, size)
+            when {
+                oneRow -> OneRow(s, size)
+                size.width < 240.dp -> Narrow(s, size)
+                else -> TwoRows(s, size)
+            }
         }
     }
 
@@ -292,6 +297,26 @@ class PolsoWidget : GlanceAppWidget() {
         }
     }
 
+    /** 2 × 2 and other narrow sizes: recovery, the week's bars across, and sleep and HRV small underneath. */
+    @Composable
+    private fun Narrow(s: WidgetSnapshot?, size: DpSize) {
+        val today = s?.recovery?.lastOrNull()
+        val c = GlanceTheme.colors
+        val inner = size.height.value - 28f
+        val barMax = (inner - 16f - 28f * 1.35f - 18f - 8f - 20f).coerceIn(14f, 60f)
+        Column(GlanceModifier.fillMaxSize()) {
+            Text("RECOVERY", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold))
+            Text(today?.let { "$it%" } ?: "–", maxLines = 1, style = TextStyle(color = ink(today), fontSize = 28.sp, fontWeight = FontWeight.Bold))
+            Spacer(GlanceModifier.defaultWeight())
+            Bars(s, GlanceModifier.fillMaxWidth(), maxBar = barMax, initials = true)
+            Spacer(GlanceModifier.height(8.dp))
+            if (s == null) Text("Open Polso once", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+            else Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                s.chips.filter { it.kind == "sleep" || it.kind == "hrv" }.forEach { Mini(it, GlanceModifier.defaultWeight()) }
+            }
+        }
+    }
+
     /** "☾ 7h35" on one line, coloured by good or bad. */
     @Composable
     private fun Mini(ch: WidgetChip, modifier: GlanceModifier) {
@@ -314,7 +339,7 @@ class PolsoWidget : GlanceAppWidget() {
         val c = GlanceTheme.colors
         val wide = size.width >= LARGE.width
         val inner = size.height.value - 28f
-        val left = if (wide) 112f else 88f
+        val left = if (wide) 96f else 88f
         val gapW = if (wide) 12f else 10f
         val rightW = size.width.value - 32f - left - gapW
         val cols = if (wide) 2 else 1
@@ -322,10 +347,14 @@ class PolsoWidget : GlanceAppWidget() {
         val rows = ((shown.size + cols - 1) / cols).coerceAtLeast(1)
         val tileH = (inner - 6f * (rows - 1)) / rows
         val tileW = (rightW - 6f * (cols - 1)) / cols
-        val valueSp = ((tileH - 8f - 14f) / 1.3f).coerceIn(11f, if (wide) 17f else 16f)
+        val valueSp = ((tileH - 8f - 14f) / 1.3f).coerceIn(11f, if (wide) 15f else 16f)
+        // The line goes beside the number only when the name and number still have their room; with large text they need more.
+        val fontScale = androidx.glance.LocalContext.current.resources.configuration.fontScale
+        val spark = tileW - 18f - SPARK_W - 4f >= TILE_TEXT_MIN * fontScale
         val recSp = if (wide) 34f else 28f
         // What is left under the recovery number for the bars and their day initials.
-        val barMax = (inner - 13f - recSp * 1.25f - 8f - 13f).coerceIn(14f, 90f)
+        // (label about 16 dp, the number about 1.35 × its size, the initials about 18 dp with their gap).
+        val barMax = (inner - 16f - recSp * 1.35f - 6f - 18f).coerceIn(14f, 90f)
         Row(GlanceModifier.fillMaxSize()) {
             Column(GlanceModifier.width(left.dp).fillMaxHeight()) {
                 Text("RECOVERY", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold))
@@ -341,7 +370,7 @@ class PolsoWidget : GlanceAppWidget() {
                     Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
                         line.forEachIndexed { j, ch ->
                             if (j > 0) Spacer(GlanceModifier.width(6.dp))
-                            Tile(ch, valueSp, spark = tileW >= SPARK_MIN_TILE, GlanceModifier.defaultWeight().fillMaxHeight())
+                            Tile(ch, valueSp, spark = spark, GlanceModifier.defaultWeight().fillMaxHeight())
                         }
                     }
                 }
@@ -373,7 +402,7 @@ class PolsoWidget : GlanceAppWidget() {
                 }
                 if (line != null) {
                     Spacer(GlanceModifier.width(4.dp))
-                    Image(ImageProvider(line), contentDescription = null, modifier = GlanceModifier.size(44.dp, 22.dp),
+                    Image(ImageProvider(line), contentDescription = null, modifier = GlanceModifier.size(SPARK_W.dp, 20.dp),
                         contentScale = androidx.glance.layout.ContentScale.Fit, colorFilter = ColorFilter.tint(ink))
                 }
             }

@@ -97,6 +97,34 @@ object Garmin {
         }
     }
 
+    /** What Garmin sent for a file: the answer's number, its kind, and the bytes (empty when it said no). */
+    class FileAnswer(val code: Int, val type: String, val bytes: ByteArray)
+
+    /** GET a file (not text) from Garmin's API, up to [max] bytes. Never throws for an answer like 404: the code says it. */
+    internal suspend fun file(c: Context, path: String, max: Int = 30_000_000): FileAnswer {
+        suspend fun once(): FileAnswer {
+            val token = pass(c)
+            return withContext(Dispatchers.IO) {
+                val conn = (URL(API + path).openConnection() as HttpURLConnection).apply {
+                    setRequestProperty("Authorization", "Bearer $token"); setRequestProperty("Accept", "*/*")
+                    connectTimeout = 20_000; readTimeout = 60_000; useCaches = false
+                }
+                try {
+                    val code = conn.responseCode
+                    val bytes = if (code in 200..299) conn.inputStream.use { input ->
+                        val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(64 * 1024)
+                        while (out.size() < max) { val n = input.read(buf); if (n < 0) break; out.write(buf, 0, n) }
+                        out.toByteArray()
+                    } else ByteArray(0)
+                    FileAnswer(code, conn.contentType.orEmpty(), bytes)
+                } finally { conn.disconnect() }
+            }
+        }
+        val first = once()
+        if (first.code != 401) return first
+        dropPass(c); return once()
+    }
+
     /** The newest activities, newest first. Garmin's list may come as a plain list or wrapped in an object. */
     suspend fun activities(c: Context, start: Int = 0, limit: Int = 10): List<JSONObject> {
         val text = get(c, "/activitylist-service/activities/search/activities?start=$start&limit=$limit").trim()

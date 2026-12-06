@@ -116,7 +116,11 @@ fun Metric.status(v: Double?, n: Normal?): Status {
 object HealthData {
     /** Every day Polso has, oldest first, built from the WHOOP and Garmin records saved on this phone. */
     fun load(c: Context): List<Day> {
-        val days = WhoopMerge.apply(GarminMerge.apply(emptyList(), GarminStore.load(c)), WhoopStore.load(c))
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        val g = GarminStore.load(c); val t1 = android.os.SystemClock.elapsedRealtime()
+        val w = WhoopStore.load(c); val t2 = android.os.SystemClock.elapsedRealtime()
+        val days = WhoopMerge.apply(GarminMerge.apply(emptyList(), g), w)
+        android.util.Log.i("PolsoTime", "records: garmin ${t1 - t0} ms, whoop ${t2 - t1} ms, days ${android.os.SystemClock.elapsedRealtime() - t2} ms")
         val wx = WeatherStore.runs(c)
         if (wx.isEmpty()) return days
         return days.map { d -> if (d.workouts.none { it.garminId in wx }) d else d.copy(workouts = d.workouts.map { w -> w.garminId?.let { wx[it] }?.let { w.copy(wx = RunWx.of(it)) } ?: w }) }

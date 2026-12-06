@@ -222,12 +222,14 @@ fun DataScreen(onBack: () -> Unit) {
     var coverage by remember { mutableStateOf<List<Coverage>?>(null) }
     var runs by remember { mutableIntStateOf(0) }
     var withDetail by remember { mutableIntStateOf(0) }
+    var everySecond by remember { mutableIntStateOf(0) }
     val detailNote = remember { GarminDetailSync.lastNote(context) }
     // Building the tables reads every record since January 2025: off the main thread.
     LaunchedEffect(Unit) {
         val c = withContext(Dispatchers.IO) {
             runs = GarminStore.runs(GarminStore.load(context)).size
             withDetail = GarminDetailStore.count(context)
+            everySecond = withDetail - GarminDetailStore.thin(context).size
             runCatching { Data.coverage(context) }.getOrDefault(emptyList())
         }
         coverage = c
@@ -254,7 +256,8 @@ fun DataScreen(onBack: () -> Unit) {
             ListGroup {
                 ListRow("Km splits and heart rate along each run", when {
                     runs == 0 -> "No runs from Garmin yet."
-                    else -> "Saved for $withDetail of $runs runs. Polso downloads the rest while the app is open, newest first."
+                    else -> "Saved for $withDetail of $runs runs, with a point every second for $everySecond of them (the others have one every few seconds). " +
+                        "Polso downloads the rest while the app is open, newest first."
                 } + (detailNote?.let { " $it" } ?: ""))
             }
         }

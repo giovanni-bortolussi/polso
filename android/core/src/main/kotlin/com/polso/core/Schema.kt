@@ -2,7 +2,9 @@ package com.polso.core
 
 /**
  * The clean tables: one truth per day, per workout, per km and per sample of a run.
- * They are rebuilt from the raw WHOOP and Garmin records every time those change, so nothing here needs migrating.
+ * The small ones are refilled from the raw WHOOP and Garmin records every time those change. The big ones (the km and
+ * samples of each run, in the garmin_ tables) are filled once per run and kept, so a new run only adds its own rows.
+ * Nothing needs migrating: when [VERSION] changes the phone throws the file away and builds it again from the raw records.
  *
  * Rules that keep Claude's queries honest:
  *  - the unit is in every column name (distance_km, hr_avg_bpm, sleep_min);
@@ -10,6 +12,9 @@ package com.polso.core
  *  - dates are text 'YYYY-MM-DD', so they sort and compare as text.
  */
 object Schema {
+    /** Goes up whenever a table or view below changes shape. */
+    const val VERSION = 3
+
     val tables: List<String> = listOf(
         """CREATE TABLE day (
             date TEXT PRIMARY KEY,
@@ -36,20 +41,24 @@ object Schema {
             training_load REAL, body_battery_used INTEGER, best_1k_sec INTEGER, best_mile_sec INTEGER, best_5k_sec INTEGER, hr_drift_pct REAL,
             m_per_beat REAL, strain REAL, has_km INTEGER NOT NULL DEFAULT 0, has_samples INTEGER NOT NULL DEFAULT 0,
             temp_c REAL, feels_like_c REAL, humidity_pct INTEGER, wind_kmh INTEGER, rain_mm REAL, sky TEXT,
-            garmin_id TEXT, whoop_id TEXT
+            garmin_id TEXT, whoop_id TEXT, start_clock_sec INTEGER
         )""",
         "CREATE INDEX workout_date ON workout(date)",
-        """CREATE TABLE workout_km (
-            workout_id INTEGER NOT NULL, km INTEGER NOT NULL,
+        "CREATE INDEX workout_garmin ON workout(garmin_id)",
+        // One row per run whose detail is in: what it was built from (stamp), and what was worked out from it.
+        "CREATE TABLE garmin_detail (garmin_id TEXT PRIMARY KEY, stamp TEXT NOT NULL, hr_drift_pct REAL, has_km INTEGER NOT NULL, has_samples INTEGER NOT NULL)",
+        """CREATE TABLE garmin_km (
+            garmin_id TEXT NOT NULL, km INTEGER NOT NULL,
             split_km REAL, pace_sec_per_km INTEGER, hr_avg_bpm INTEGER, hr_max_bpm INTEGER, cadence_spm INTEGER,
             climb_m INTEGER, descent_m INTEGER,
-            PRIMARY KEY (workout_id, km)
-        )""",
-        """CREATE TABLE workout_sample (
-            workout_id INTEGER NOT NULL, t_sec INTEGER NOT NULL,
-            distance_km REAL, hr_bpm INTEGER, speed_kmh REAL, pace_sec_per_km INTEGER, altitude_m REAL, cadence_spm INTEGER,
-            PRIMARY KEY (workout_id, t_sec)
-        )""",
+            PRIMARY KEY (garmin_id, km)
+        ) WITHOUT ROWID""",
+        // n counts the samples of a run from 0. t_sec is the watch's stopwatch; elapsed_sec the real seconds since the start.
+        """CREATE TABLE garmin_sample (
+            garmin_id TEXT NOT NULL, n INTEGER NOT NULL, t_sec INTEGER NOT NULL, elapsed_sec INTEGER,
+            distance_km REAL, hr_bpm INTEGER, speed_kmh REAL, pace_sec_per_km INTEGER, altitude_m REAL, cadence_spm INTEGER, power_w INTEGER,
+            PRIMARY KEY (garmin_id, n)
+        ) WITHOUT ROWID""",
         """CREATE TABLE forecast (
             time_local TEXT PRIMARY KEY, date TEXT NOT NULL,
             temp_c REAL, feels_like_c REAL, humidity_pct INTEGER, wind_kmh INTEGER, rain_pct INTEGER, sky TEXT
@@ -62,6 +71,15 @@ object Schema {
 
     /** Ready-made summaries, so common maths is done one way only. Weeks start on Monday. */
     val views: List<String> = listOf(
+        // The km and samples of each run, under the workout's own id. The clock time of a sample is the start plus the real seconds since.
+        """CREATE VIEW workout_km AS
+            SELECT w.id AS workout_id, k.km, k.split_km, k.pace_sec_per_km, k.hr_avg_bpm, k.hr_max_bpm, k.cadence_spm, k.climb_m, k.descent_m
+            FROM workout w JOIN garmin_km k ON k.garmin_id = w.garmin_id""",
+        """CREATE VIEW workout_sample AS
+            SELECT w.id AS workout_id, s.t_sec, s.elapsed_sec,
+                   strftime('%Y-%m-%d %H:%M:%S', w.start_clock_sec + s.elapsed_sec, 'unixepoch') AS clock_local,
+                   s.distance_km, s.hr_bpm, s.speed_kmh, s.pace_sec_per_km, s.altitude_m, s.cadence_spm, s.power_w
+            FROM workout w JOIN garmin_sample s ON s.garmin_id = w.garmin_id""",
         // A calendar of every date from the first to the last one with data, with its Monday and month.
         """CREATE VIEW calendar AS
             WITH RECURSIVE span(d, last) AS (

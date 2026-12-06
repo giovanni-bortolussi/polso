@@ -45,29 +45,34 @@ object Loader {
     private val hm = DateTimeFormatter.ofPattern("HH:mm", en)
     private val dateTime = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", en)
 
-    /** Empties the clean tables and fills them again from [raw]. [zone] is used when a record does not carry its own time zone. */
+    /**
+     * Empties the small clean tables and fills them again from [raw]. [zone] is used when a record does not carry its own time zone.
+     * The detail of each run is kept between calls: only the runs in [Raw.garminDetails] that are new or changed are read again.
+     */
     fun load(db: Sql, raw: Raw, zone: ZoneId, today: LocalDate) = db.tx {
-        listOf("day", "workout", "workout_km", "workout_sample", "body", "note", "normal", "coverage", "forecast").forEach { db.exec("DELETE FROM $it") }
+        listOf("day", "workout", "body", "note", "normal", "coverage", "forecast").forEach { db.exec("DELETE FROM $it") }
+        if (raw.garminDetails.isNotEmpty()) {
+            val have = detailStamps(db)
+            val starts = raw.garminActivities.associate { it.optString("activityId") to garminStart(it) }
+            raw.garminDetails.forEach { (id, d) ->
+                val stamp = "json:" + d.toString().hashCode()
+                if (have[id] != stamp) detail(db, id, d, stamp, starts[id])
+            }
+        }
         val days = days(raw, zone)
         // The night's temperature at the home city, on days that have WHOOP data.
         days.forEach { (d, row) -> raw.nights[d.toString()]?.let { n -> row["night_low_c"] = n.num("night_low_c"); row["day_high_c"] = n.num("day_high_c") } }
         days.values.forEach { insert(db, "day", it) }
-        val workouts = workouts(raw, zone)
-        workouts.forEachIndexed { i, w ->
+        val details = db.query("SELECT garmin_id, hr_drift_pct, has_km, has_samples FROM garmin_detail").rows.associateBy { it[0] as String }
+        workouts(raw, zone).forEachIndexed { i, w ->
             val id = (i + 1).toLong()
-            val detail = w.garminId?.let { raw.garminDetails[it] }
-            val km = detail?.let { GarminDetail.km(it) } ?: emptyList()
-            val samples = detail?.let { GarminDetail.samples(it) } ?: emptyList()
-            // No laps from Garmin but samples with distance: work the km splits out from the samples.
-            val kmRows = km.ifEmpty { GarminDetail.kmFromSamples(samples) }
+            val detail = w.garminId?.let { details[it] }
             w.garminId?.let { raw.runWeather[it] }?.let { wx ->
                 w.row["temp_c"] = wx.num("temp_c"); w.row["feels_like_c"] = wx.num("feels_like_c"); w.row["humidity_pct"] = wx.num("humidity_pct")?.roundToInt()
                 w.row["wind_kmh"] = wx.num("wind_kmh")?.roundToInt(); w.row["rain_mm"] = wx.num("rain_mm"); w.row["sky"] = Weather.sky(wx.num("code")?.roundToInt())
             }
-            if (w.row["type"] == "run") w.row["hr_drift_pct"] = drift(samples)
-            insert(db, "workout", w.row + mapOf("id" to id, "has_km" to if (kmRows.isEmpty()) 0 else 1, "has_samples" to if (samples.isEmpty()) 0 else 1))
-            kmRows.forEach { insert(db, "workout_km", it + ("workout_id" to id)) }
-            samples.forEach { insert(db, "workout_sample", it + ("workout_id" to id)) }
+            if (w.row["type"] == "run") w.row["hr_drift_pct"] = detail?.get(1)
+            insert(db, "workout", w.row + mapOf("id" to id, "has_km" to (detail?.get(2) ?: 0), "has_samples" to (detail?.get(3) ?: 0)))
         }
         raw.forecast.forEach { f ->
             val t = f.optString("time_local").takeIf { it.length >= 16 } ?: return@forEach
@@ -83,6 +88,35 @@ object Loader {
         raw.notes.forEach { (d, kind, text) -> insert(db, "note", mapOf("date" to d?.toString(), "kind" to kind, "text" to text)) }
         normals(db, today)
         coverage(db, raw)
+    }
+
+    /** Which runs have their detail in the database, and the stamp each was built from. */
+    fun detailStamps(db: Sql): Map<String, String> = db.query("SELECT garmin_id, stamp FROM garmin_detail").rows.associate { (it[0] as String) to (it[1] as String) }
+
+    /** Takes one run's detail out of the database (the run is gone, or Garmin was disconnected). */
+    fun dropDetail(db: Sql, garminId: String) = listOf("garmin_detail", "garmin_km", "garmin_sample").forEach { db.exec("DELETE FROM $it WHERE garmin_id = ?", listOf(garminId)) }
+
+    /**
+     * Puts one run's [detail] in the database, in place of what was there for it: its km, its samples and its cardiac drift.
+     * [stamp] says what it was built from, so the same detail is not read twice. [start] is when the run began: the real
+     * seconds of each sample are counted from it, so that start + elapsed_sec is the time on the clock, pauses included.
+     * Call it inside a transaction when adding many.
+     */
+    fun detail(db: Sql, garminId: String, detail: JSONObject, stamp: String, start: Instant?) {
+        dropDetail(db, garminId)
+        val samples = GarminDetail.samples(detail)
+        // No laps from Garmin but samples with distance: work the km splits out from the samples.
+        val km = GarminDetail.km(detail).ifEmpty { GarminDetail.kmFromSamples(samples) }
+        km.forEach { insert(db, "garmin_km", it + ("garmin_id" to garminId)) }
+        // Count from the run's own start when the first sample is near it (it should be), else from the first sample.
+        val first = samples.firstNotNullOfOrNull { it["epoch_sec"] as? Long }
+        val zero = start?.epochSecond?.takeIf { first != null && first - it in -60..3600 } ?: first
+        samples.forEachIndexed { n, s ->
+            val elapsed = (s["epoch_sec"] as? Long)?.let { e -> zero?.let { (e - it).coerceAtLeast(0) } } ?: s["elapsed_sec"]
+            insert(db, "garmin_sample", (s - "epoch_sec") + mapOf("garmin_id" to garminId, "n" to n, "elapsed_sec" to elapsed))
+        }
+        insert(db, "garmin_detail", mapOf("garmin_id" to garminId, "stamp" to stamp, "hr_drift_pct" to drift(samples),
+            "has_km" to if (km.isEmpty()) 0 else 1, "has_samples" to if (samples.isEmpty()) 0 else 1))
     }
 
     private fun insert(db: Sql, table: String, row: Map<String, Any?>) {
@@ -232,6 +266,8 @@ object Loader {
             // The fastest 1 km, mile and 5 km inside this activity, in seconds.
             "best_1k_sec" to a.pos("fastestSplit_1000")?.roundToInt(), "best_mile_sec" to a.pos("fastestSplit_1609")?.roundToInt(),
             "best_5k_sec" to a.pos("fastestSplit_5000")?.roundToInt(),
+            // The local start as plain seconds, so the clock time of each sample can be worked out (see the workout_sample view).
+            "start_clock_sec" to at.toEpochSecond(ZoneOffset.UTC),
         )
         (1..5).forEach { z -> row["hr_zone${z}_min"] = a.num("hrTimeInZone_$z")?.let { (it / 60).round1() } }
         (1..5).forEach { z -> row["power_zone${z}_min"] = a.num("powerTimeInZone_$z")?.let { (it / 60).round1() } }
@@ -268,7 +304,8 @@ object Loader {
         return ((ratio(a) - ratio(b)) / ratio(a) * 100).round1()
     }
 
-    private fun garminStart(a: JSONObject): Instant? =
+    /** When a Garmin activity began. */
+    fun garminStart(a: JSONObject): Instant? =
         runCatching { LocalDateTime.parse(a.optString("startTimeGMT").replace(' ', 'T')).toInstant(ZoneOffset.UTC) }.getOrNull()
             ?: a.optLong("beginTimestamp", 0).takeIf { it > 0 }?.let { Instant.ofEpochMilli(it) }
 
@@ -327,10 +364,11 @@ object Loader {
             "The Garmin watch is worn only for training: a date without a Garmin row means no recorded workout, not missing data.")
         add("WHOOP", "body (weight, height, max heart rate)", "SELECT min(date), max(date), count(*) FROM body",
             "WHOOP keeps only the latest values; Polso saves a row each day they are synced, so the history starts when Polso started keeping it.")
+        val none = db.one("SELECT count(*) FROM garmin_detail") == 0L
         add("Garmin", "km splits", "SELECT min(date), max(date), count(*) FROM workout WHERE has_km = 1",
-            if (raw.garminDetails.isEmpty()) "Not downloaded yet." else null)
+            if (none) "Not downloaded yet." else null)
         add("Garmin", "samples along the run", "SELECT min(date), max(date), count(*) FROM workout WHERE has_samples = 1",
-            if (raw.garminDetails.isEmpty()) "Not downloaded yet." else null)
+            if (none) "Not downloaded yet." else null)
         add("Open-Meteo", "weather at the start of runs", "SELECT min(date), max(date), count(*) FROM workout WHERE temp_c IS NOT NULL",
             "Only for activities Garmin recorded with GPS; treadmill and WHOOP-only sessions have none.")
         add("Open-Meteo", "night temperature at the home city", "SELECT min(date), max(date), count(*) FROM day WHERE night_low_c IS NOT NULL",

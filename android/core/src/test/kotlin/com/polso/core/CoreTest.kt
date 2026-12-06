@@ -72,7 +72,7 @@ class LoaderTest {
         assertEquals(listOf<Any?>(1L, 1L), one(db, "SELECT has_km, has_samples FROM workout"))
         assertEquals(10L, one(db, "SELECT count(*) FROM workout_km")[0])
         assertEquals(listOf<Any?>(3L, 1.0, 327L, 143L, 153L, 170L, 8L, 6L), one(db, "SELECT km, split_km, pace_sec_per_km, hr_avg_bpm, hr_max_bpm, cadence_spm, climb_m, descent_m FROM workout_km WHERE km = 3"))
-        assertEquals(600L, one(db, "SELECT count(*) FROM workout_sample")[0])
+        assertEquals(661L, one(db, "SELECT count(*) FROM workout_sample")[0])
         assertEquals(listOf<Any?>(1.0, 141L, 10.9, 330L, 170L), one(db, "SELECT distance_km, hr_bpm, speed_kmh, pace_sec_per_km, cadence_spm FROM workout_sample WHERE t_sec = 330"))
     }
 
@@ -97,6 +97,127 @@ class LoaderTest {
         val t = db.query("SELECT km, split_km, pace_sec_per_km FROM workout_km ORDER BY km")
         assertEquals(5, t.rows.size)
         t.rows.forEach { assertEquals(1.0, it[1]); assertEquals(330L, it[2]) }
+    }
+
+    /** A night run that starts at 02:22:10, with the watch paused for half an hour after 20 minutes of running. */
+    private fun pausedDetail(start: java.time.LocalDateTime): JSONObject {
+        val keys = listOf("directTimestamp", "sumDuration", "sumDistance", "directHeartRate", "directSpeed")
+        val desc = org.json.JSONArray(keys.mapIndexed { i, k -> JSONObject().put("metricsIndex", i).put("key", k) })
+        val t0 = start.minusHours(1).toEpochSecond(java.time.ZoneOffset.UTC) * 1000 // GMT is one hour behind Rome in winter
+        val rows = org.json.JSONArray()
+        for (t in 0..4200 step 10) {
+            val pause = if (t > 1200) 1800 else 0
+            rows.put(JSONObject().put("metrics", org.json.JSONArray(listOf(t0 + (t + pause) * 1000L, t.toDouble(), t * 3.0, 150.0 + t / 420.0, 3.0))))
+        }
+        return JSONObject().put("details", JSONObject().put("metricDescriptors", desc).put("activityDetailMetrics", rows))
+    }
+
+    @Test fun `samples keep the real clock, so a pause does not shift the times after it`() {
+        val start = day.atTime(2, 22, 10)
+        val run = Fixtures.run(7, start, km = 12.6, movingSec = 4200.0).put("startTimeLocal", "$day 02:22:10").put("startTimeGMT", "$day 01:22:10").put("elapsedDuration", 6000.0)
+        // The packed form (what the phone keeps) must carry the clock too.
+        listOf(pausedDetail(start), GarminDetail.pack(pausedDetail(start))).forEach { d ->
+            val db = Fixtures.db(Raw(garminActivities = listOf(run), garminDetails = mapOf("7" to d)))
+            assertEquals(listOf<Any?>(0L, "$day 02:22:10"), one(db, "SELECT elapsed_sec, clock_local FROM workout_sample WHERE t_sec = 0"))
+            assertEquals(listOf<Any?>(1200L, "$day 02:42:10"), one(db, "SELECT elapsed_sec, clock_local FROM workout_sample WHERE t_sec = 1200"))
+            // After the pause the stopwatch says 20:10, the real clock 50:10 after the start.
+            assertEquals(listOf<Any?>(3010L, "$day 03:12:20"), one(db, "SELECT elapsed_sec, clock_local FROM workout_sample WHERE t_sec = 1210"))
+            // "From 3 to 4 am": the stopwatch alone would end the run at 03:32; the clock says it went on to 04:02.
+            val hour = one(db, "SELECT min(t_sec), max(t_sec), count(*) FROM workout_sample WHERE time(clock_local) >= '03:00:00' AND time(clock_local) < '04:00:00'")
+            assertEquals(listOf<Any?>(1210L, 4060L, 286L), hour)
+            assertEquals("$day 04:02:10", one(db, "SELECT max(clock_local) FROM workout_sample")[0])
+            // The pause can be found as a jump of the real clock over the stopwatch.
+            val jump = one(db, "SELECT t_sec, gap FROM (SELECT t_sec, (elapsed_sec - LAG(elapsed_sec) OVER (ORDER BY t_sec)) - (t_sec - LAG(t_sec) OVER (ORDER BY t_sec)) AS gap FROM workout_sample) WHERE gap >= 30")
+            assertEquals(listOf<Any?>(1210L, 1800L), jump)
+        }
+    }
+
+    @Test fun `old detail without a clock has empty clock times, not wrong ones`() {
+        // The form Polso kept before: every sample as its own named values, and no clock.
+        val rows = GarminDetail.samples(Fixtures.detail()).map { r -> JSONObject().also { o -> r.forEach { (k, v) -> if (v != null && k != "epoch_sec") o.put(k, v) } } }
+        val old = JSONObject().put("packed_km", GarminDetail.pack(Fixtures.detail()).getJSONArray("packed_km")).put("packed_samples", org.json.JSONArray(rows))
+        val db = Fixtures.db(Raw(garminActivities = listOf(Fixtures.run(7, day.atTime(18, 15))), garminDetails = mapOf("7" to old)))
+        assertEquals(listOf<Any?>(661L, 0L, 0L), one(db, "SELECT count(*), count(elapsed_sec), count(clock_local) FROM workout_sample"))
+    }
+
+    @Test fun `run detail stays in the database between loads and is only read again when it changes`() {
+        val runs = listOf(Fixtures.run(7, day.atTime(18, 15)), Fixtures.run(8, day.plusDays(1).atTime(18, 15)))
+        val db = Fixtures.db(Raw(garminActivities = runs, garminDetails = mapOf("7" to Fixtures.detail(), "8" to Fixtures.detail(km = 5))))
+        fun counts() = db.query("SELECT w.garmin_id, w.has_km, w.has_samples, (SELECT count(*) FROM workout_km k WHERE k.workout_id = w.id), (SELECT count(*) FROM workout_sample s WHERE s.workout_id = w.id), w.hr_drift_pct IS NOT NULL FROM workout w ORDER BY w.id").rows
+        val first = counts()
+        assertEquals(listOf<Any?>("7", 1L, 1L, 10L, 661L, 1L), first[0]); assertEquals(listOf<Any?>("8", 1L, 1L, 5L, 331L, 0L), first[1])
+        // The phone's way: the records come again without any detail, and what was read before is still there.
+        Loader.load(db, Raw(garminActivities = runs), Fixtures.zone, Fixtures.today)
+        assertEquals(first, counts())
+        // A new run earlier in time moves the ids along; the detail follows its own run.
+        Loader.load(db, Raw(garminActivities = runs + Fixtures.run(6, day.minusDays(1).atTime(18, 15))), Fixtures.zone, Fixtures.today)
+        assertEquals(listOf<Any?>("6", 0L, 0L, 0L, 0L, 0L), counts()[0]); assertEquals(first, counts().drop(1))
+        // One run's detail changes: only that run's rows are replaced. One run goes: its rows go.
+        db.tx { Loader.detail(db, "8", Fixtures.detail(km = 3), "new", null); Loader.dropDetail(db, "7") }
+        Loader.load(db, Raw(garminActivities = runs), Fixtures.zone, Fixtures.today)
+        assertEquals(listOf<Any?>("7", 0L, 0L, 0L, 0L, 0L), counts()[0]); assertEquals(3L, counts()[1][3])
+        assertEquals(mapOf("8" to "new"), Loader.detailStamps(db))
+    }
+
+    /** Writes a small FIT file the way a watch does: definitions, then messages, lowest byte first. */
+    private class FitWriter {
+        val out = java.io.ByteArrayOutputStream()
+        fun define(local: Int, global: Int, vararg fields: Pair<Int, Int>) {
+            out.write(0x40 or local); out.write(0); out.write(0); out.write(global and 0xFF); out.write(global shr 8); out.write(fields.size)
+            fields.forEach { (num, size) -> out.write(num); out.write(size); out.write(if (size == 1) 2 else if (size == 2) 0x84 else 0x86) }
+        }
+        fun message(local: Int, vararg values: Pair<Long, Int>) {
+            out.write(local)
+            values.forEach { (v, size) -> for (i in 0 until size) out.write(((v shr (8 * i)) and 0xFF).toInt()) }
+        }
+        fun file(): ByteArray {
+            val data = out.toByteArray(); val n = data.size
+            val head = byteArrayOf(14, 0x20, 0, 0, (n and 0xFF).toByte(), ((n shr 8) and 0xFF).toByte(), ((n shr 16) and 0xFF).toByte(), 0, '.'.code.toByte(), 'F'.code.toByte(), 'I'.code.toByte(), 'T'.code.toByte(), 0, 0)
+            return head + data + byteArrayOf(0, 0)
+        }
+    }
+
+    @Test fun `a FIT file gives one sample a second, with the stopwatch standing still in a pause`() {
+        val w = FitWriter()
+        val t0 = 1_100_000_000L // FIT time: seconds since the end of 1989
+        w.define(0, 21, 253 to 4, 0 to 1, 1 to 1)                                   // events: time, event, type
+        w.define(1, 20, 253 to 4, 0 to 4, 1 to 4, 5 to 4, 3 to 1, 4 to 1, 73 to 4, 78 to 4, 7 to 2) // records: time, lat, long, distance, hr, cadence, speed, height, power
+        w.define(2, 49, 0 to 2)                                                     // some other message, to be stepped over
+        w.message(0, t0 to 4, 0L to 1, 0L to 1)                                     // stopwatch started
+        fun record(t: Long, metres: Long, hr: Long) = w.message(1, t0 + t to 4, 523_000_000L to 4, 87_000_000L to 4, metres * 100 to 4, hr to 1, 85L to 1, 3000L to 4, (120 + 500) * 5L to 4, 0xFFFFL to 2)
+        for (t in 0L..600) { record(t, t * 3, 150); if (t == 300L) w.message(2, 7L to 2) }
+        w.message(0, t0 + 600 to 4, 0L to 1, 4L to 1)                               // stopped
+        w.message(0, t0 + 2400 to 4, 0L to 1, 0L to 1)                              // started again half an hour later
+        for (t in 2401L..3000) record(t, 1800 + (t - 2400) * 3, 0xFF)
+        w.message(0, t0 + 3000 to 4, 0L to 1, 4L to 1)
+        val r = Fit.read(w.file())
+        assertEquals(1201, r.samples.size); assertEquals(1200, r.timerSec); assertEquals(2, r.pauses)
+        val first = r.samples.first(); val after = r.samples[601]; val last = r.samples.last()
+        assertEquals(mapOf<String, Any?>("t_sec" to 0, "epoch_sec" to t0 + 631065600L, "distance_km" to 0.0, "hr_bpm" to 150, "speed_kmh" to 10.8,
+            "pace_sec_per_km" to 333, "altitude_m" to 120.0, "cadence_spm" to 170, "power_w" to null), first)
+        // The first point after the pause: one second on the stopwatch, half an hour on the clock. No heart rate there.
+        assertEquals(601, after["t_sec"]); assertEquals(t0 + 2401 + 631065600L, after["epoch_sec"]); assertNull(after["hr_bpm"])
+        assertEquals(1200, last["t_sec"]); assertEquals(3.6, last["distance_km"])
+        // Where you ran is not read at all.
+        assertTrue(r.samples.none { s -> s.keys.any { "lat" in it || "long" in it } })
+
+        // In the database: packed as the phone keeps it, then asked about by the clock.
+        val start = java.time.Instant.ofEpochSecond(t0 + 631065600L)
+        val at = java.time.LocalDateTime.ofInstant(start, java.time.ZoneOffset.ofHours(1))
+        val run = Fixtures.run(7, at, km = 3.6, movingSec = 1200.0).put("startTimeLocal", at.toString().replace('T', ' ')).put("startTimeGMT", at.minusHours(1).toString().replace('T', ' '))
+        val packed = GarminDetail.pack(GarminDetail.kmFromSamples(r.samples), r.samples, GarminDetail.PACK_VERSION)
+        val db = Fixtures.db(Raw(garminActivities = listOf(run), garminDetails = mapOf("7" to JSONObject(packed.toString()))))
+        assertEquals(listOf<Any?>(1201L, 3000L, 1200L), one(db, "SELECT count(*), max(elapsed_sec), max(t_sec) FROM workout_sample"))
+        assertEquals(listOf<Any?>(601L, 2401L), one(db, "SELECT t_sec, elapsed_sec FROM workout_sample WHERE elapsed_sec > 600 ORDER BY elapsed_sec LIMIT 1"))
+        assertEquals(listOf<Any?>(4L, 333L), one(db, "SELECT count(*), min(pace_sec_per_km) FROM workout_km"))
+    }
+
+    @Test fun `a damaged FIT file gives what could be read, not an error`() {
+        assertTrue(Fit.read(ByteArray(0)).samples.isEmpty()); assertTrue(Fit.read("not a fit file at all".toByteArray()).samples.isEmpty())
+        val w = FitWriter(); w.define(1, 20, 253 to 4, 3 to 1); for (t in 0L..9) w.message(1, 1_100_000_000L + t to 4, 150L to 1)
+        val whole = w.file()
+        assertEquals(10, Fit.read(whole).samples.size)
+        assertEquals(8, Fit.read(whole.copyOf(whole.size - 12)).samples.size)
     }
 
     @Test fun `odd garmin detail gives nothing rather than failing`() {

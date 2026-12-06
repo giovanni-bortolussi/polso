@@ -36,6 +36,12 @@ class WidgetPreviewActivity : ComponentActivity() {
         val view = host.createView(this, id, info)
         fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics).toInt()
         val w = intent.getIntExtra("w", 360); val h = intent.getIntExtra("h", 190)
+        // Tell the widget its size, as a launcher does; without this it draws for its smallest size.
+        manager.updateAppWidgetOptions(id, Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, w); putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, w)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, h); putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, h)
+            if (android.os.Build.VERSION.SDK_INT >= 31) putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, arrayListOf(android.util.SizeF(w.toFloat(), h.toFloat())))
+        })
         frame.addView(view, FrameLayout.LayoutParams(dp(w.toFloat()), dp(h.toFloat())).apply { leftMargin = dp(16f); topMargin = dp(160f) })
         lifecycleScope.launch {
             if (intent.getBooleanExtra("demo", false)) WidgetData.refresh(this@WidgetPreviewActivity, Demo.days(today), today, force = true)

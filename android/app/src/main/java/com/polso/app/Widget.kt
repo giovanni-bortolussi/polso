@@ -254,7 +254,7 @@ class PolsoWidget : GlanceAppWidget() {
         val oneRow = size.height < MEDIUM.height
         Box(
             GlanceModifier.fillMaxSize().appWidgetBackground().background(c.widgetBackground).cornerRadius(android.R.dimen.system_app_widget_background_radius)
-                .padding(horizontal = 16.dp, vertical = if (oneRow) 8.dp else 14.dp)
+                .padding(horizontal = 16.dp, vertical = if (oneRow) (if (size.height < 60.dp) 4.dp else 8.dp) else 14.dp)
                 .clickable(actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>("tab") to "SCHEDULE"))),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -275,7 +275,8 @@ class PolsoWidget : GlanceAppWidget() {
         val chips = s?.chips.orEmpty().take(if (tall) (perRow * 2).coerceAtMost(4) else perRow)
         val cols = if (tall && chips.size > perRow || tall && chips.size == 4) 2 else chips.size.coerceAtLeast(1)
         Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Text(today?.let { "$it%" } ?: "–", maxLines = 1, style = TextStyle(color = ink(today), fontSize = 24.sp, fontWeight = FontWeight.Bold))
+            // A very flat widget (about 56 dp) has room for a 20 sp number, not 24.
+            Text(today?.let { "$it%" } ?: "–", maxLines = 1, style = TextStyle(color = ink(today), fontSize = if (size.height < 60.dp) 20.sp else 24.sp, fontWeight = FontWeight.Bold))
             Spacer(GlanceModifier.width(10.dp))
             Bars(s, GlanceModifier.width(70.dp), maxBar = if (tall) 34f else 22f, initials = false)
             Spacer(GlanceModifier.width(14.dp))

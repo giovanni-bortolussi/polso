@@ -165,7 +165,9 @@ object Data {
         val app = c.applicationContext
         val today = LocalDate.now()
         val forDemo = override != null
+        val tOpen = android.os.SystemClock.elapsedRealtime()
         val w = WhoopStore.load(app); val g = GarminStore.load(app)
+        (android.os.SystemClock.elapsedRealtime() - tOpen).let { if (it > 20) android.util.Log.i("PolsoTime", "database: waited $it ms for the records") }
         val now = listOf(System.identityHashCode(override), System.identityHashCode(w), System.identityHashCode(g), GarminDetailStore.version, WeatherStore.version,
             Facts.all(app).joinToString("|") { it.text + it.group }.hashCode(), today).joinToString("/")
         var have = sql
@@ -175,8 +177,13 @@ object Data {
         // Writing is switched on only while Polso itself refills the tables, and off again before anyone reads them.
         db.readOnly(false)
         try {
+            val t0 = android.os.SystemClock.elapsedRealtime()
             if (!forDemo) details(app, db)
-            Loader.load(db, raw(app), ZoneId.systemDefault(), today)
+            val t1 = android.os.SystemClock.elapsedRealtime()
+            val r = raw(app)
+            val t2 = android.os.SystemClock.elapsedRealtime()
+            Loader.load(db, r, ZoneId.systemDefault(), today)
+            android.util.Log.i("PolsoTime", "database: run detail ${t1 - t0} ms, records ${t2 - t1} ms, tables ${android.os.SystemClock.elapsedRealtime() - t2} ms")
             stamp = now
         } finally {
             runCatching { db.readOnly(true) }

@@ -81,8 +81,11 @@ data class TrendView(
 object TrendMath {
     /** Every trend that has any data on this phone, for [range]. Reads the database: call it off the main thread. */
     fun all(c: android.content.Context, range: TrendRange, today: LocalDate): List<TrendView> {
+        val t0 = android.os.SystemClock.elapsedRealtime()
         val db = Data.db(c)
+        val t1 = android.os.SystemClock.elapsedRealtime()
         return TrendCatalog.all.filter { TrendCatalog.hasData(db, it) }.map { view(db, it, range, today) }
+            .also { android.util.Log.i("PolsoTime", "trends: database ready in ${t1 - t0} ms, ${it.size} trends in ${android.os.SystemClock.elapsedRealtime() - t1} ms") }
     }
 
     fun one(c: android.content.Context, id: String, range: TrendRange, today: LocalDate): TrendView? =

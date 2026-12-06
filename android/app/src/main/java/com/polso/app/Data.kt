@@ -228,6 +228,32 @@ object GarminDetailStore {
         JSONObject(text)
     }.getOrNull()
 
+    private var thinAt = -1
+    private var thinIds: Set<String> = emptySet()
+
+    /**
+     * The runs whose detail here is the thinner kind (a sample every few seconds), not the watch's own recording with one
+     * a second. Only the first few bytes of each file are looked at, and the answer is remembered until a file changes.
+     */
+    @Synchronized
+    fun thin(c: Context): Set<String> {
+        if (thinAt == version) return thinIds
+        val out = HashSet<String>()
+        dir(c).listFiles()?.forEach { f ->
+            if (!f.name.endsWith(".bin")) return@forEach
+            val v = runCatching {
+                val b = Vault.openBytes(f.readBytes()) ?: return@runCatching 0
+                val head = if (b.size > 2 && b[0] == 0x1f.toByte() && b[1] == 0x8b.toByte())
+                    java.util.zip.GZIPInputStream(b.inputStream()).use { z -> ByteArray(64).let { buf -> String(buf, 0, maxOf(z.read(buf), 0), Charsets.UTF_8) } }
+                else String(b, 0, minOf(b.size, 64), Charsets.UTF_8)
+                Regex("\"v\":(\\d+)").find(head)?.groupValues?.get(1)?.toInt() ?: 0
+            }.getOrDefault(0)
+            if (v < 3) out += f.name.removeSuffix(".bin")
+        }
+        thinIds = out; thinAt = version
+        return out
+    }
+
     @Synchronized
     fun has(c: Context, id: String) = File(dir(c), safe(id) + ".bin").exists()
 
@@ -287,8 +313,11 @@ object GarminDetailSync {
     /** Runs that still have no detail on the phone, or an old one without the clock, newest first. */
     fun waiting(c: Context): List<String> {
         val old = old(c)
+        // A run that only has the thinner detail is asked for its recording again, once a day at most.
+        val prefs = p(c); val now = System.currentTimeMillis()
+        val thin = GarminDetailStore.thin(c).filter { now - prefs.getLong("fit_try_$it", 0) > RETRY_MS }.toSet()
         return GarminStore.runs(GarminStore.load(c)).map { it.optString("activityId") }
-            .filter { it.isNotEmpty() && it != "null" && (it in old || !GarminDetailStore.has(c, it)) }
+            .filter { it.isNotEmpty() && it != "null" && (it in old || it in thin || !GarminDetailStore.has(c, it)) }
     }
 
     /**
@@ -374,14 +403,21 @@ object GarminDetailSync {
      */
     private suspend fun fit(c: Context, id: String): JSONObject? {
         val prefs = p(c)
-        if (System.currentTimeMillis() - prefs.getLong("no_fit", 0) < RETRY_MS) return null
-        val a = Garmin.file(c, fitPath(id))
+        /** Not this time: remembered for a day, with the reason in the phone's log. */
+        fun no(why: String): JSONObject? {
+            prefs.edit().putLong("fit_try_$id", System.currentTimeMillis()).apply()
+            android.util.Log.i("PolsoFit", "no recording for run $id: $why")
+            return null
+        }
+        if (System.currentTimeMillis() - prefs.getLong("no_fit", 0) < RETRY_MS) return no("Garmin said no to recordings less than a day ago")
+        val a = try { Garmin.file(c, fitPath(id)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return no(e.javaClass.simpleName + " " + (e.message ?: "")) }
         if (a.code == 429) throw Garmin.GarminError("Too many requests to Garmin right now. Try again in a minute.", 429)
-        if (a.code in listOf(400, 401, 403, 405)) { prefs.edit().putLong("no_fit", System.currentTimeMillis()).apply(); return null }
-        if (a.code !in 200..299) return null
+        if (a.code in listOf(400, 401, 403, 405)) { prefs.edit().putLong("no_fit", System.currentTimeMillis()).apply(); return no("answer ${a.code}") }
+        if (a.code !in 200..299) return no("answer ${a.code}")
         return withContext(Dispatchers.Default) {
-            val samples = unzipFit(a.bytes)?.let { com.polso.core.Fit.read(it).samples } ?: return@withContext null
-            if (samples.size < 10) null else GarminDetail.pack(GarminDetail.kmFromSamples(samples), samples, GarminDetail.PACK_VERSION)
+            val fit = unzipFit(a.bytes) ?: return@withContext no("${a.bytes.size} bytes with no FIT file inside")
+            val samples = com.polso.core.Fit.read(fit).samples
+            if (samples.size < 10) no("${fit.size} bytes, only ${samples.size} samples read") else GarminDetail.pack(GarminDetail.kmFromSamples(samples), samples, GarminDetail.PACK_VERSION)
         }
     }
 

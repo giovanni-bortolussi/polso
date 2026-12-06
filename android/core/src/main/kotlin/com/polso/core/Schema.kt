@@ -13,7 +13,7 @@ package com.polso.core
  */
 object Schema {
     /** Goes up whenever a table or view below changes shape. */
-    const val VERSION = 2
+    const val VERSION = 3
 
     val tables: List<String> = listOf(
         """CREATE TABLE day (
@@ -56,7 +56,7 @@ object Schema {
         // n counts the samples of a run from 0. t_sec is the watch's stopwatch; elapsed_sec the real seconds since the start.
         """CREATE TABLE garmin_sample (
             garmin_id TEXT NOT NULL, n INTEGER NOT NULL, t_sec INTEGER NOT NULL, elapsed_sec INTEGER,
-            distance_km REAL, hr_bpm INTEGER, speed_kmh REAL, pace_sec_per_km INTEGER, altitude_m REAL, cadence_spm INTEGER,
+            distance_km REAL, hr_bpm INTEGER, speed_kmh REAL, pace_sec_per_km INTEGER, altitude_m REAL, cadence_spm INTEGER, power_w INTEGER,
             PRIMARY KEY (garmin_id, n)
         ) WITHOUT ROWID""",
         """CREATE TABLE forecast (
@@ -78,7 +78,7 @@ object Schema {
         """CREATE VIEW workout_sample AS
             SELECT w.id AS workout_id, s.t_sec, s.elapsed_sec,
                    strftime('%Y-%m-%d %H:%M:%S', w.start_clock_sec + s.elapsed_sec, 'unixepoch') AS clock_local,
-                   s.distance_km, s.hr_bpm, s.speed_kmh, s.pace_sec_per_km, s.altitude_m, s.cadence_spm
+                   s.distance_km, s.hr_bpm, s.speed_kmh, s.pace_sec_per_km, s.altitude_m, s.cadence_spm, s.power_w
             FROM workout w JOIN garmin_sample s ON s.garmin_id = w.garmin_id""",
         // A calendar of every date from the first to the last one with data, with its Monday and month.
         """CREATE VIEW calendar AS

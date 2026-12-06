@@ -59,6 +59,7 @@ object GarminDetail {
      * Garmin describes each column in "metricDescriptors" and sends the rows in "activityDetailMetrics".
      */
     fun samples(detail: JSONObject): List<Map<String, Any?>> {
+        detail.optJSONArray("sample_rows")?.let { return unpackRows(detail.optJSONArray("sample_cols") ?: JSONArray(), it) }
         detail.optJSONArray("packed_samples")?.let { return unpack(it) }
         val d = detail.optJSONObject("details") ?: return emptyList()
         val index = HashMap<String, Int>()
@@ -132,23 +133,47 @@ object GarminDetail {
 
     /* ---------------- the small form kept on the phone ---------------- */
 
-    /** The packed form that carries the real clock. Older files (no number) are downloaded again once. */
-    const val PACK_VERSION = 2
+    /** The packed form: 2 carries the real clock, 3 comes from the watch's own recording (the FIT file). Older files are downloaded again once. */
+    const val PACK_VERSION = 3
 
-    private val wholeNumbers = setOf("km", "t_sec", "elapsed_sec", "pace_sec_per_km", "hr_avg_bpm", "hr_max_bpm", "hr_bpm", "cadence_spm", "climb_m", "descent_m")
+    private val wholeNumbers = setOf("km", "t_sec", "elapsed_sec", "pace_sec_per_km", "hr_avg_bpm", "hr_max_bpm", "hr_bpm", "cadence_spm", "climb_m", "descent_m", "power_w")
+    private val sampleCols = listOf("t_sec", "epoch_sec", "elapsed_sec", "distance_km", "hr_bpm", "speed_kmh", "pace_sec_per_km", "altitude_m", "cadence_spm", "power_w")
 
     /** Garmin's answers reduced to the km and sample rows: no positions, no fields Polso does not use. */
-    fun pack(detail: JSONObject): JSONObject {
-        fun rows(list: List<Map<String, Any?>>) = JSONArray(list.map { r -> JSONObject().also { o -> r.forEach { (k, v) -> if (v != null) o.put(k, v) } } })
-        return JSONObject().put("v", PACK_VERSION).put("packed_km", rows(km(detail))).put("packed_samples", rows(samples(detail)))
+    fun pack(detail: JSONObject): JSONObject = pack(km(detail), samples(detail), 2)
+
+    /**
+     * The km and sample rows in the small form kept on the phone. The samples go as plain rows under one list of column
+     * names, which is several times smaller than naming every value, and matters with one sample a second.
+     */
+    fun pack(km: List<Map<String, Any?>>, samples: List<Map<String, Any?>>, version: Int): JSONObject {
+        val kmRows = JSONArray(km.map { r -> JSONObject().also { o -> r.forEach { (k, v) -> if (v != null) o.put(k, v) } } })
+        val cols = sampleCols.filter { c -> samples.any { it[c] != null } }
+        val rows = JSONArray(samples.map { r -> JSONArray(cols.map { r[it] ?: JSONObject.NULL }) })
+        return JSONObject().put("v", version).put("packed_km", kmRows).put("sample_cols", JSONArray(cols)).put("sample_rows", rows)
     }
 
     /** True when a packed detail has nothing in it: Garmin answered, but with nothing Polso could read. */
-    fun isEmpty(packed: JSONObject) = (packed.optJSONArray("packed_km")?.length() ?: 0) == 0 && (packed.optJSONArray("packed_samples")?.length() ?: 0) == 0
+    fun isEmpty(packed: JSONObject) = (packed.optJSONArray("packed_km")?.length() ?: 0) == 0 && sampleCount(packed) == 0
+
+    /** How many samples a packed detail holds. */
+    fun sampleCount(packed: JSONObject) = packed.optJSONArray("sample_rows")?.length() ?: packed.optJSONArray("packed_samples")?.length() ?: 0
+
+    private fun value(k: String, v: Any?): Any? = if (v is Number) (if (k == "epoch_sec") v.toLong() else if (k in wholeNumbers) v.toInt() else v.toDouble()) else null
 
     private fun unpack(a: JSONArray): List<Map<String, Any?>> = a.objects().map { o ->
         val m = LinkedHashMap<String, Any?>()
-        o.keys().forEach { k -> val v = o.opt(k); m[k] = if (v is Number) (if (k == "epoch_sec") v.toLong() else if (k in wholeNumbers) v.toInt() else v.toDouble()) else null }
+        o.keys().forEach { k -> m[k] = value(k, o.opt(k)) }
         m
+    }
+
+    private fun unpackRows(cols: JSONArray, rows: JSONArray): List<Map<String, Any?>> {
+        val names = (0 until cols.length()).map { cols.optString(it) }
+        return (0 until rows.length()).mapNotNull { i ->
+            val r = rows.optJSONArray(i) ?: return@mapNotNull null
+            val m = LinkedHashMap<String, Any?>()
+            names.forEachIndexed { j, k -> value(k, r.opt(j))?.let { m[k] = it } }
+            m
+        }
     }
 }

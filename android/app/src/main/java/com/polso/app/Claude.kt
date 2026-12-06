@@ -62,10 +62,22 @@ object Vault {
     }
 
     /** Encrypts text for a file of its own (bigger things than fit nicely in settings). */
-    fun seal(value: String): ByteArray {
+    fun seal(value: String): ByteArray = sealBytes(value.toByteArray(Charsets.UTF_8))
+
+    /** Encrypts bytes for a file of its own. */
+    fun sealBytes(value: ByteArray): ByteArray {
         val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
-        return c.iv + c.doFinal(value.toByteArray(Charsets.UTF_8))
+        return c.iv + c.doFinal(value)
     }
+
+    /** The bytes inside [sealBytes]'s (or [seal]'s) bytes, or null if they can't be opened on this phone. */
+    fun openBytes(bytes: ByteArray): ByteArray? = try {
+        if (bytes.size < 28) null else {
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
+            c.doFinal(bytes, 12, bytes.size - 12)
+        }
+    } catch (_: Exception) { null }
 
     /** The text inside [seal]'s bytes, or null if they can't be opened on this phone. */
     fun open(bytes: ByteArray): String? = try {

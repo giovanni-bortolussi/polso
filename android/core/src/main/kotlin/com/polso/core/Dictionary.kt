@@ -63,8 +63,8 @@ VIEW run: the rows of workout with type = 'run', main columns only. Use it for r
 TABLE workout_km: one row per km (lap) of a workout. Source: Garmin. Only where workout.has_km = 1.
 - workout_id, km (1, 2, 3 ...), split_km (length of this part; the last one is usually shorter), pace_sec_per_km, hr_avg_bpm, hr_max_bpm, cadence_spm, climb_m, descent_m.
 
-TABLE workout_sample: points along a workout, every few seconds. Source: Garmin. Only where workout.has_samples = 1.
-- workout_id, t_sec, elapsed_sec, clock_local, distance_km (so far), hr_bpm, speed_kmh, pace_sec_per_km, altitude_m, cadence_spm.
+TABLE workout_sample: points along a workout, one every second where the watch's own recording was downloaded, else one every few seconds. Source: Garmin. Only where workout.has_samples = 1.
+- workout_id, t_sec, elapsed_sec, clock_local, distance_km (so far), hr_bpm, speed_kmh, pace_sec_per_km, altitude_m, cadence_spm, power_w (running power, where the watch measures it).
 - Two clocks, never mix them up:
   t_sec is the watch's STOPWATCH. It stands still while the person is stopped (paused watch, traffic light, a break), so it runs up to about workout.moving_min, not elapsed_min.
   elapsed_sec is the REAL seconds since the start, pauses included, and clock_local ('YYYY-MM-DD HH:MM:SS') is the real time on the clock at that point.
@@ -73,7 +73,7 @@ TABLE workout_sample: points along a workout, every few seconds. Source: Garmin.
 - A pause shows as a jump: elapsed_sec moves on much more than t_sec between two rows next to each other. To list pauses, compare each row with the one before (LAG) and keep jumps of 30 seconds or more.
 - For effort over the run (5-minute blocks, first half against second half) group by t_sec, so pauses do not dilute the blocks.
 - elapsed_sec and clock_local are empty for a run whose detail was saved before Polso kept the clock (it is downloaded again by itself). If they are empty and workout.elapsed_min is clearly longer than moving_min, say that the clock times inside this run are not known yet: do not guess them.
-- A run has up to 2000 rows here: never select them all. Group them (for example by CAST(distance_km AS INTEGER), or by t_sec / 300 for 5-minute blocks), or use the chart tool, which thins them by itself.
+- A run has thousands of rows here (an hour is about 3600): never select them all. Group them (for example by CAST(distance_km AS INTEGER), or by t_sec / 300 for 5-minute blocks), or use the chart tool, which thins them by itself.
 
 VIEW week: one row per week (week_start is its Monday). VIEW month: one row per month ('YYYY-MM').
 - days, workouts, runs, run_km, longest_run_km, run_min, run_pace_sec_per_km, run_hr_avg_bpm, hard_min (minutes in zones 4-5, all workouts),

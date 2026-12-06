@@ -203,7 +203,7 @@ data class Coverage(val source: String, val what: String, val first: String?, va
 
 /**
  * One small encrypted file per run, holding only the km and sample rows Polso uses ([GarminDetail.pack]):
- * no positions, nothing else Garmin sent.
+ * no positions, nothing else Garmin sent. The watch's own recording (the FIT file) is read and then let go, never kept.
  */
 object GarminDetailStore {
     private const val DIR = "garmin_detail"
@@ -221,7 +221,12 @@ object GarminDetailStore {
 
     /** One run's detail, or null when it is not here or cannot be read. */
     @Synchronized
-    fun read(c: Context, id: String): JSONObject? = runCatching { Vault.open(File(dir(c), safe(id) + ".bin").readBytes())?.let { JSONObject(it) } }.getOrNull()
+    fun read(c: Context, id: String): JSONObject? = runCatching {
+        val b = Vault.openBytes(File(dir(c), safe(id) + ".bin").readBytes()) ?: return@runCatching null
+        // Squeezed (gzip) since Polso keeps one sample a second; plain text in files saved before that.
+        val text = if (b.size > 2 && b[0] == 0x1f.toByte() && b[1] == 0x8b.toByte()) java.util.zip.GZIPInputStream(b.inputStream()).use { it.readBytes() }.toString(Charsets.UTF_8) else b.toString(Charsets.UTF_8)
+        JSONObject(text)
+    }.getOrNull()
 
     @Synchronized
     fun has(c: Context, id: String) = File(dir(c), safe(id) + ".bin").exists()
@@ -234,7 +239,8 @@ object GarminDetailStore {
         val d = dir(c); d.mkdirs()
         val name = safe(id); if (name.isEmpty()) return
         val tmp = File(d, "$name.tmp")
-        tmp.writeBytes(Vault.seal(packed.toString()))
+        val squeezed = java.io.ByteArrayOutputStream().also { o -> java.util.zip.GZIPOutputStream(o).use { it.write(packed.toString().toByteArray(Charsets.UTF_8)) } }.toByteArray()
+        tmp.writeBytes(Vault.sealBytes(squeezed))
         tmp.renameTo(File(d, "$name.bin"))
         version++
     }
@@ -331,6 +337,7 @@ object GarminDetailSync {
      */
     private suspend fun fetch(c: Context, id: String): JSONObject {
         val prefs = p(c)
+        fit(c, id)?.let { return it }
         var refused: Garmin.GarminError? = null
         val splits = if (prefs.getBoolean("no_laps", false)) null else try { parse(Garmin.get(c, splitsPath(id))) } catch (e: Garmin.GarminError) {
             if (e.code == 429) throw e
@@ -346,41 +353,63 @@ object GarminDetailSync {
         return runCatching { if (t.startsWith("[")) org.json.JSONArray(t) else JSONObject(t) }.getOrNull()
     }
 
-    /** The addresses where Garmin might hand out the original recording (the FIT file) of a run. Garmin has not published which one a personal key may use. */
-    private fun fitPaths(id: String) = listOf(
-        "/download-service/files/activity/$id",
-        "/download-service/export/fit/activity/$id",
-        "/activity-service/activity/$id/fit",
-        "/activity-service/activity/$id/file",
-    )
+    /** Where Garmin hands out the watch's own recording of an activity: a zip with the FIT file inside. */
+    private fun fitPath(id: String) = "/download-service/files/activity/$id"
+
+    /** The FIT file inside Garmin's zip (or the bytes themselves when Garmin sends the file bare). */
+    private fun unzipFit(b: ByteArray): ByteArray? = when {
+        b.size >= 12 && String(b, 8, 4, Charsets.ISO_8859_1) == ".FIT" -> b
+        b.size >= 4 && b[0] == 'P'.code.toByte() && b[1] == 'K'.code.toByte() -> runCatching {
+            java.util.zip.ZipInputStream(b.inputStream()).use { z ->
+                generateSequence { z.nextEntry }.firstOrNull { it.name.endsWith(".fit", ignoreCase = true) }?.let { z.readBytes() }
+            }
+        }.getOrNull()
+        else -> null
+    }
 
     /**
-     * Asks Garmin for the original recording of the newest run at each address it might be, and says what came back:
-     * the answer's number, how big it is and whether it looks like a FIT file or a zip holding one. Nothing is kept.
-     * The same lines go to the phone's log (tag PolsoFit), without any of the run's data.
+     * One run's detail from the watch's own recording: a sample every second, with the real clock and the stopwatch.
+     * Null when Garmin does not give the file or nothing could be read from it: the caller then asks for the thinner
+     * detail as before. Once Garmin has said no to this address, it is asked again only the next day.
+     */
+    private suspend fun fit(c: Context, id: String): JSONObject? {
+        val prefs = p(c)
+        if (System.currentTimeMillis() - prefs.getLong("no_fit", 0) < RETRY_MS) return null
+        val a = Garmin.file(c, fitPath(id))
+        if (a.code == 429) throw Garmin.GarminError("Too many requests to Garmin right now. Try again in a minute.", 429)
+        if (a.code in listOf(400, 401, 403, 405)) { prefs.edit().putLong("no_fit", System.currentTimeMillis()).apply(); return null }
+        if (a.code !in 200..299) return null
+        return withContext(Dispatchers.Default) {
+            val samples = unzipFit(a.bytes)?.let { com.polso.core.Fit.read(it).samples } ?: return@withContext null
+            if (samples.size < 10) null else GarminDetail.pack(GarminDetail.kmFromSamples(samples), samples, GarminDetail.PACK_VERSION)
+        }
+    }
+
+    /**
+     * Reads the newest run's FIT file and compares it with what Garmin itself says about that run, in the phone's log
+     * (tag PolsoFit): how many samples, how long the stopwatch ran, how far, the average heart rate. Nothing is kept.
      */
     suspend fun fitProbe(c: Context): List<Pair<String, String>> {
-        val id = GarminStore.runs(GarminStore.load(c)).firstOrNull()?.optString("activityId")?.takeIf { it.isNotEmpty() && it != "null" } ?: return emptyList()
-        val lines = fitPaths(id).map { path ->
-            val name = path.replace(id, "{id}")
-            val said = try {
-                val a = Garmin.file(c, path, max = 5_000_000)
-                val b = a.bytes
-                val looks = when {
-                    b.size >= 12 && String(b, 8, 4, Charsets.ISO_8859_1) == ".FIT" -> "a FIT file"
-                    b.size >= 4 && b[0] == 'P'.code.toByte() && b[1] == 'K'.code.toByte() -> "a zip: " + runCatching {
-                        java.util.zip.ZipInputStream(b.inputStream()).use { z -> generateSequence { z.nextEntry }.map { it.name.substringAfterLast('.') }.toList().joinToString(",") }
-                    }.getOrDefault("unreadable")
-                    b.isEmpty() -> "nothing"
-                    else -> "something else"
-                }
-                "answer ${a.code}, ${a.type.ifEmpty { "no type" }}, ${b.size} bytes, $looks"
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { e.javaClass.simpleName + ": " + (e.message ?: "") }
-            android.util.Log.i("PolsoFit", "$name -> $said")
-            name to said
-        }
-        p(c).edit().putString("fit_probe", lines.joinToString("\n") { "${it.first} -> ${it.second}" }).apply()
-        return lines
+        val run = GarminStore.runs(GarminStore.load(c)).firstOrNull() ?: return emptyList()
+        val id = run.optString("activityId").takeIf { it.isNotEmpty() && it != "null" } ?: return emptyList()
+        val said = try {
+            val a = Garmin.file(c, fitPath(id))
+            val fit = unzipFit(a.bytes)
+            if (fit == null) "answer ${a.code}, ${a.bytes.size} bytes, no FIT file inside" else {
+                val r = com.polso.core.Fit.read(fit)
+                val s = r.samples
+                val hr = s.mapNotNull { it["hr_bpm"] as? Int }
+                val span = if (s.isEmpty()) 0 else (s.last()["epoch_sec"] as Long) - (s.first()["epoch_sec"] as Long)
+                "${fit.size} bytes, ${s.size} samples, stopwatch ${r.timerSec} s (Garmin: ${run.optDouble("duration").toInt()} s, moving ${run.optDouble("movingDuration").toInt()} s), " +
+                    "clock ${span} s (Garmin elapsed ${run.optDouble("elapsedDuration").toInt()} s), stops ${r.pauses}, " +
+                    "distance ${s.lastOrNull()?.get("distance_km")} km (Garmin ${(run.optDouble("distance") / 10).toInt() / 100.0} km), " +
+                    "heart ${if (hr.isEmpty()) "none" else hr.average().toInt().toString()} (Garmin ${run.optDouble("averageHR").toInt()}), " +
+                    "cadence ${s.mapNotNull { it["cadence_spm"] as? Int }.let { if (it.isEmpty()) "none" else it.average().toInt().toString() }}, " +
+                    "power ${s.count { it["power_w"] != null }} samples"
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { e.javaClass.simpleName + ": " + (e.message ?: "") }
+        android.util.Log.i("PolsoFit", "fit: $said")
+        return listOf("FIT file" to said)
     }
 
     /** Asks Garmin for the newest run's detail and says in words what came back. For the test button on Settings › Garmin. */
@@ -392,16 +421,13 @@ object GarminDetailSync {
         try { splits = parse(Garmin.get(c, splitsPath(id))); lines += "Laps" to "Garmin answered." } catch (e: Exception) { lines += "Laps" to "${e.message ?: "No answer."} That is fine: Polso works the km splits out from the samples." }
         try { details = parse(Garmin.get(c, detailsPath(id))); lines += "Samples" to "Garmin answered." } catch (e: Exception) { lines += "Samples" to (e.message ?: "No answer.") }
         val packed = runCatching { GarminDetail.pack(JSONObject().put("splits", splits ?: JSONObject.NULL).put("details", details ?: JSONObject.NULL)) }.getOrNull()
-        val km = packed?.optJSONArray("packed_km")?.length() ?: 0; val samples = packed?.optJSONArray("packed_samples")?.length() ?: 0
+        val km = packed?.optJSONArray("packed_km")?.length() ?: 0; val samples = packed?.let { GarminDetail.sampleCount(it) } ?: 0
         val worked = if (km == 0 && packed != null) GarminDetail.kmFromSamples(GarminDetail.samples(packed)).size else 0
         lines += "Polso could read" to (if (worked > 0) "$samples samples from your newest run, and worked out $worked km splits from them." else "$km km splits and $samples samples from your newest run.")
-        val clock = packed?.optJSONArray("packed_samples")?.let { a -> (0 until a.length()).count { a.optJSONObject(it)?.has("epoch_sec") == true } } ?: 0
-        if (samples > 0) lines += "Real clock" to (if (clock > 0) "Garmin sent the time on the clock for $clock of $samples samples." else "Garmin sent no clock time with the samples.")
-        android.util.Log.i("PolsoFit", "details: $samples samples, $clock with clock, $km km")
         runCatching { fitProbe(c) }
         if (packed != null && !GarminDetail.isEmpty(packed)) {
-            withContext(Dispatchers.IO) { GarminDetailStore.put(c, id, packed) }
-            renewed(c, id)
+            // Kept only when this run has no detail yet: what is there may be the fuller one from the watch's recording.
+            if (!GarminDetailStore.has(c, id)) withContext(Dispatchers.IO) { GarminDetailStore.put(c, id, packed) }
             p(c).edit().remove("refused_all").remove("note").apply()
         }
         return lines

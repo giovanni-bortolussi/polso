@@ -88,7 +88,9 @@ Everything stays on your phone, and nothing is sent anywhere unless the coach is
 ## Your data stays yours
 
 - **Everything stays on your phone.** Polso has no server and no account to create.
-- **Everything is encrypted.** Notes, chats and your API key are protected by the phone's safe (Android Keystore).
+- **Everything is encrypted.** Notes, chats, your API key and the records from WHOOP and Garmin are protected by the
+  phone's safe (Android Keystore). The tables built from them, which make the app quick, sit in Polso's private storage:
+  the phone encrypts it, other apps cannot read it, and it is left out of backups.
 - **Nothing leaves without you.** Data leaves the phone only for the coach: when you ask something, and for the
   morning note if you leave it on (Settings → Morning note). The coach gets a summary, plus only the rows it asks for.
   Settings → Privacy shows what the AI sees, what it looked up and your recent requests.

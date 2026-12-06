@@ -4,7 +4,7 @@ Kotlin + Jetpack Compose, minSdk 29. Reads from WHOOP's API and Garmin's Persona
 
 - `app/src/main/java/com/polso/app/`: the app (Coach day by day, Settings, widget).
 - `core/`: the data layer, plain Kotlin with its own tests (`gradle -p android/core test`, no phone needed). Three floors:
-  the raw WHOOP and Garmin records (encrypted on the phone), the clean tables built from them (`Schema`, `Loader`),
+  the raw WHOOP and Garmin records (encrypted on the phone), the clean tables built from them (`Schema`, `Loader`; a SQLite file in the app's private storage, where each run's detail is added once and kept),
   and what Claude is told about them (`Dictionary`, `Summary`). `Agent` lets Claude run read-only queries (`Query`) and
   draw charts (`Chart`) before it answers. The app compiles these same files as part of itself.
 - Coach AI: Claude through the user's own key (kept in the Android Keystore).

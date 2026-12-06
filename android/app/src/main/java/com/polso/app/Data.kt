@@ -30,8 +30,9 @@ import kotlin.concurrent.schedule
 /* ---------------- the phone's SQLite, as the data layer sees it ---------------- */
 
 /**
- * Android's SQLite behind the small [Sql] door the data layer uses. The database lives in memory only:
- * it is rebuilt from the encrypted WHOOP and Garmin records, so nothing readable is ever written to disk.
+ * Android's SQLite behind the small [Sql] door the data layer uses. The database is a file in Polso's own private
+ * storage, which other apps cannot read, which the phone encrypts, and which is left out of every backup and transfer.
+ * It only holds what can be built again from the WHOOP and Garmin records.
  */
 class AndroidSql(private val db: SQLiteDatabase) : Sql {
     override fun exec(sql: String, args: List<Any?>) {
@@ -93,6 +94,8 @@ class AndroidSql(private val db: SQLiteDatabase) : Sql {
      */
     fun readOnly(on: Boolean) = db.execSQL("PRAGMA query_only = " + if (on) "1" else "0")
 
+    fun close() = runCatching { db.close() }
+
     companion object {
         const val TIMEOUT_MS = 5000L
         /** One shared clock for stopping slow queries, instead of a new thread for every query. */
@@ -103,39 +106,76 @@ class AndroidSql(private val db: SQLiteDatabase) : Sql {
 /* ---------------- the clean tables, built from what WHOOP and Garmin sent ---------------- */
 
 /**
- * The database the coach reads. Built in memory from the raw records the first time it is needed,
- * and again whenever those records, the coach's notebook, the goal or the date change.
+ * The database the coach and the Trends read. It is kept on the phone between openings of the app, so opening it is quick.
+ * The small tables are refilled whenever the raw records, the coach's notebook, the goal or the date change;
+ * the detail of each run is read once, when it arrives, and then stays.
  */
 object Data {
     /** Sample records for demo mode (screenshots and tests on an emulator): used instead of the phone's own. */
     @Volatile var override: Raw? = null
 
+    private const val FILE = "polso-data.db"
     private var sql: AndroidSql? = null
+    private var demo = false
     private var stamp: String? = null
 
-    /** The raw records on this phone, with the coach's notebook and the goal as notes. */
+    /** The raw records on this phone, with the coach's notebook and the goal as notes. The detail of each run is not in here: [details] brings it in. */
     fun raw(c: Context): Raw {
         override?.let { return it }
         val w = WhoopStore.load(c)
         val notes = Facts.all(c).map { Triple(it.added?.toLocalDate() ?: it.chatDay, if (MemoryGroups.of(it) == MemoryGroup.GOALS) "goal" else "about the person", it.text) }
-        return Raw(w.sleeps, w.recoveries, w.cycles, w.workouts, GarminStore.load(c), GarminDetailStore.all(c), notes,
+        return Raw(w.sleeps, w.recoveries, w.cycles, w.workouts, GarminStore.load(c), emptyMap(), notes,
             runWeather = WeatherStore.runs(c), nights = WeatherStore.nights(c), forecast = WeatherStore.forecast(c), whoopBody = w.body)
     }
 
-    /** The database, up to date. Call it off the main thread: the first build reads and sorts every record since January 2025. */
+    /** Opens the file, or starts it again from nothing when it is from an older Polso or cannot be read. Demo mode gets its own, in memory. */
+    private fun open(app: Context, forDemo: Boolean): AndroidSql {
+        if (forDemo) return AndroidSql(SQLiteDatabase.create(null)).also { Schema.create(it) }
+        val file = File(app.noBackupFilesDir, FILE)
+        fun fresh(): AndroidSql {
+            SQLiteDatabase.deleteDatabase(file)
+            val d = SQLiteDatabase.openOrCreateDatabase(file, null)
+            return AndroidSql(d).also { s -> s.tx { Schema.create(s) }; d.version = Schema.VERSION }
+        }
+        if (!file.exists()) return fresh()
+        return runCatching {
+            val d = SQLiteDatabase.openOrCreateDatabase(file, null)
+            if (d.version != Schema.VERSION) { d.close(); null } else AndroidSql(d)
+        }.getOrNull() ?: fresh()
+    }
+
+    /** Brings in the detail of runs that arrived or changed since last time, and takes out those that are gone. Only those files are opened. */
+    private fun details(app: Context, db: AndroidSql) {
+        val files = GarminDetailStore.stamps(app)
+        val have = Loader.detailStamps(db)
+        val todo = files.filter { (id, st) -> have[id] != st }
+        val gone = have.keys - files.keys
+        if (todo.isEmpty() && gone.isEmpty()) return
+        val starts = GarminStore.load(app).associate { it.optString("activityId") to Loader.garminStart(it) }
+        // In steps, so a first fill of hundreds of runs does not hold one huge transaction, and keeps what it did if the app is closed half way.
+        todo.entries.chunked(20).forEach { part ->
+            db.tx { part.forEach { (id, st) -> GarminDetailStore.read(app, id)?.let { Loader.detail(db, id, it, st, starts[id]) } } }
+        }
+        if (gone.isNotEmpty()) db.tx { gone.forEach { Loader.dropDetail(db, it) } }
+    }
+
+    /** The database, up to date. Call it off the main thread: the very first time it reads the detail of every run. */
     @Synchronized
     fun db(c: Context): Sql {
         val app = c.applicationContext
         val today = LocalDate.now()
+        val forDemo = override != null
         val w = WhoopStore.load(app); val g = GarminStore.load(app)
         val now = listOf(System.identityHashCode(override), System.identityHashCode(w), System.identityHashCode(g), GarminDetailStore.version, WeatherStore.version,
             Facts.all(app).joinToString("|") { it.text + it.group }.hashCode(), today).joinToString("/")
-        val have = sql
+        var have = sql
+        if (have != null && demo != forDemo) { have.close(); have = null; sql = null; stamp = null }
         if (have != null && stamp == now) return have
-        val db = have ?: AndroidSql(SQLiteDatabase.create(null)).also { Schema.create(it); sql = it }
+        val db = have ?: open(app, forDemo).also { sql = it; demo = forDemo }
         // Writing is switched on only while Polso itself refills the tables, and off again before anyone reads them.
         db.readOnly(false)
         try {
+            if (!forDemo) details(app, db)
             Loader.load(db, raw(app), ZoneId.systemDefault(), today)
             stamp = now
         } finally {
@@ -160,24 +200,21 @@ data class Coverage(val source: String, val what: String, val first: String?, va
  */
 object GarminDetailStore {
     private const val DIR = "garmin_detail"
-    /** Goes up on every change, so the database knows to rebuild. */
+    /** Goes up on every change, so the database knows to look again. */
     @Volatile var version = 0
         private set
-    private var cache: MutableMap<String, JSONObject>? = null
 
     private fun dir(c: Context) = File(c.filesDir, DIR)
     private fun safe(id: String) = id.filter { it.isLetterOrDigit() }
 
+    /** Every run that has its detail here, with a stamp that changes when its file does. No file is opened. */
     @Synchronized
-    fun all(c: Context): Map<String, JSONObject> {
-        cache?.let { return HashMap(it) }
-        val m = HashMap<String, JSONObject>()
-        dir(c).listFiles()?.forEach { f ->
-            if (f.name.endsWith(".bin")) runCatching { Vault.open(f.readBytes())?.let { m[f.name.removeSuffix(".bin")] = JSONObject(it) } }
-        }
-        cache = m
-        return HashMap(m)
-    }
+    fun stamps(c: Context): Map<String, String> = dir(c).listFiles()?.filter { it.name.endsWith(".bin") }
+        ?.associate { it.name.removeSuffix(".bin") to "${it.lastModified()}:${it.length()}" } ?: emptyMap()
+
+    /** One run's detail, or null when it is not here or cannot be read. */
+    @Synchronized
+    fun read(c: Context, id: String): JSONObject? = runCatching { Vault.open(File(dir(c), safe(id) + ".bin").readBytes())?.let { JSONObject(it) } }.getOrNull()
 
     @Synchronized
     fun has(c: Context, id: String) = File(dir(c), safe(id) + ".bin").exists()
@@ -192,12 +229,11 @@ object GarminDetailStore {
         val tmp = File(d, "$name.tmp")
         tmp.writeBytes(Vault.seal(packed.toString()))
         tmp.renameTo(File(d, "$name.bin"))
-        cache?.put(name, packed)
         version++
     }
 
     @Synchronized
-    fun clear(c: Context) { dir(c).deleteRecursively(); cache = null; version++ }
+    fun clear(c: Context) { dir(c).deleteRecursively(); version++ }
 }
 
 /**
@@ -219,9 +255,28 @@ object GarminDetailSync {
     private fun splitsPath(id: String) = "/activity-service/activity/$id/splits"
     private fun detailsPath(id: String) = "/activity-service/activity/$id/details?maxChartSize=2000&maxPolylineSize=0"
 
-    /** Runs that still have no detail on the phone, newest first. */
-    fun waiting(c: Context): List<String> = GarminStore.runs(GarminStore.load(c)).map { it.optString("activityId") }
-        .filter { it.isNotEmpty() && it != "null" && !GarminDetailStore.has(c, it) }
+    /**
+     * Runs whose detail was saved before Polso kept the real clock of each sample: they are downloaded once more.
+     * The list is made the first time this version runs (every run that has detail then) and shrinks as each one is saved again.
+     */
+    private fun old(c: Context): Set<String> {
+        val prefs = p(c)
+        prefs.getStringSet("old_v${GarminDetail.PACK_VERSION}", null)?.let { return it }
+        val all = GarminDetailStore.stamps(c).keys
+        prefs.edit().putStringSet("old_v${GarminDetail.PACK_VERSION}", all).apply()
+        return all
+    }
+    private fun renewed(c: Context, id: String) {
+        val left = old(c) - id
+        p(c).edit().putStringSet("old_v${GarminDetail.PACK_VERSION}", left).apply()
+    }
+
+    /** Runs that still have no detail on the phone, or an old one without the clock, newest first. */
+    fun waiting(c: Context): List<String> {
+        val old = old(c)
+        return GarminStore.runs(GarminStore.load(c)).map { it.optString("activityId") }
+            .filter { it.isNotEmpty() && it != "null" && (it in old || !GarminDetailStore.has(c, it)) }
+    }
 
     /**
      * Fetches the detail of every run that has none yet, newest first, with a short pause between runs so Garmin is not flooded.
@@ -238,8 +293,9 @@ object GarminDetailSync {
         for (id in todo) {
             try {
                 val packed = fetch(c, id)
-                if (GarminDetail.isEmpty(packed)) { prefs.edit().putLong("try_$id", now).putString("note", "Garmin answered, but with nothing Polso could read for the last run it asked about.").apply(); continue }
+                if (GarminDetail.isEmpty(packed)) { renewed(c, id); prefs.edit().putLong("try_$id", now).putString("note", "Garmin answered, but with nothing Polso could read for the last run it asked about.").apply(); continue }
                 withContext(Dispatchers.IO) { GarminDetailStore.put(c, id, packed) }
+                renewed(c, id)
                 saved++
                 prefs.edit().putString("note", "Downloading: ${todo.size - todo.indexOf(id) - 1} runs to go.").apply()
                 kotlinx.coroutines.delay(400)
@@ -283,6 +339,43 @@ object GarminDetailSync {
         return runCatching { if (t.startsWith("[")) org.json.JSONArray(t) else JSONObject(t) }.getOrNull()
     }
 
+    /** The addresses where Garmin might hand out the original recording (the FIT file) of a run. Garmin has not published which one a personal key may use. */
+    private fun fitPaths(id: String) = listOf(
+        "/download-service/files/activity/$id",
+        "/download-service/export/fit/activity/$id",
+        "/activity-service/activity/$id/fit",
+        "/activity-service/activity/$id/file",
+    )
+
+    /**
+     * Asks Garmin for the original recording of the newest run at each address it might be, and says what came back:
+     * the answer's number, how big it is and whether it looks like a FIT file or a zip holding one. Nothing is kept.
+     * The same lines go to the phone's log (tag PolsoFit), without any of the run's data.
+     */
+    suspend fun fitProbe(c: Context): List<Pair<String, String>> {
+        val id = GarminStore.runs(GarminStore.load(c)).firstOrNull()?.optString("activityId")?.takeIf { it.isNotEmpty() && it != "null" } ?: return emptyList()
+        val lines = fitPaths(id).map { path ->
+            val name = path.replace(id, "{id}")
+            val said = try {
+                val a = Garmin.file(c, path, max = 5_000_000)
+                val b = a.bytes
+                val looks = when {
+                    b.size >= 12 && String(b, 8, 4, Charsets.ISO_8859_1) == ".FIT" -> "a FIT file"
+                    b.size >= 4 && b[0] == 'P'.code.toByte() && b[1] == 'K'.code.toByte() -> "a zip: " + runCatching {
+                        java.util.zip.ZipInputStream(b.inputStream()).use { z -> generateSequence { z.nextEntry }.map { it.name.substringAfterLast('.') }.toList().joinToString(",") }
+                    }.getOrDefault("unreadable")
+                    b.isEmpty() -> "nothing"
+                    else -> "something else"
+                }
+                "answer ${a.code}, ${a.type.ifEmpty { "no type" }}, ${b.size} bytes, $looks"
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { e.javaClass.simpleName + ": " + (e.message ?: "") }
+            android.util.Log.i("PolsoFit", "$name -> $said")
+            name to said
+        }
+        p(c).edit().putString("fit_probe", lines.joinToString("\n") { "${it.first} -> ${it.second}" }).apply()
+        return lines
+    }
+
     /** Asks Garmin for the newest run's detail and says in words what came back. For the test button on Settings › Garmin. */
     suspend fun probe(c: Context): List<Pair<String, String>> {
         val id = GarminStore.runs(GarminStore.load(c)).firstOrNull()?.optString("activityId")?.takeIf { it.isNotEmpty() && it != "null" }
@@ -295,8 +388,13 @@ object GarminDetailSync {
         val km = packed?.optJSONArray("packed_km")?.length() ?: 0; val samples = packed?.optJSONArray("packed_samples")?.length() ?: 0
         val worked = if (km == 0 && packed != null) GarminDetail.kmFromSamples(GarminDetail.samples(packed)).size else 0
         lines += "Polso could read" to (if (worked > 0) "$samples samples from your newest run, and worked out $worked km splits from them." else "$km km splits and $samples samples from your newest run.")
+        val clock = packed?.optJSONArray("packed_samples")?.let { a -> (0 until a.length()).count { a.optJSONObject(it)?.has("epoch_sec") == true } } ?: 0
+        if (samples > 0) lines += "Real clock" to (if (clock > 0) "Garmin sent the time on the clock for $clock of $samples samples." else "Garmin sent no clock time with the samples.")
+        android.util.Log.i("PolsoFit", "details: $samples samples, $clock with clock, $km km")
+        runCatching { fitProbe(c) }
         if (packed != null && !GarminDetail.isEmpty(packed)) {
             withContext(Dispatchers.IO) { GarminDetailStore.put(c, id, packed) }
+            renewed(c, id)
             p(c).edit().remove("refused_all").remove("note").apply()
         }
         return lines

@@ -3,6 +3,7 @@ package com.polso.core
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * Reads the detail Garmin keeps for one activity: its laps (usually one per km) and the samples along the way
@@ -16,8 +17,8 @@ import kotlin.math.roundToInt
  * which is only the rows below. [km] and [samples] read both forms.
  */
 object GarminDetail {
-    /** How many samples are kept per run at most; longer recordings are thinned evenly (an hour's run keeps one every 6 seconds). */
-    const val MAX_SAMPLES = 600
+    /** How many samples are kept per run at most: all that Garmin sends for one run (it thins longer recordings itself). */
+    const val MAX_SAMPLES = 2000
 
     /* ---------------- laps ---------------- */
 
@@ -52,7 +53,9 @@ object GarminDetail {
     /* ---------------- samples ---------------- */
 
     /**
-     * The samples along the run: seconds since the start, distance so far, heart rate, speed, height and cadence.
+     * The samples along the run: the watch's stopwatch (t_sec, which stands still during pauses), the real clock
+     * (epoch_sec, seconds since 1970 in GMT, which does not), distance so far, heart rate, speed, height and cadence.
+     * When Garmin sends no clock but the elapsed seconds, those are kept as elapsed_sec instead.
      * Garmin describes each column in "metricDescriptors" and sends the rows in "activityDetailMetrics".
      */
     fun samples(detail: JSONObject): List<Map<String, Any?>> {
@@ -71,11 +74,15 @@ object GarminDetail {
         rows.forEach { r ->
             val a = r.optJSONArray("metrics") ?: return@forEach
             // Time: seconds of the activity when Garmin gives them, else the clock time (milliseconds) counted from the first sample.
-            val secs = at(a, "sumDuration", "sumElapsedDuration") ?: at(a, "directTimestamp")?.let { ms -> if (t0 == null) t0 = ms; (ms - t0!!) / 1000 } ?: return@forEach
+            // The clock is only believed when it is a real date in milliseconds (after 2001).
+            val clockMs = at(a, "directTimestamp")?.takeIf { it > 1e12 }
+            val secs = at(a, "sumDuration", "sumElapsedDuration") ?: clockMs?.let { ms -> if (t0 == null) t0 = ms; (ms - t0!!) / 1000 } ?: return@forEach
             val speed = at(a, "directSpeed")?.takeIf { it >= 0 }
             val t = secs.roundToInt()
             out[t] = mapOf(
                 "t_sec" to t,
+                "epoch_sec" to clockMs?.let { (it / 1000).roundToLong() },
+                "elapsed_sec" to if (clockMs == null) at(a, "sumElapsedDuration")?.roundToInt() else null,
                 "distance_km" to at(a, "sumDistance")?.let { (it / 1000 * 1000).roundToInt() / 1000.0 },
                 "hr_bpm" to at(a, "directHeartRate")?.takeIf { it > 0 }?.roundToInt(),
                 "speed_kmh" to speed?.let { (it * 3.6).round1() },
@@ -125,12 +132,15 @@ object GarminDetail {
 
     /* ---------------- the small form kept on the phone ---------------- */
 
-    private val wholeNumbers = setOf("km", "t_sec", "pace_sec_per_km", "hr_avg_bpm", "hr_max_bpm", "hr_bpm", "cadence_spm", "climb_m", "descent_m")
+    /** The packed form that carries the real clock. Older files (no number) are downloaded again once. */
+    const val PACK_VERSION = 2
+
+    private val wholeNumbers = setOf("km", "t_sec", "elapsed_sec", "pace_sec_per_km", "hr_avg_bpm", "hr_max_bpm", "hr_bpm", "cadence_spm", "climb_m", "descent_m")
 
     /** Garmin's answers reduced to the km and sample rows: no positions, no fields Polso does not use. */
     fun pack(detail: JSONObject): JSONObject {
         fun rows(list: List<Map<String, Any?>>) = JSONArray(list.map { r -> JSONObject().also { o -> r.forEach { (k, v) -> if (v != null) o.put(k, v) } } })
-        return JSONObject().put("packed_km", rows(km(detail))).put("packed_samples", rows(samples(detail)))
+        return JSONObject().put("v", PACK_VERSION).put("packed_km", rows(km(detail))).put("packed_samples", rows(samples(detail)))
     }
 
     /** True when a packed detail has nothing in it: Garmin answered, but with nothing Polso could read. */
@@ -138,7 +148,7 @@ object GarminDetail {
 
     private fun unpack(a: JSONArray): List<Map<String, Any?>> = a.objects().map { o ->
         val m = LinkedHashMap<String, Any?>()
-        o.keys().forEach { k -> val v = o.opt(k); m[k] = if (v is Number) (if (k in wholeNumbers) v.toInt() else v.toDouble()) else null }
+        o.keys().forEach { k -> val v = o.opt(k); m[k] = if (v is Number) (if (k == "epoch_sec") v.toLong() else if (k in wholeNumbers) v.toInt() else v.toDouble()) else null }
         m
     }
 }

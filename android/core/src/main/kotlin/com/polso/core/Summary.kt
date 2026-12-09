@@ -42,8 +42,8 @@ object Summary {
         }
         if (days.rows.isEmpty()) appendLine("(no data in these days)")
         appendLine()
-        val weekRows = db.query("""SELECT week_start, runs, run_km, longest_run_km, run_pace_sec_per_km, run_hr_avg_bpm, hard_min, nights, sleep_avg_min, hrv_avg_ms, resting_hr_avg_bpm, recovery_avg_pct, strain_avg
-            FROM week ORDER BY week_start DESC LIMIT $weeks""").rows.reversed()
+        val weekRows = part(this, "week by week") { db.query("""SELECT week_start, runs, run_km, longest_run_km, run_pace_sec_per_km, run_hr_avg_bpm, hard_min, nights, sleep_avg_min, hrv_avg_ms, resting_hr_avg_bpm, recovery_avg_pct, strain_avg
+            FROM week ORDER BY week_start DESC LIMIT $weeks""").rows.reversed() }.orEmpty()
         if (weekRows.isNotEmpty()) {
             appendLine("WEEK BY WEEK (weeks start on Monday; the last line is the week still running)")
             appendLine("week_start | runs | run_km | longest_km | run_pace | run_hr | hard_min | nights | sleep_avg | hrv_avg | resting_hr_avg | recovery_avg | strain_avg")
@@ -53,7 +53,9 @@ object Summary {
             }
             appendLine()
         }
-        val runRows = db.query("SELECT id, date, weekday, distance_km, pace_sec_per_km, hr_avg_bpm, effect_label, climb_m, has_km, feels_like_c FROM run ORDER BY start_local DESC LIMIT $runs").rows.reversed()
+        val runRows = part(this, "every run") {
+            db.query("SELECT id, date, weekday, distance_km, pace_sec_per_km, hr_avg_bpm, effect_label, climb_m, has_km, feels_like_c FROM run ORDER BY start_local DESC LIMIT $runs").rows.reversed()
+        }.orEmpty()
         if (runRows.isNotEmpty()) {
             appendLine("EVERY RUN (id is workout.id; detail = km splits and samples can be looked up)")
             appendLine("id | date | weekday | km | pace | hr_avg | kind | climb_m | detail | feels_like_c")
@@ -62,6 +64,16 @@ object Summary {
             }
         }
     }.trim()
+
+    /**
+     * One part of the summary that is allowed to fail: if its query is too slow or breaks, Claude is told that part is
+     * missing (and can look it up itself) instead of the whole message or morning note failing.
+     */
+    private fun <T> part(sb: StringBuilder, name: String, block: () -> T): T? = try { block() } catch (e: Exception) {
+        sb.appendLine("(The $name part could not be read this time: ${(e.message ?: "error").lines().first().take(120)} Look it up with the query tool if you need it.)")
+        sb.appendLine()
+        null
+    }
 
     private fun workout(r: List<Any?>): String = listOfNotNull(
         r[1] as String, (r[2] as? Number)?.let { "%.1f km".format(en, it.toDouble()) }, (r[3] as? Number)?.let { "${Math.round(it.toDouble())} min" },

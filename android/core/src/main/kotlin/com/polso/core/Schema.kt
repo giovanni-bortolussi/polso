@@ -13,7 +13,7 @@ package com.polso.core
  */
 object Schema {
     /** Goes up whenever a table or view below changes shape. */
-    const val VERSION = 3
+    const val VERSION = 4
 
     val tables: List<String> = listOf(
         """CREATE TABLE day (
@@ -98,31 +98,49 @@ object Schema {
             FROM workout WHERE type = 'run'""",
     )
 
+    /**
+     * One row per week or month. The workouts are added up once, in one pass, and then joined to the days by period:
+     * the earlier shape asked a separate question per column per period (each one walking the whole calendar again),
+     * which grew with every month of history and passed the 5-second limit on the phone.
+     */
     private fun periodView(name: String, key: String) = """CREATE VIEW $name AS
-        SELECT c.$key AS $key,
-               count(DISTINCT c.date) AS days,
-               (SELECT count(*) FROM workout w JOIN calendar k ON k.date = w.date WHERE k.$key = c.$key) AS workouts,
-               (SELECT count(*) FROM workout w JOIN calendar k ON k.date = w.date WHERE k.$key = c.$key AND w.type = 'run') AS runs,
-               (SELECT round(sum(w.distance_km), 1) FROM workout w JOIN calendar k ON k.date = w.date WHERE k.$key = c.$key AND w.type = 'run') AS run_km,
-               (SELECT round(max(w.distance_km), 1) FROM workout w JOIN calendar k ON k.date = w.date WHERE k.$key = c.$key AND w.type = 'run') AS longest_run_km,
-               (SELECT round(sum(w.moving_min)) FROM workout w JOIN calendar k ON k.date = w.date WHERE k.$key = c.$key AND w.type = 'run') AS run_min,
-               (SELECT CAST(round(sum(w.moving_min * 60) / sum(w.distance_km)) AS INTEGER) FROM workout w JOIN calendar k ON k.date = w.date
-                   WHERE k.$key = c.$key AND w.type = 'run' AND w.distance_km > 0 AND w.moving_min IS NOT NULL) AS run_pace_sec_per_km,
-               (SELECT CAST(round(sum(w.hr_avg_bpm * w.moving_min) / sum(w.moving_min)) AS INTEGER) FROM workout w JOIN calendar k ON k.date = w.date
-                   WHERE k.$key = c.$key AND w.type = 'run' AND w.hr_avg_bpm IS NOT NULL AND w.moving_min IS NOT NULL) AS run_hr_avg_bpm,
-               (SELECT round(sum(coalesce(w.hr_zone4_min, 0) + coalesce(w.hr_zone5_min, 0))) FROM workout w JOIN calendar k ON k.date = w.date
-                   WHERE k.$key = c.$key AND (w.hr_zone4_min IS NOT NULL OR w.hr_zone5_min IS NOT NULL)) AS hard_min,
-               count(d.sleep_min) AS nights,
-               CAST(round(avg(d.sleep_min)) AS INTEGER) AS sleep_avg_min,
-               CAST(round(avg(d.deep_min)) AS INTEGER) AS deep_avg_min,
-               CAST(round(avg(d.rem_min)) AS INTEGER) AS rem_avg_min,
-               round(avg(d.hrv_ms), 1) AS hrv_avg_ms,
-               round(avg(d.resting_hr_bpm), 1) AS resting_hr_avg_bpm,
-               round(avg(d.breathing_rpm), 2) AS breathing_avg_rpm,
-               CAST(round(avg(d.recovery_pct)) AS INTEGER) AS recovery_avg_pct,
-               round(avg(d.strain), 1) AS strain_avg
-        FROM calendar c LEFT JOIN day d ON d.date = c.date
-        GROUP BY c.$key"""
+        WITH w AS (
+            SELECT k.$key AS p,
+                   count(*) AS workouts,
+                   sum(w.type = 'run') AS runs,
+                   round(sum(CASE WHEN w.type = 'run' THEN w.distance_km END), 1) AS run_km,
+                   round(max(CASE WHEN w.type = 'run' THEN w.distance_km END), 1) AS longest_run_km,
+                   round(sum(CASE WHEN w.type = 'run' THEN w.moving_min END)) AS run_min,
+                   CAST(round(sum(CASE WHEN w.type = 'run' AND w.distance_km > 0 AND w.moving_min IS NOT NULL THEN w.moving_min * 60 END)
+                       / sum(CASE WHEN w.type = 'run' AND w.distance_km > 0 AND w.moving_min IS NOT NULL THEN w.distance_km END)) AS INTEGER) AS run_pace_sec_per_km,
+                   CAST(round(sum(CASE WHEN w.type = 'run' AND w.hr_avg_bpm IS NOT NULL AND w.moving_min IS NOT NULL THEN w.hr_avg_bpm * w.moving_min END)
+                       / sum(CASE WHEN w.type = 'run' AND w.hr_avg_bpm IS NOT NULL AND w.moving_min IS NOT NULL THEN w.moving_min END)) AS INTEGER) AS run_hr_avg_bpm,
+                   round(sum(CASE WHEN w.hr_zone4_min IS NOT NULL OR w.hr_zone5_min IS NOT NULL
+                       THEN coalesce(w.hr_zone4_min, 0) + coalesce(w.hr_zone5_min, 0) END)) AS hard_min
+            FROM workout w JOIN calendar k ON k.date = w.date
+            GROUP BY k.$key
+        ),
+        d AS (
+            SELECT c.$key AS p,
+                   count(DISTINCT c.date) AS days,
+                   count(d.sleep_min) AS nights,
+                   CAST(round(avg(d.sleep_min)) AS INTEGER) AS sleep_avg_min,
+                   CAST(round(avg(d.deep_min)) AS INTEGER) AS deep_avg_min,
+                   CAST(round(avg(d.rem_min)) AS INTEGER) AS rem_avg_min,
+                   round(avg(d.hrv_ms), 1) AS hrv_avg_ms,
+                   round(avg(d.resting_hr_bpm), 1) AS resting_hr_avg_bpm,
+                   round(avg(d.breathing_rpm), 2) AS breathing_avg_rpm,
+                   CAST(round(avg(d.recovery_pct)) AS INTEGER) AS recovery_avg_pct,
+                   round(avg(d.strain), 1) AS strain_avg
+            FROM calendar c LEFT JOIN day d ON d.date = c.date
+            GROUP BY c.$key
+        )
+        SELECT d.p AS $key, d.days,
+               coalesce(w.workouts, 0) AS workouts, coalesce(w.runs, 0) AS runs,
+               w.run_km, w.longest_run_km, w.run_min, w.run_pace_sec_per_km, w.run_hr_avg_bpm, w.hard_min,
+               d.nights, d.sleep_avg_min, d.deep_avg_min, d.rem_avg_min, d.hrv_avg_ms, d.resting_hr_avg_bpm, d.breathing_avg_rpm,
+               d.recovery_avg_pct, d.strain_avg
+        FROM d LEFT JOIN w ON w.p = d.p"""
 
     fun create(db: Sql) {
         tables.forEach { db.exec(it) }

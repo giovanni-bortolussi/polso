@@ -282,6 +282,29 @@ class ViewsTest {
         assertEquals(10L, months[1])
     }
 
+    @Test fun `week and month stay quick with two years of history`() {
+        // Two years of nights and one or two workouts a day: the old week view took over a second here, and far more on a phone.
+        val db = JdbcSql().also { Schema.create(it) }
+        val start = LocalDate.of(2025, 1, 1)
+        db.tx {
+            var id = 0
+            repeat(730) { i ->
+                val d = start.plusDays(i.toLong()).toString()
+                db.exec("INSERT INTO day (date, sleep_min, hrv_ms) VALUES (?, ?, ?)", listOf(d, 420, 55.0))
+                repeat(1 + i % 2) { j ->
+                    db.exec("INSERT INTO workout (id, date, start_local, weekday, source, type, distance_km, moving_min, hr_avg_bpm) VALUES (?, ?, ?, 'Mon', 'garmin', ?, 8.0, 45.0, 140)",
+                        listOf(++id, d, d, if (j == 0) "run" else "strength"))
+                }
+            }
+        }
+        val t0 = System.nanoTime()
+        val weeks = db.query("SELECT * FROM week ORDER BY week_start DESC LIMIT 40")
+        val months = db.query("SELECT * FROM month")
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        assertEquals(40, weeks.rows.size); assertEquals(24, months.rows.size)
+        assertTrue(ms < 300, "week and month took $ms ms")
+    }
+
     @Test fun `a week without runs or nights shows empty, not zero`() {
         val d = LocalDate.of(2026, 11, 2)
         val db = Fixtures.db(Raw(whoopSleeps = listOf(Fixtures.sleep("a", d), Fixtures.sleep("b", d.plusDays(14)))))

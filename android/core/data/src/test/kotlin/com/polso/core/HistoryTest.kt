@@ -38,8 +38,10 @@ class HistoryTest {
         assertEquals("2025-01-02", db.query("SELECT min(date) FROM workout").rows[0][0]) // first Thursday-or-Tuesday activity
         val s = Summary.build(db, Fixtures.today)
         assertTrue("WHOOP not worn" in s)
-        val weeks = s.substringAfter("WEEK BY WEEK").substringBefore("EVERY RUN").lines().count { it.matches(Regex("^\\d{4}-\\d{2}-\\d{2} \\|.*")) }
-        val runLines = s.substringAfter("EVERY RUN").lines().count { it.matches(Regex("^\\d+ \\|.*")) }
-        assertEquals(40, weeks); assertTrue(runLines <= 150, "$runLines runs")
+        val weeks = s.substringAfter("LAST 12 WEEKS").substringBefore("RUNS OF THE LAST").lines().count { it.matches(Regex("^\\d{4}-\\d{2}-\\d{2} \\|.*")) }
+        val runLines = s.substringAfter("RUNS OF THE LAST").lines().count { it.matches(Regex("^\\d+ \\|.*")) }
+        assertEquals(12, weeks); assertTrue(runLines in 1..30, "$runLines runs")
+        // Two years of history must not make the always-sent text grow.
+        assertTrue(s.length < 7_500, "summary is ${s.length} characters")
     }
 }

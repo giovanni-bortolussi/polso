@@ -947,4 +947,8 @@
         <item quantity="many"> · %1$d senza partenza GPS</item>
         <item quantity="other"> · %1$d senza partenza GPS</item>
     </plurals>
+
+    <!-- Last labels -->
+    <string name="today_plan">PIANO DI OGGI</string>
+    <string name="w_recovery">RECUPERO</string>
 </resources>

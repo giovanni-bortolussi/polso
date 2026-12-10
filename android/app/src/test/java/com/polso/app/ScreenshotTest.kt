@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -127,7 +128,13 @@ class ScreenshotTest {
         compose.waitForIdle()
     }
 
-    private fun trends() { val days = Demo.days(today); page { TrendsTab(days, today, TrendRange(), onRange = {}, onSettings = {}, onOpen = {}) } }
+    private fun trends() {
+        val days = Demo.days(today)
+        page { TrendsTab(days, today, TrendRange(), onRange = {}, onSettings = {}, onOpen = {}) }
+        // The trends are worked out off the main thread: wait until the "Reading your data…" line is gone.
+        val loading = context.getString(com.polso.feature.polso.R.string.trend_loading)
+        compose.waitUntil(20_000) { compose.onAllNodesWithText(loading).fetchSemanticsNodes().isEmpty() }
+    }
     private fun settings() {
         page {
             SettingsScreen(today, Profiles.load(context), onBack = {}, onProfile = {}, onCoach = {}, onNotifications = {},

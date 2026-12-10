@@ -306,7 +306,7 @@ class PolsoWidget : GlanceAppWidget() {
         val inner = size.height.value - 28f
         val barMax = (inner - 16f - 28f * 1.35f - 18f - 8f - 20f).coerceIn(14f, 60f)
         Column(GlanceModifier.fillMaxSize()) {
-            Text("RECOVERY", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold))
+            Text(androidx.glance.LocalContext.current.getString(R.string.w_recovery), maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold))
             Text(today?.let { "$it%" } ?: "–", maxLines = 1, style = TextStyle(color = ink(today), fontSize = 28.sp, fontWeight = FontWeight.Bold))
             Spacer(GlanceModifier.defaultWeight())
             Bars(s, GlanceModifier.fillMaxWidth(), maxBar = barMax, initials = true)
@@ -359,7 +359,7 @@ class PolsoWidget : GlanceAppWidget() {
         val barMax = (inner - 6f - (16f + recSp * 1.5f + 18f) * fontScale).coerceIn(14f, 90f)
         Row(GlanceModifier.fillMaxSize()) {
             Column(GlanceModifier.width(left.dp).fillMaxHeight()) {
-                Text("RECOVERY", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                Text(androidx.glance.LocalContext.current.getString(R.string.w_recovery), maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold))
                 Text(today?.let { "$it%" } ?: "–", maxLines = 1, style = TextStyle(color = ink(today), fontSize = recSp.sp, fontWeight = FontWeight.Bold))
                 Spacer(GlanceModifier.defaultWeight())
                 Bars(s, GlanceModifier.fillMaxWidth(), maxBar = barMax, initials = true)

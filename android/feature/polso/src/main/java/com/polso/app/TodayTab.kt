@@ -111,7 +111,7 @@ fun TodayTab(
                         if (n.week.isNotBlank() && n.week != body) Text(n.week, fontSize = 14.sp, lineHeight = 21.sp, color = cs.onSurface.copy(alpha = 0.7f))
                         if (chips.isNotEmpty()) BodyChips(chips)
                         if (plans.isNotEmpty()) {
-                            Text("TODAY'S PLAN", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Muted, modifier = Modifier.padding(top = 4.dp))
+                            Text(stringResource(R.string.today_plan), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Muted, modifier = Modifier.padding(top = 4.dp))
                             plans.forEach { p ->
                                 Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp))
                                     .border(BorderStroke(1.5.dp, ClaudeOrange), RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp),

@@ -936,4 +936,8 @@
         <item quantity="one"> · %1$d had no GPS start</item>
         <item quantity="other"> · %1$d had no GPS start</item>
     </plurals>
+
+    <!-- Last labels -->
+    <string name="today_plan">TODAY\'S PLAN</string>
+    <string name="w_recovery">RECOVERY</string>
 </resources>

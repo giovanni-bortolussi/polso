@@ -115,4 +115,31 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "+night") fun widgets_dark() { widgets(true); shot("3_widgets_dark") }
     @Test @Config(qualifiers = "+it-rIT") fun widgets_italian() { widgets(false); shot("3_widgets_italian") }
 
+
+    /* ---------- Trends (last 14 days by default), Settings with You, and the old Memory page, also in Italian ---------- */
+
+    private fun page(content: @androidx.compose.runtime.Composable () -> Unit) {
+        compose.setContent {
+            PolsoTheme(false) {
+                Box(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) { content() }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun trends() { val days = Demo.days(today); page { TrendsTab(days, today, TrendRange(), onRange = {}, onSettings = {}, onOpen = {}) } }
+    private fun settings() {
+        page {
+            SettingsScreen(today, Profiles.load(context), onBack = {}, onProfile = {}, onCoach = {}, onNotifications = {},
+                onWhoop = {}, onGarmin = {}, onWeather = {}, onAgenda = {}, onMemory = {},
+                updated = null, refreshing = false, onRefresh = {}, onPrivacy = {})
+        }
+    }
+
+    @Test @Config(qualifiers = "it-rIT-w411dp-h915dp-notnight-xxhdpi") fun today_italian() { today(false, true); shot("1_today_italian") }
+    @Test @Config(qualifiers = "w411dp-h1500dp-notnight-xxhdpi") fun trends_light() { trends(); shot("4_trends_light") }
+    @Test @Config(qualifiers = "it-rIT-w411dp-h1500dp-notnight-xxhdpi") fun trends_italian() { trends(); shot("4_trends_italian") }
+    @Test @Config(qualifiers = "w411dp-h1500dp-notnight-xxhdpi") fun settings_light() { settings(); shot("5_settings_light") }
+    @Test @Config(qualifiers = "it-rIT-w411dp-h1500dp-notnight-xxhdpi") fun settings_italian() { settings(); shot("5_settings_italian") }
+    @Test @Config(qualifiers = "it-rIT-w411dp-h1500dp-notnight-xxhdpi") fun you_memory_italian() { page { MemoryScreen(today, onBack = {}) }; shot("6_you_memory_italian") }
 }

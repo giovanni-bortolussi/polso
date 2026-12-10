@@ -114,8 +114,8 @@ val TrendIcon = icon("Trend", "M16,6l2.29,2.29 -4.88,4.88 -4,-4L2,16.59 3.41,18l
 val ArrowUpIcon = icon("ArrowUp", "M4,12l1.41,1.41L11,7.83V20h2V7.83l5.58,5.59L20,12l-8,-8 -8,8z")
 val ArrowDownIcon = icon("ArrowDown", "M20,12l-1.41,-1.41L13,16.17V4h-2v12.17l-5.58,-5.59L4,12l8,8 8,-8z")
 
-private val dayShort = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
-private val dayLong = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)
+private val dayShort: DateTimeFormatter get() = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
+private val dayLong: DateTimeFormatter get() = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault())
 private val hm = DateTimeFormatter.ofPattern("HH:mm")
 
 /* ---------------- colour ---------------- */
@@ -158,6 +158,7 @@ private fun skyColor(hour: Int): Color {
 @Composable
 fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: Boolean, autoNote: Boolean, onSettings: () -> Unit, onClaude: () -> Unit, onGoal: () -> Unit, onSources: () -> Unit) {
     val context = LocalContext.current
+    val res = androidx.compose.ui.platform.LocalResources.current
     // Calls run in CoachJobs, outside this screen, so they finish even if you open Settings.
     val version by CoachJobs.version.collectAsState()
     val noteBusy by CoachJobs.noteBusy.collectAsState()
@@ -202,10 +203,10 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
     fun getNote() = CoachJobs.note(context, days, today)
     fun send() {
         // On a day ahead, the question goes to today's chat about that day.
-        val text = if (shown.isAfter(today) && input.isNotBlank()) context.getString(R.string.coach_about_day, dayFull(shown), input) else input
+        val text = if (shown.isAfter(today) && input.isNotBlank()) res.getString(R.string.coach_about_day, dayFull(shown), input) else input
         if (CoachJobs.send(context, days, today, text)) { inputField.clearText(); if (shown != today) go(today) }
     }
-    fun planDay(d: LocalDate) { if (CoachJobs.send(context, days, today, context.getString(R.string.coach_plan_day, dayFull(d)))) go(today) }
+    fun planDay(d: LocalDate) { if (CoachJobs.send(context, days, today, res.getString(R.string.coach_plan_day, dayFull(d)))) go(today) }
     /** The last message is yours and no answer is on its way: offer to ask again. */
     val unanswered = day.chat.lastOrNull()?.fromMe == true && !sending
 

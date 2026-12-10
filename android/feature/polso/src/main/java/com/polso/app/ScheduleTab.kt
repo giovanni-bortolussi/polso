@@ -92,11 +92,11 @@ sealed class SchedRow {
     data class DayRow(val date: LocalDate, val events: List<Ev>) : SchedRow()
 }
 
-private val dayShort = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
-private val dm = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+private val dayShort: DateTimeFormatter get() = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
+private val dm: DateTimeFormatter get() = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
 private val hm = DateTimeFormatter.ofPattern("HH:mm")
-private val monthFmt = DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH)
-private val monthYearFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
+private val monthFmt: DateTimeFormatter get() = DateTimeFormatter.ofPattern("MMMM", Locale.getDefault())
+private val monthYearFmt: DateTimeFormatter get() = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
 
 object Schedule {
     /** How far back the list goes, and how far ahead. */
@@ -305,6 +305,7 @@ object Schedule {
 @Composable
 fun ScheduleTab(days: List<Day>, today: LocalDate, onSettings: () -> Unit, onAsk: (String) -> Unit, onMemory: () -> Unit) {
     val context = LocalContext.current
+    val res = androidx.compose.ui.platform.LocalResources.current
     val version by CoachJobs.version.collectAsState()
     val rows = remember(days, today, version) { Schedule.rows(context, days, today) }
     /** The coach plans only around a goal: without one, the button points to Memory, where goals live. */
@@ -347,7 +348,7 @@ fun ScheduleTab(days: List<Day>, today: LocalDate, onSettings: () -> Unit, onAsk
             }
         }
         ExtendedFloatingActionButton(
-            onClick = { if (hasGoal) onAsk(context.getString(R.string.sched_plan_q)) else onMemory() }, containerColor = ClaudeOrange, contentColor = Color.White,
+            onClick = { if (hasGoal) onAsk(res.getString(R.string.sched_plan_q)) else onMemory() }, containerColor = ClaudeOrange, contentColor = Color.White,
             icon = { Icon(if (hasGoal) ChatIcon else PlusIcon, contentDescription = null, modifier = Modifier.size(20.dp)) },
             text = { Text(stringResource(if (hasGoal) R.string.sched_plan_with else R.string.sched_add_goal), fontWeight = FontWeight.SemiBold) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
@@ -386,7 +387,7 @@ private fun DayLine(r: SchedRow.DayRow, today: LocalDate, open: String?, onToggl
     val isToday = r.date == today
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.width(52.dp).padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(r.date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH).uppercase(Locale.ENGLISH), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+            Text(r.date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, screenLocale()).uppercase(screenLocale()), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                 color = if (isToday) ClaudeOrange else Muted)
             Box(Modifier.size(36.dp).clip(CircleShape).background(if (isToday) ClaudeOrange else Color.Transparent), contentAlignment = Alignment.Center) {
                 Text("${r.date.dayOfMonth}", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = if (isToday) Color.White else cs.onBackground)

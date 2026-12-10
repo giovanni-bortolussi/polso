@@ -75,8 +75,8 @@ private val RunIcon = vec("Run", "M13.49,5.48c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2
 private val GroupIcon = vec("Group", "M16,11c1.66,0 2.99,-1.34 2.99,-3S17.66,5 16,5c-1.66,0 -3,1.34 -3,3s1.34,3 3,3zM8,11c1.66,0 2.99,-1.34 2.99,-3S9.66,5 8,5C6.34,5 5,6.34 5,8s1.34,3 3,3zM8,13c-2.33,0 -7,1.17 -7,3.5V19h14v-2.5c0,-2.33 -4.67,-3.5 -7,-3.5zM16,13c-0.29,0 -0.62,0.02 -0.97,0.05 1.16,0.84 1.97,1.97 1.97,3.45V19h6v-2.5c0,-2.33 -4.67,-3.5 -7,-3.5z")
 private val RestIcon = vec("Rest", "M12,3c-4.97,0 -9,4.03 -9,9s4.03,9 9,9 9,-4.03 9,-9c0,-0.46 -0.04,-0.92 -0.1,-1.36 -0.98,1.37 -2.58,2.26 -4.4,2.26 -2.98,0 -5.4,-2.42 -5.4,-5.4 0,-1.81 0.89,-3.42 2.26,-4.4C12.92,3.04 12.46,3 12,3z")
 
-private val dayName = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
-private val shortDay = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+private val dayName: DateTimeFormatter get() = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())
+private val shortDay: DateTimeFormatter get() = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
 
 /** Purple for what you added yourself, in light and dark. */
 @Composable fun youColor() = if (isDark()) Color(0xFFA99CF5) else Color(0xFF5B4BC4)
@@ -116,7 +116,7 @@ fun WeekStrip(shown: LocalDate, today: LocalDate, first: LocalDate, last: LocalD
                 Modifier.weight(1f).clip(MaterialTheme.shapes.medium).clickable(enabled = inRange) { onPick(d) }.padding(top = 4.dp, bottom = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(d.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, Locale.ENGLISH), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
+                Text(d.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, screenLocale()), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.3.sp, color = Muted.copy(alpha = a))
                 Box(Modifier.padding(top = 4.dp).size(36.dp).clip(CircleShape).background(circle), contentAlignment = Alignment.Center) {
                     Text("${d.dayOfMonth}", style = MaterialTheme.typography.titleSmall, fontWeight = if (on || isToday) FontWeight.Bold else FontWeight.Medium, color = number.copy(alpha = a))

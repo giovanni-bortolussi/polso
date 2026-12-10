@@ -80,7 +80,7 @@ data class TrendRange(val from: LocalDate? = null, val to: LocalDate? = null) : 
 
     /** "Last 14 days, average, vs the 14 before" or "3 Dec – 9 Dec, average, vs the 7 days before". */
     fun caption(c: android.content.Context, today: LocalDate): String =
-        if (!custom) c.getString(R.string.trend_caption_last, LAST.toInt()) else c.getString(R.string.trend_caption_range, label(today), days(today).toInt())
+        if (!custom) c.getString(R.string.trend_caption_last, LAST.toInt()) else days(today).toInt().let { n -> c.resources.getQuantityString(R.plurals.trend_caption_range, n, label(today), n) }
 
     /** "3 Dec – 9 Dec" (one date when both ends are the same day). */
     fun label(today: LocalDate): String =
@@ -355,13 +355,14 @@ private fun StageBars(v: TrendView, modifier: Modifier, small: Boolean, today: L
 
 /* ---------------- one trend, big ---------------- */
 
-private val startFmt = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+private val startFmt: DateTimeFormatter get() = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
 
 @Composable
 fun TrendDetailPage(id: String, days: List<Day>, today: LocalDate, range: TrendRange, onRange: (TrendRange) -> Unit, onBack: () -> Unit, onAsk: (String) -> Unit) {
     val metric = TrendCatalog.byId(id) ?: return
     val c = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val ctx = LocalContext.current
+    val res = androidx.compose.ui.platform.LocalResources.current
     val long = TrendText.long(ctx, metric); val unitWord = TrendText.unit(ctx, metric)
     val v = androidx.compose.runtime.produceState<TrendView?>(null, id, days, today, range) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { TrendMath.one(c, id, range, today) }.getOrNull() }
@@ -432,7 +433,7 @@ fun TrendDetailPage(id: String, days: List<Day>, today: LocalDate, range: TrendR
             }
             item(key = "ask") {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardColor)
-                    .clickable(role = Role.Button) { onAsk(ctx.getString(R.string.trend_ask_q, long.lowercase(), range.words(ctx, today), f(v?.avg), v?.delta?.let { if (it == "same") ctx.getString(R.string.trend_same) else it } ?: "–")) }
+                    .clickable(role = Role.Button) { onAsk(res.getString(R.string.trend_ask_q, long.lowercase(), range.words(ctx, today), f(v?.avg), v?.delta?.let { if (it == "same") res.getString(R.string.trend_same) else it } ?: "–")) }
                     .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ClaudePill()
                     Text(stringResource(R.string.trend_ask), fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))

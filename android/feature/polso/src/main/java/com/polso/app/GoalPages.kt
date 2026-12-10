@@ -74,7 +74,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val longDate = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.getDefault())
+private val longDate: DateTimeFormatter get() = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.getDefault())
 
 /* ---------------- shared pieces for the editor pages ---------------- */
 

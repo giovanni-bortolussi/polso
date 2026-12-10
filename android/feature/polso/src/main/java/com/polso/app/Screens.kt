@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
 import java.util.Locale
 
 /* ---------------- small shared pieces ---------------- */
@@ -68,14 +67,7 @@ import java.util.Locale
 val Warn = Color(0xFFD99A1E)
 val WarnText @Composable get() = if (MaterialTheme.colorScheme.background.red < 0.5f) Color(0xFFF0C56B) else Color(0xFF845600)
 val GoodText @Composable get() = if (MaterialTheme.colorScheme.background.red < 0.5f) Color(0xFF7FD59D) else Color(0xFF1F7A45)
-private val dayFmt = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
-val shortFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-
-
-fun ago(d: LocalDate, today: LocalDate): String = when (d) {
-    today -> "Today"; today.minusDays(1) -> "Yesterday"
-    else -> if (d.isAfter(today.minusDays(7))) d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH) else d.format(shortFmt)
-}
+val shortFmt: DateTimeFormatter get() = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
 
 fun pace(sec: Int) = "${sec / 60}:${"%02d".format(sec % 60)} /km"
 @Composable

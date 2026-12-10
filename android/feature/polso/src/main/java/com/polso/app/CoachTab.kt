@@ -100,7 +100,7 @@ private fun dayLine(d: LocalDate, today: LocalDate) = when (d) {
     else -> d.format(longDay)
 }
 
-private val longDay = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())
+private val longDay: DateTimeFormatter get() = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())
 private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
 
 /** Last night against your normal, in words: "HRV up" (green), "Sleep normal" (grey), "Resting HR up" (red). */

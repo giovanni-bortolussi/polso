@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="widget_description">Your WHOOP recovery for the last 7 days, and last night\'s sleep, HRV, resting heart rate and breathing with their week.</string>
 
     <!-- Settings › Agenda (Ritmo's settings, now in Polso) -->
@@ -73,7 +73,7 @@
     <string name="data_run_detail">Run detail</string>
     <string name="data_splits">Km splits and heart rate along each run</string>
     <string name="data_no_runs">No runs from Garmin yet.</string>
-    <string name="data_detail_saved">Saved for %1$d of %2$d runs, with a point every second for %3$d of them (the others have one every few seconds). Polso downloads the rest while the app is open, newest first.</string>
+    <string name="data_detail_saved">Runs saved: %1$d of %2$d. With a point every second: %3$d (the others have one every few seconds). Polso downloads the rest while the app is open, newest first.</string>
     <string name="lookups_hint">When the summary is not enough, the coach looks things up in your data on this phone. Only the rows it asks for are sent to Claude.</string>
     <string name="lookups_empty">When the coach looks something up to answer you, it shows here: when, what for, and how many rows it got.</string>
     <string name="lookups_failed"> · did not work</string>
@@ -617,7 +617,7 @@
     <string name="trend_training_min_l">Training time, all sports</string>
     <string name="trend_training_min_m">Minutes of every workout in each 7 days, from Garmin and WHOOP.</string>
     <string name="trend_hard_min_t">Hard minutes</string>
-    <string name="trend_hard_min_l">Minutes in zones 4-5</string>
+    <string name="trend_hard_min_l">Minutes in zones 4–5</string>
     <string name="trend_hard_min_m">Minutes at hard effort (heart rate zones 4 and 5) in each 7 days.</string>
     <string name="trend_easy_share_t">Easy share</string>
     <string name="trend_easy_share_l">Share of easy training</string>
@@ -636,7 +636,7 @@
     <string name="trend_recovery_run_days_m">The morning recovery on each day you ran. Low recovery and a hard run together is worth noticing.</string>
     <string name="trend_sleep_after_hard_t">Sleep after hard days</string>
     <string name="trend_sleep_after_hard_l">Sleep the night after a hard session</string>
-    <string name="trend_sleep_after_hard_m">How long you slept the night after a hard session (10+ minutes in zones 4-5, or Garmin called it hard).</string>
+    <string name="trend_sleep_after_hard_m">How long you slept the night after a hard session (10+ minutes in zones 4–5, or Garmin called it hard).</string>
     <string name="trend_hrv_after_hard_t">HRV after hard days</string>
     <string name="trend_hrv_after_hard_l">HRV the morning after a hard session</string>
     <string name="trend_hrv_after_hard_m">Your HRV the morning after a hard session. If it stays near your normal, you absorb hard work well.</string>
@@ -681,23 +681,22 @@
     <string name="trend_unit_spm">spm</string>
 
     <!-- Trends tab -->
-    <string name="trend_caption_last">Last %1$d days, average, vs the %1$d before</string>
-    <string name="trend_caption_range">%1$s, average, vs the %2$d days before</string>
-    <string name="trend_words_last">last %1$d days</string>
+    <string name="trend_caption_last" tools:ignore="PluralsCandidate">Last %1$d days, average, vs the %1$d before</string>
+    <string name="trend_words_last" tools:ignore="PluralsCandidate">last %1$d days</string>
     <string name="trend_words_range">days from %1$s to %2$s</string>
-    <string name="trend_last_days">Last %1$d days</string>
+    <string name="trend_last_days" tools:ignore="PluralsCandidate">Last %1$d days</string>
     <string name="trend_choose">Choose dates</string>
     <string name="trend_show">Show</string>
     <string name="trend_loading">Reading your data…</string>
     <string name="trend_empty">No data yet. Connect WHOOP or Garmin in Settings.</string>
     <string name="trend_key">Grey band = your normal range. Green = better, red = worse, grey = about the same or neither good nor bad.</string>
-    <string name="trend_row_cd">%1$s, average %2$s %3$s, %4$d data points, %5$s versus before</string>
+    <string name="trend_row_cd">%1$s, average %2$s %3$s, data points: %4$d, %5$s versus before</string>
     <string name="trend_no_data">no data</string>
     <string name="trend_same">same</string>
     <string name="trend_vs_before">%1$s vs before</string>
     <string name="trend_average_unit">%1$s average</string>
     <string name="trend_average">average</string>
-    <string name="trend_chart_cd">%1$s, %2$d points, average %3$s, %4$s versus before</string>
+    <string name="trend_chart_cd">%1$s, points: %2$d, average %3$s, %4$s versus before</string>
     <string name="trend_your_normal">Your normal</string>
     <string name="trend_avg_legend">Average</string>
     <string name="trend_stage_avg">%1$s, average</string>
@@ -726,8 +725,8 @@
     <string name="series_pace">Run pace</string>
     <string name="series_efficiency">Run efficiency</string>
     <string name="series_vo2max">VO2max</string>
-    <string name="chart_last_days">last %1$d days</string>
-    <string name="chart_days_ago">%1$d days ago</string>
+    <string name="chart_last_days" tools:ignore="PluralsCandidate">last %1$d days</string>
+    <string name="chart_days_ago" tools:ignore="PluralsCandidate">%1$d days ago</string>
 
     <!-- Coach AI settings and Claude errors -->
     <string name="ai_coach_on_sub">Claude writes notes and answers, with your own key</string>
@@ -801,7 +800,7 @@
     <string name="whoop_app_help">On the WHOOP developer site, create an app, tick every \"read\" box and \"offline\", and add this redirect URL exactly:</string>
     <string name="whoop_redirect">Redirect URL</string>
     <string name="whoop_open">Open the WHOOP developer site</string>
-    <string name="whoop_bad_id">That doesn\'t look like a WHOOP Client ID (8-4-4-4-12 letters and digits). Clear the field and paste it again.</string>
+    <string name="whoop_bad_id" tools:ignore="TypographyDashes">That doesn\'t look like a WHOOP Client ID (8-4-4-4-12 letters and digits). Clear the field and paste it again.</string>
     <string name="whoop_secret_saved">Client secret (saved, paste to change)</string>
     <string name="whoop_secret">Client secret</string>
     <string name="whoop_secret_locked">The secret is locked in this phone\'s Keystore and is only ever sent to WHOOP.</string>
@@ -812,7 +811,7 @@
     <string name="whoop_sign_again">Sign in again</string>
     <string name="whoop_sign_in">Sign in with WHOOP</string>
     <string name="whoop_sign_out">Sign out</string>
-    <string name="whoop_saved">%1$d nights, %2$d days and %3$d workouts saved on this phone.</string>
+    <string name="whoop_saved">Saved on this phone: nights %1$d, days %2$d, workouts %3$d.</string>
     <string name="whoop_remove">Remove WHOOP and its saved data from Polso</string>
     <plurals name="problems">
         <item quantity="one">One problem</item>
@@ -845,8 +844,7 @@
     <string name="wx_past">Weather at past runs</string>
     <string name="wx_no_acts">No Garmin activities yet</string>
     <string name="wx_waiting">Waiting for Garmin to send the start places</string>
-    <string name="wx_have">%1$d of %2$d activities have it</string>
-    <string name="wx_no_gps"> · %1$d had no GPS start</string>
+    <string name="wx_have">Activities with weather: %1$d of %2$d</string>
     <string name="wx_hint">Nights and planned runs use your home city. Past runs use where they really started.</string>
     <string name="wx_last_try">Last try: %1$s</string>
     <string name="wx_privacy">Your privacy</string>
@@ -930,4 +928,12 @@
 
     <!-- Coach language -->
     <string name="coach_language">English</string>
+    <plurals name="trend_caption_range">
+        <item quantity="one">%1$s, average, vs the %2$d day before</item>
+        <item quantity="other">%1$s, average, vs the %2$d days before</item>
+    </plurals>
+    <plurals name="wx_no_gps">
+        <item quantity="one"> · %1$d had no GPS start</item>
+        <item quantity="other"> · %1$d had no GPS start</item>
+    </plurals>
 </resources>

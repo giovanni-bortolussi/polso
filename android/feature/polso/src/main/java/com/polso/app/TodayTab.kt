@@ -43,7 +43,7 @@ val SunIcon = lineIcon("Sun", "M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8z",
     "M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5")
 val RefreshIcon = lineIcon("Refresh", "M20 12a8 8 0 1 1-2.3-5.6", "M20 4v5h-5", width = 2f)
 
-private val todayLong = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())
+private val todayLong: DateTimeFormatter get() = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())
 
 /**
  * Today's brief, apart from the chat: chatting never changes it, and "New chat" in Coach doesn't either.

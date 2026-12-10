@@ -102,7 +102,7 @@ object WidgetData {
             chip(Series.BREATHING, night, days, nights, "breath") { v -> "%.1f".format(Locale.getDefault(), v) },
         )
         return WidgetSnapshot(
-            week.map { byDate[it]?.recovery }, week.map { it.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, Locale.ENGLISH) }, chips,
+            week.map { byDate[it]?.recovery }, week.map { it.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, Locale.getDefault()) }, chips,
         )
     }
 

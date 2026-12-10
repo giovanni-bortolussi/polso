@@ -2,6 +2,7 @@ package com.polso.app
 
 import com.polso.feature.polso.R
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 
 import com.polso.ui.*
@@ -34,6 +35,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun WeatherScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val res = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
     var on by remember { mutableStateOf(WeatherSettings.on(context)) }
     var home by remember { mutableStateOf(WeatherSettings.home(context)) }
@@ -57,9 +59,9 @@ fun WeatherScreen(onBack: () -> Unit) {
         scope.launch {
             try {
                 found = withContext(Dispatchers.IO) { WeatherSync.search(query) }
-                if (found.isEmpty()) note = context.getString(R.string.wx_no_city)
+                if (found.isEmpty()) note = res.getString(R.string.wx_no_city)
             } catch (e: Exception) {
-                note = context.getString(R.string.wx_unreachable)
+                note = res.getString(R.string.wx_unreachable)
             }
             busy = false
         }
@@ -93,7 +95,7 @@ fun WeatherScreen(onBack: () -> Unit) {
                 ListRow(stringResource(R.string.wx_past), when {
                     all == 0 -> stringResource(R.string.wx_no_acts)
                     placed == 0 -> stringResource(R.string.wx_waiting)
-                    else -> stringResource(R.string.wx_have, wx, all) + (if (all > placed) stringResource(R.string.wx_no_gps, all - placed) else "")
+                    else -> stringResource(R.string.wx_have, wx, all) + (if (all > placed) pluralStringResource(R.plurals.wx_no_gps, all - placed, all - placed) else "")
                 })
             }
         }

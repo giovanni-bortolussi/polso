@@ -67,7 +67,7 @@ object MemoryGroups {
     }
 }
 
-private val addedFmt = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+private val addedFmt: DateTimeFormatter get() = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
 
 /**
  * Settings › You › What the coach remembers: what the coach remembers about you, in three groups. Your goals sit here too, in your own words

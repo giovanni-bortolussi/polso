@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="widget_description">Il recupero WHOOP degli ultimi 7 giorni, e sonno, HRV, battito a riposo e respiro della notte scorsa con la loro settimana.</string>
 
     <string name="agenda_title">Agenda</string>
@@ -72,7 +72,7 @@
     <string name="data_run_detail">Dettaglio delle corse</string>
     <string name="data_splits">Parziali per km e battito lungo ogni corsa</string>
     <string name="data_no_runs">Ancora nessuna corsa da Garmin.</string>
-    <string name="data_detail_saved">Salvato per %1$d corse su %2$d, con un punto al secondo per %3$d di queste (le altre ne hanno uno ogni pochi secondi). Polso scarica il resto mentre l\'app è aperta, dalle più recenti.</string>
+    <string name="data_detail_saved">Corse salvate: %1$d su %2$d. Con un punto al secondo: %3$d (le altre ne hanno uno ogni pochi secondi). Polso scarica il resto mentre l\'app è aperta, dalle più recenti.</string>
     <string name="lookups_hint">Quando il riassunto non basta, il coach cerca nei tuoi dati su questo telefono. A Claude vengono inviate solo le righe che chiede.</string>
     <string name="lookups_empty">Quando il coach cerca qualcosa per risponderti, compare qui: quando, per cosa e quante righe ha ricevuto.</string>
     <string name="lookups_failed"> · non riuscita</string>
@@ -623,7 +623,7 @@
     <string name="trend_training_min_l">Tempo di allenamento, tutti gli sport</string>
     <string name="trend_training_min_m">Minuti di ogni allenamento ogni 7 giorni, da Garmin e WHOOP.</string>
     <string name="trend_hard_min_t">Minuti duri</string>
-    <string name="trend_hard_min_l">Minuti in zona 4-5</string>
+    <string name="trend_hard_min_l">Minuti in zona 4–5</string>
     <string name="trend_hard_min_m">Minuti a sforzo duro (zone cardio 4 e 5) ogni 7 giorni.</string>
     <string name="trend_easy_share_t">Quota facile</string>
     <string name="trend_easy_share_l">Quota di allenamento facile</string>
@@ -642,7 +642,7 @@
     <string name="trend_recovery_run_days_m">Il recupero del mattino in ogni giorno in cui hai corso. Recupero basso e corsa dura insieme meritano attenzione.</string>
     <string name="trend_sleep_after_hard_t">Sonno dopo giorni duri</string>
     <string name="trend_sleep_after_hard_l">Sonno la notte dopo una sessione dura</string>
-    <string name="trend_sleep_after_hard_m">Quanto hai dormito la notte dopo una sessione dura (10+ minuti in zona 4-5, o Garmin l\'ha chiamata dura).</string>
+    <string name="trend_sleep_after_hard_m">Quanto hai dormito la notte dopo una sessione dura (10+ minuti in zona 4–5, o Garmin l\'ha chiamata dura).</string>
     <string name="trend_hrv_after_hard_t">HRV dopo giorni duri</string>
     <string name="trend_hrv_after_hard_l">HRV il mattino dopo una sessione dura</string>
     <string name="trend_hrv_after_hard_m">La tua HRV il mattino dopo una sessione dura. Se resta vicina al tuo normale, assorbi bene il lavoro duro.</string>
@@ -687,23 +687,22 @@
     <string name="trend_unit_spm">ppm</string>
 
     <!-- Trends tab -->
-    <string name="trend_caption_last">Ultimi %1$d giorni, media, rispetto ai %1$d prima</string>
-    <string name="trend_caption_range">%1$s, media, rispetto ai %2$d giorni prima</string>
-    <string name="trend_words_last">ultimi %1$d giorni</string>
+    <string name="trend_caption_last" tools:ignore="PluralsCandidate">Ultimi %1$d giorni, media, rispetto ai %1$d prima</string>
+    <string name="trend_words_last" tools:ignore="PluralsCandidate">ultimi %1$d giorni</string>
     <string name="trend_words_range">dal %1$s al %2$s</string>
-    <string name="trend_last_days">Ultimi %1$d giorni</string>
+    <string name="trend_last_days" tools:ignore="PluralsCandidate">Ultimi %1$d giorni</string>
     <string name="trend_choose">Scegli le date</string>
     <string name="trend_show">Mostra</string>
     <string name="trend_loading">Leggo i tuoi dati…</string>
     <string name="trend_empty">Ancora nessun dato. Collega WHOOP o Garmin nelle Impostazioni.</string>
     <string name="trend_key">Fascia grigia = il tuo normale. Verde = meglio, rosso = peggio, grigio = più o meno uguale, o né bene né male.</string>
-    <string name="trend_row_cd">%1$s, media %2$s %3$s, %4$d valori, %5$s rispetto a prima</string>
+    <string name="trend_row_cd">%1$s, media %2$s %3$s, valori: %4$d, %5$s rispetto a prima</string>
     <string name="trend_no_data">nessun dato</string>
     <string name="trend_same">uguale</string>
     <string name="trend_vs_before">%1$s rispetto a prima</string>
     <string name="trend_average_unit">%1$s di media</string>
     <string name="trend_average">di media</string>
-    <string name="trend_chart_cd">%1$s, %2$d valori, media %3$s, %4$s rispetto a prima</string>
+    <string name="trend_chart_cd">%1$s, valori: %2$d, media %3$s, %4$s rispetto a prima</string>
     <string name="trend_your_normal">Il tuo normale</string>
     <string name="trend_avg_legend">Media</string>
     <string name="trend_stage_avg">%1$s, media</string>
@@ -732,8 +731,8 @@
     <string name="series_pace">Passo di corsa</string>
     <string name="series_efficiency">Efficienza di corsa</string>
     <string name="series_vo2max">VO2max</string>
-    <string name="chart_last_days">ultimi %1$d giorni</string>
-    <string name="chart_days_ago">%1$d giorni fa</string>
+    <string name="chart_last_days" tools:ignore="PluralsCandidate">ultimi %1$d giorni</string>
+    <string name="chart_days_ago" tools:ignore="PluralsCandidate">%1$d giorni fa</string>
 
     <!-- Coach AI settings and Claude errors -->
     <string name="ai_coach_on_sub">Claude scrive note e risposte, con la tua chiave</string>
@@ -807,7 +806,7 @@
     <string name="whoop_app_help">Sul sito sviluppatori WHOOP, crea un\'app, spunta tutte le caselle \"read\" e \"offline\", e aggiungi esattamente questo redirect URL:</string>
     <string name="whoop_redirect">Redirect URL</string>
     <string name="whoop_open">Apri il sito sviluppatori WHOOP</string>
-    <string name="whoop_bad_id">Non sembra un Client ID WHOOP (8-4-4-4-12 lettere e cifre). Svuota il campo e incollalo di nuovo.</string>
+    <string name="whoop_bad_id" tools:ignore="TypographyDashes">Non sembra un Client ID WHOOP (8-4-4-4-12 lettere e cifre). Svuota il campo e incollalo di nuovo.</string>
     <string name="whoop_secret_saved">Client secret (salvato, incolla per cambiarlo)</string>
     <string name="whoop_secret">Client secret</string>
     <string name="whoop_secret_locked">Il secret è custodito nel Keystore di questo telefono e viene inviato solo a WHOOP.</string>
@@ -818,7 +817,7 @@
     <string name="whoop_sign_again">Accedi di nuovo</string>
     <string name="whoop_sign_in">Accedi con WHOOP</string>
     <string name="whoop_sign_out">Esci</string>
-    <string name="whoop_saved">%1$d notti, %2$d giorni e %3$d allenamenti salvati su questo telefono.</string>
+    <string name="whoop_saved">Salvati su questo telefono: notti %1$d, giorni %2$d, allenamenti %3$d.</string>
     <string name="whoop_remove">Rimuovi WHOOP e i suoi dati salvati da Polso</string>
     <plurals name="problems">
         <item quantity="one">Un problema</item>
@@ -853,8 +852,7 @@
     <string name="wx_past">Meteo delle corse passate</string>
     <string name="wx_no_acts">Ancora nessuna attività Garmin</string>
     <string name="wx_waiting">In attesa che Garmin invii i luoghi di partenza</string>
-    <string name="wx_have">%1$d attività su %2$d ce l\'hanno</string>
-    <string name="wx_no_gps"> · %1$d senza partenza GPS</string>
+    <string name="wx_have">Attività con il meteo: %1$d su %2$d</string>
     <string name="wx_hint">Le notti e le corse in programma usano la tua città. Le corse passate usano il punto in cui sono davvero partite.</string>
     <string name="wx_last_try">Ultimo tentativo: %1$s</string>
     <string name="wx_privacy">La tua privacy</string>
@@ -939,4 +937,14 @@
 
     <!-- Coach language -->
     <string name="coach_language">Italian</string>
+    <plurals name="trend_caption_range">
+        <item quantity="one">%1$s, media, rispetto a %2$d giorno prima</item>
+        <item quantity="many">%1$s, media, rispetto ai %2$d giorni prima</item>
+        <item quantity="other">%1$s, media, rispetto ai %2$d giorni prima</item>
+    </plurals>
+    <plurals name="wx_no_gps">
+        <item quantity="one"> · %1$d senza partenza GPS</item>
+        <item quantity="many"> · %1$d senza partenza GPS</item>
+        <item quantity="other"> · %1$d senza partenza GPS</item>
+    </plurals>
 </resources>

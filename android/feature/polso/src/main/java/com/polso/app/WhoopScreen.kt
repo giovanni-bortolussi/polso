@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun WhoopScreen(signInNote: String?, onBack: () -> Unit) {
     val context = LocalContext.current
+    val res = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
     var version by remember { mutableStateOf(0) }
     val hasApp = remember(version) { Whoop.hasApp(context) }
@@ -66,7 +67,7 @@ fun WhoopScreen(signInNote: String?, onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(Whoop.REDIRECT, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                         TextButton(onClick = {
-                            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(context.getString(R.string.whoop_redirect), Whoop.REDIRECT))
+                            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(res.getString(R.string.whoop_redirect), Whoop.REDIRECT))
                             copied = true
                         }) { Text(stringResource(if (copied) R.string.common_copied else R.string.common_copy)) }
                     }

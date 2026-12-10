@@ -62,9 +62,9 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
-private val dayFmt = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
-private val whenFmt = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
+private val monthFmt: DateTimeFormatter get() = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
+private val dayFmt: DateTimeFormatter get() = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+private val whenFmt: DateTimeFormatter get() = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.getDefault())
 
 
 
@@ -150,6 +150,7 @@ fun PrivacyScreen(
     onBack: () -> Unit, onSees: () -> Unit, onRequests: () -> Unit, onData: () -> Unit, onLookups: () -> Unit,
 ) {
     val context = LocalContext.current
+    val res = androidx.compose.ui.platform.LocalResources.current
     var chatDays by remember { mutableIntStateOf(CoachStore.days(context).size) }
     var facts by remember { mutableIntStateOf(Facts.all(context).size) }
     var factsNote by remember { mutableStateOf<String?>(null) }
@@ -180,7 +181,7 @@ fun PrivacyScreen(
         item {
             ListGroup {
                 ListRow(stringResource(R.string.privacy_export), factsNote ?: stringResource(R.string.privacy_export_sub), onClick = {
-                    factsNote = try { Facts.export(context); context.getString(R.string.privacy_export_saved) } catch (e: Exception) { context.getString(R.string.privacy_export_failed, e.message.orEmpty()) }
+                    factsNote = try { Facts.export(context); res.getString(R.string.privacy_export_saved) } catch (e: Exception) { res.getString(R.string.privacy_export_failed, e.message.orEmpty()) }
                 })
             }
         }
@@ -298,11 +299,12 @@ private fun dataDay(d: String?): String = runCatching { LocalDate.parse(d).forma
 @Composable
 fun AiSeesScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit) {
     val context = LocalContext.current
+    val res = androidx.compose.ui.platform.LocalResources.current
     var built by remember { mutableStateOf<String?>(null) }
     // The summary is built from the database: off the main thread.
     LaunchedEffect(days) {
         built = withContext(Dispatchers.IO) {
-            runCatching { Coach.chatInstructions(context, today) + "\n\n" + Coach.context(context, days, today) }.getOrElse { context.getString(R.string.sees_error, it.message.orEmpty()) }
+            runCatching { Coach.chatInstructions(context, today) + "\n\n" + Coach.context(context, days, today) }.getOrElse { res.getString(R.string.sees_error, it.message.orEmpty()) }
         }
     }
     val text = built ?: stringResource(R.string.sees_building)
@@ -314,7 +316,7 @@ fun AiSeesScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.sees_chars, "%,d".format(screenLocale(), text.length), ClaudeSettings.brainTitle(context)), style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.weight(1f))
                     TextButton(onClick = {
-                        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(context.getString(R.string.privacy_ai_sees), text))
+                        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(res.getString(R.string.privacy_ai_sees), text))
                         copied = true
                     }) { Text(stringResource(if (copied) R.string.common_copied else R.string.common_copy)) }
                 }

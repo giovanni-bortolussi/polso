@@ -63,7 +63,7 @@ object ConnectionCheck {
     }
 }
 
-private val whenFmt = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.getDefault())
+private val whenFmt: DateTimeFormatter get() = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.getDefault())
 
 /** The connection card: what is saved, when it last updated (or what failed), and the one Check button with its answer. */
 @Composable

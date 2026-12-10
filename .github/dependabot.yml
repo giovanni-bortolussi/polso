@@ -3,7 +3,7 @@
 version: 2
 updates:
   - package-ecosystem: gradle
-    directories: [/android, /android/core]
+    directory: /android
     schedule: { interval: weekly, day: monday }
     groups:
       androidx: { patterns: ['androidx.*'] }

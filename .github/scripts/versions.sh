@@ -15,8 +15,8 @@ latest() { # repo path -> newest stable version
   curl -fsSL "$1/$2/maven-metadata.xml" | grep -oE '<version>[^<]+' | sed 's/<version>//' \
     | grep -viE 'alpha|beta|rc|dev|snapshot|eap|-m[0-9]' | sort -V | tail -1
 }
-inrepo() { # "group:artifact" or plugin id -> versions written in the build files
-  grep -rhoE "\"$1:[^\"]+\"|id\\(\"$1\"\\) version \"[^\"]+\"" android --include=*.kts \
+inrepo() { # "group:artifact" or plugin id -> versions written in the build files and the version catalog
+  grep -rhoE "\"$1:[^\"]+\"|id\\(\"$1\"\\) version \"[^\"]+\"|id = \"$1\", version = \"[^\"]+\"" android --include=*.kts --include=*.toml \
     | grep -oE '[0-9][0-9A-Za-z.\-]*"$' | tr -d '"' | sort -u | paste -sd' ' -
 }
 row() { # name, in repo, latest

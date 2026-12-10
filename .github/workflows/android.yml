@@ -45,7 +45,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Test the data layer
         working-directory: android
-        run: ./gradlew -p core test --console=plain
+        run: ./gradlew :core:data:test --console=plain
 
   lint:
     name: Lint (warnings are errors)
@@ -55,12 +55,12 @@ jobs:
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '${{ env.JAVA_VERSION }}' }
       - uses: gradle/actions/setup-gradle@v6
-      - name: Lint the app and the ritmo module
+      - name: Lint the app and every module it uses
         working-directory: android
         run: ./gradlew :app:lintDebug --console=plain
       - name: Every lint finding
         if: failure()
-        run: cat android/*/build/reports/lint-results-*.txt 2>/dev/null || true
+        run: find android -path '*/build/reports/lint-results-*.txt' -exec cat {} + 2>/dev/null || true
 
   apk:
     name: Build

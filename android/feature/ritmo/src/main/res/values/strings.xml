@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The widget -->
+    <string name="ritmo_widget_name" translatable="false">Ritmo</string>
+    <string name="ritmo_widget_description">Today\'s phase of the day, birthdays and events</string>
+    <string name="ritmo_tomorrow">Tomorrow</string>
+    <string name="ritmo_no_access">Tap to let Polso read your calendars</string>
+    <string name="ritmo_now">now</string>
+    <string name="ritmo_left">%1$s left</string>
+    <string name="ritmo_next_phase_in">Next phase · in %1$s</string>
+    <string name="ritmo_first_phase_tomorrow">First phase tomorrow</string>
+    <string name="ritmo_no_phase_tomorrow">No phase tomorrow</string>
+    <string name="ritmo_day_over">Day is over</string>
+    <string name="ritmo_no_events">No events today</string>
+    <string name="ritmo_no_more_events">No more events today</string>
+    <plurals name="ritmo_more_events">
+        <item quantity="one">+%d more event</item>
+        <item quantity="other">+%d more events</item>
+    </plurals>
+    <string name="ritmo_untitled">(untitled)</string>
+    <string name="ritmo_min">%d min</string>
+    <string name="ritmo_hours">%d h</string>
+    <string name="ritmo_hours_min">%1$d h %2$02d</string>
+
+    <!-- The Agenda card on Today -->
+    <string name="ritmo_card_title">Agenda</string>
+
+    <!-- The sections and their calendar pickers -->
+    <string name="ritmo_phases">Phases of the day</string>
+    <string name="ritmo_phases_pick">Phases calendar</string>
+    <string name="ritmo_phases_about">A calendar where you split the day into blocks, like waking up, work, lunch or sport. The widget shows the block in progress, with a bar and the time left, or the next one. If you don\'t keep a calendar like this, leave it on None and this tile won\'t show.</string>
+    <string name="ritmo_birthdays_title">Birthdays</string>
+    <string name="ritmo_birthdays_pick">Where to find birthdays</string>
+    <string name="ritmo_birthdays_about">How many people have their birthday today, in a small tile with a cake, only on days when there are some. Birthdays are usually saved in Google Contacts.</string>
+    <string name="ritmo_all_day_title">All day</string>
+    <string name="ritmo_all_day_pick">All-day calendars</string>
+    <string name="ritmo_all_day_about">Events without a time, like holidays, anniversaries or days off. The widget shows how many in a small tile, only on days when there are some.</string>
+    <string name="ritmo_events">Events</string>
+    <string name="ritmo_events_pick">Event calendars</string>
+    <string name="ritmo_events_about">Appointments with a time, in order and in their calendar\'s colour. The ones that don\'t fit on the widget become “+n more events”.</string>
+    <string name="ritmo_none">None</string>
+    <plurals name="ritmo_names_more">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
+    </plurals>
+    <string name="ritmo_google_contacts">Google Contacts</string>
+    <string name="ritmo_google_contacts_sub">Birthdays saved in your contacts, as in Google Calendar</string>
+
+    <!-- The made-up day for previews -->
+    <string-array name="ritmo_sample_events">
+        <item>Gym</item>
+        <item>Call with Luca</item>
+        <item>Dentist</item>
+        <item>Run</item>
+        <item>Dinner at Giulia\'s</item>
+    </string-array>
+    <string-array name="ritmo_sample_all_day">
+        <item>Marco on holiday</item>
+        <item>Christmas market</item>
+    </string-array>
+    <string name="ritmo_sample_phase">Lunch and a break</string>
+    <string-array name="ritmo_sample_calendars">
+        <item>Personal</item>
+        <item>Work</item>
+        <item>Phases of the day</item>
+        <item>Family</item>
+        <item>Holidays in Italy</item>
+    </string-array>
+
+    <!-- Settings › Agenda -->
+    <string name="agenda_widget_placed">The Ritmo widget is on your home screen. Changes show right away.</string>
+    <string name="agenda_add_widget">Add the Ritmo widget to the home screen</string>
+    <string name="agenda_prototype_note">Test version: the calendars and the day are made up. Nothing is read from your phone yet.</string>
+    <string name="agenda_group_agenda">Agenda</string>
+    <string name="agenda_show_day">Show my day</string>
+    <string name="agenda_show_day_sub">A card on Today and the Ritmo widget. Polso asks to read your calendars when you turn it on.</string>
+    <string name="agenda_group_sections">Sections</string>
+    <string name="agenda_sections_hint">Tap a section to see what it shows and choose its calendars. A section without calendars is not shown.</string>
+    <string name="agenda_group_look">Look</string>
+    <string name="agenda_show_past">Show events that have ended</string>
+    <string name="agenda_show_past_sub">Otherwise they disappear when they end</string>
+    <string name="agenda_tap">Tap on the widget or the card</string>
+    <string name="agenda_tap_sub">Opens Google Calendar on today</string>
+    <string name="agenda_group_coach">Coach</string>
+    <string name="agenda_coach_reads">Coach can read my agenda</string>
+    <string name="agenda_coach_reads_sub">Off: Claude never sees your calendars or birthdays. On: the coach reads today\'s phases and events when you ask it something.</string>
+    <string name="agenda_privacy">Your calendars and contacts are read on this phone only, each time the agenda is drawn. Events are never copied or saved, and they leave the phone only if you let the coach read them.</string>
+</resources>

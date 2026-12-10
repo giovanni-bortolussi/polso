@@ -2,8 +2,8 @@
 // code runs, so the release build can compile that code ahead of time.
 // Run: ./gradlew :app:generateBaselineProfile (with one device or emulator connected).
 plugins {
-    id("com.android.test")
-    id("androidx.baselineprofile")
+    alias(libs.plugins.android.test)
+    alias(libs.plugins.baselineprofile)
 }
 
 android {
@@ -31,7 +31,7 @@ baselineProfile {
 }
 
 dependencies {
-    implementation("androidx.test.ext:junit:1.3.0")
-    implementation("androidx.test.uiautomator:uiautomator:2.4.1")
-    implementation("androidx.benchmark:benchmark-macro-junit4:1.5.0")
+    implementation(libs.androidx.junit)
+    implementation(libs.uiautomator)
+    implementation(libs.benchmark.macro)
 }

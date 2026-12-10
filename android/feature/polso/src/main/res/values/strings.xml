@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Your WHOOP recovery for the last 7 days, and last night\'s sleep, HRV, resting heart rate and breathing with their week.</string>
+
+    <!-- Settings › Agenda (Ritmo's settings, now in Polso) -->
+    <string name="agenda_title">Agenda</string>
+    <string name="agenda_row_sub">Today card and the Ritmo widget</string>
+    <string name="agenda_off">Off</string>
+    <string name="agenda_on">On</string>
+    <string name="agenda_card_hint">See your day here</string>
+    <string name="agenda_card_hint_text">Phases of the day, birthdays and events from your calendars, on Today and in a widget.</string>
+    <string name="agenda_card_hint_button">Set up the agenda</string>
+</resources>

@@ -1,5 +1,7 @@
 package com.polso.app
 
+import com.polso.ui.*
+
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
@@ -65,7 +67,7 @@ class ScreenshotTest {
         compose.setContent {
             PolsoTheme(dark) {
                 Box(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
-                    TodayTab(days, today, claudeOn = true, autoNote = false, onSettings = {}, onClaude = {}, onAsk = {}, onAgenda = {}, agendaFirst = agendaFirst)
+                    androidx.compose.runtime.CompositionLocalProvider(LocalAgenda provides RitmoAgenda) { TodayTab(days, today, claudeOn = true, autoNote = false, onSettings = {}, onClaude = {}, onAsk = {}, onAgenda = {}, agendaFirst = agendaFirst) }
                 }
             }
         }
@@ -79,7 +81,7 @@ class ScreenshotTest {
     /* ---------- Settings › Agenda ---------- */
 
     private fun agendaPage(dark: Boolean) {
-        compose.setContent { PolsoTheme(dark) { Box(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) { AgendaScreen(onBack = {}) } } }
+        compose.setContent { PolsoTheme(dark) { Box(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) { com.polso.ritmo.AgendaScreen(onBack = {}) } } }
         compose.waitForIdle()
     }
 

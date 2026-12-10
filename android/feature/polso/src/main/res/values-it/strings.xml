@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Il recupero WHOOP degli ultimi 7 giorni, e sonno, HRV, battito a riposo e respiro della notte scorsa con la loro settimana.</string>
+
+    <string name="agenda_title">Agenda</string>
+    <string name="agenda_row_sub">Scheda in Oggi e widget Ritmo</string>
+    <string name="agenda_off">Spenta</string>
+    <string name="agenda_on">Accesa</string>
+    <string name="agenda_card_hint">La tua giornata, qui</string>
+    <string name="agenda_card_hint_text">Fasi della giornata, compleanni ed eventi dai tuoi calendari, in Oggi e in un widget.</string>
+    <string name="agenda_card_hint_button">Configura l\'agenda</string>
+</resources>

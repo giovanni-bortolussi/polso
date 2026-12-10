@@ -1,5 +1,9 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
+import androidx.compose.ui.res.stringResource
+
 import com.polso.ui.*
 
 import androidx.compose.foundation.text.input.clearText
@@ -69,10 +73,10 @@ fun CoachAiScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onChang
     val keyText = keyField.text.toString()
     var menu by remember { mutableStateOf(false) }
 
-    SubPage("Coach", onBack) {
+    SubPage(stringResource(R.string.settings_coach), onBack) {
         item {
             ListGroup {
-                ToggleRow("Coach", if (on) "Claude writes notes and answers, with your own key" else "Off. Nothing leaves this phone.", on) { v ->
+                ToggleRow(stringResource(R.string.settings_coach), stringResource(if (on) R.string.ai_coach_on_sub else R.string.ai_coach_off_sub), on) { v ->
                     on = v; ClaudeSettings.setLevel(context, if (v) Level.SUMMARIES else Level.OFF); onChanged()
                 }
             }
@@ -84,42 +88,42 @@ fun CoachAiScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onChang
             ListGroup {
                 if (ClaudeSettings.noCredit(context)) Box(Modifier.padding(12.dp)) { NoCreditBanner() }
                 if (hasKey) {
-                    ListRow("Your key", "Saved, encrypted on this phone") {
-                        TextButton(onClick = { ClaudeSettings.setKey(context, null); hasKey = false; onChanged() }) { Text("Remove", color = BadColor) }
+                    ListRow(stringResource(R.string.ai_your_key), stringResource(R.string.ai_key_saved)) {
+                        TextButton(onClick = { ClaudeSettings.setKey(context, null); hasKey = false; onChanged() }) { Text(stringResource(R.string.ai_remove), color = BadColor) }
                     }
                 } else Column(Modifier.padding(16.dp)) {
-                    Text("Your key", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("Create one in the Claude Console (console.anthropic.com → API keys) and paste it here. Set a monthly spend limit there too.",
+                    Text(stringResource(R.string.ai_your_key), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.ai_key_help),
                         style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted)
                     Spacer(Modifier.height(10.dp))
                     androidx.compose.material3.OutlinedSecureTextField(keyField, placeholder = { Text("sk-ant-…") }, modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.medium)
                     Spacer(Modifier.height(10.dp))
                     Button(onClick = { ClaudeSettings.setKey(context, keyText); keyField.clearText(); hasKey = ClaudeSettings.hasKey(context); onChanged() },
-                        enabled = keyText.trim().length > 20) { Text("Save key") }
+                        enabled = keyText.trim().length > 20) { Text(stringResource(R.string.ai_save_key)) }
                 }
                 RowDivider()
                 Box {
-                    ListRow("Model", value = model.title, onClick = { menu = true }) {
-                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Choose a model", tint = MaterialTheme.colorScheme.outline)
+                    ListRow(stringResource(R.string.ai_model), value = model.title, onClick = { menu = true }) {
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.ai_choose_model), tint = MaterialTheme.colorScheme.outline)
                     }
                     DropdownMenu(menu, { menu = false }, shape = MaterialTheme.shapes.medium, containerColor = CardColor) {
                         Model.entries.reversed().forEach { m ->
                             DropdownMenuItem(
-                                text = { Column { Text("Claude ${m.title}", fontWeight = FontWeight.Medium); Text(m.cost.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium, color = Muted) } },
-                                trailingIcon = { if (model == m) Icon(Icons.Filled.Check, contentDescription = "Chosen") },
+                                text = { Column { Text("Claude ${m.title}", fontWeight = FontWeight.Medium); Text(stringResource(m.cost).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium, color = Muted) } },
+                                trailingIcon = { if (model == m) Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.ai_chosen)) },
                                 onClick = { model = m; ClaudeSettings.setModel(context, m); menu = false; onChanged() },
                             )
                         }
                     }
                 }
                 RowDivider()
-                ListRow("Spent this month", value = "about $" + "%.2f".format(Locale.ENGLISH, ClaudeSettings.spentThisMonth(context)))
+                ListRow(stringResource(R.string.ai_spent), value = stringResource(R.string.ai_spent_value, "%.2f".format(screenLocale(), ClaudeSettings.spentThisMonth(context))))
             }
         }
-        item { Hint("The coach starts from a summary of your data and looks up more on this phone when it needs to, so an answer with lookups or charts costs a little more than a plain one.") }
+        item { Hint(stringResource(R.string.ai_lookups_hint)) }
         item { Spacer(Modifier.height(8.dp)) }
-        item { ListGroup { ListRow("Advanced", "Effort and workspace ID", onClick = onAdvanced) } }
+        item { ListGroup { ListRow(stringResource(R.string.ai_advanced), stringResource(R.string.ai_advanced_sub), onClick = onAdvanced) } }
     }
 }
 
@@ -128,37 +132,36 @@ fun CoachAiScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onChang
 @Composable
 fun CoachAdvancedScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    SubPage("Advanced", onBack) {
+    SubPage(stringResource(R.string.ai_advanced), onBack) {
             item { GroupLabel("Claude") }
             item {
                 ListGroup {
-                    ListRow("Effort", value = "${EFFORT.replaceFirstChar { it.uppercase() }}, always")
+                    ListRow(stringResource(R.string.ai_effort), value = stringResource(R.string.ai_effort_value, stringResource(R.string.ai_effort_medium)))
                     RowDivider()
                     var ws by remember { mutableStateOf(ClaudeSettings.workspace(context)) }
                     var saved by remember { mutableStateOf(false) }
                     Column(Modifier.padding(16.dp)) {
-                        Text("Workspace ID (optional)", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                        Text("Only needed if Claude says your key isn't inside a workspace. A workspace is a folder for your keys in the Claude Console. " +
-                            "To make one: open the workspaces page, tap Create workspace, then copy its ID (it starts with wrkspc_) and paste it here.", style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted)
+                        Text(stringResource(R.string.ai_ws), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.ai_ws_help), style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted)
                         val uri = androidx.compose.ui.platform.LocalUriHandler.current
                         TextButton(onClick = { runCatching { uri.openUri("https://platform.claude.com/settings/workspaces") } },
-                            contentPadding = PaddingValues(horizontal = 0.dp)) { Text("Open workspaces in the Claude Console") }
+                            contentPadding = PaddingValues(horizontal = 0.dp)) { Text(stringResource(R.string.ai_ws_open)) }
                         Spacer(Modifier.height(8.dp))
                         Row {
                             OutlinedTextField(ws, { ws = it; saved = false }, singleLine = true, placeholder = { Text("wrkspc_…") },
                                 modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium)
                             TextButton(onClick = { ClaudeSettings.setWorkspace(context, ws); ws = ClaudeSettings.workspace(context); saved = true },
                                 modifier = Modifier.padding(start = 4.dp, top = 6.dp)) {
-                                Text(if (saved) "Saved" else "Save")
+                                Text(stringResource(if (saved) R.string.ai_saved else R.string.f_save))
                             }
                         }
-                        if (!ClaudeSettings.looksLikeWorkspace(ws)) Text("A Workspace ID starts with wrkspc_. Copy it from the Workspace ID row on your key's page.",
+                        if (!ClaudeSettings.looksLikeWorkspace(ws)) Text(stringResource(R.string.ai_ws_bad),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))
-                        else if (saved && ws.isNotEmpty()) Text("Saved. Go back to Coach and tap the button again to retry.",
+                        else if (saved && ws.isNotEmpty()) Text(stringResource(R.string.ai_ws_saved),
                             style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
             }
-            item { Hint("The spend is an estimate from what Claude reports. Set a monthly limit in the Claude Console.") }
+            item { Hint(stringResource(R.string.ai_spend_hint)) }
     }
 }

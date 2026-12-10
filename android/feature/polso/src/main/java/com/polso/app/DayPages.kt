@@ -302,7 +302,7 @@ fun AddSessionSheet(date: LocalDate, onDismiss: () -> Unit, onAdd: (String, Doub
     val cs = MaterialTheme.colorScheme
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = cs.background) {
         Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.add_to, date.format(DateTimeFormatter.ofPattern("EEEE", Locale.getDefault()))), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.add_to, date.format(DateTimeFormatter.ofPattern("EEEE", screenLocale()))), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             OutlinedTextField(what, { what = it }, label = { Text(stringResource(R.string.f_what)) }, placeholder = { Text(stringResource(R.string.f_what_hint)) }, singleLine = true,
                 modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

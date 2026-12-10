@@ -252,7 +252,7 @@ fun DataScreen(onBack: () -> Unit) {
                     c.all { it.rows == 0 } -> ListRow(stringResource(R.string.common_nothing_yet), stringResource(R.string.data_nothing_sub))
                     else -> c.forEachIndexed { i, r ->
                         if (i > 0) RowDivider()
-                        ListRow(r.source + " " + r.what, if (r.rows == 0) stringResource(R.string.common_nothing_yet) else stringResource(R.string.data_range, dataDay(r.first), dataDay(r.last)), value = if (r.rows == 0) "" else "%,d".format(Locale.getDefault(), r.rows))
+                        ListRow(r.source + " " + r.what, if (r.rows == 0) stringResource(R.string.common_nothing_yet) else stringResource(R.string.data_range, dataDay(r.first), dataDay(r.last)), value = if (r.rows == 0) "" else "%,d".format(screenLocale(), r.rows))
                     }
                 }
             }
@@ -312,7 +312,7 @@ fun AiSeesScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit) {
         item {
             ListGroup {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.sees_chars, "%,d".format(Locale.getDefault(), text.length), ClaudeSettings.brainTitle(context)), style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.sees_chars, "%,d".format(screenLocale(), text.length), ClaudeSettings.brainTitle(context)), style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.weight(1f))
                     TextButton(onClick = {
                         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(context.getString(R.string.privacy_ai_sees), text))
                         copied = true
@@ -344,10 +344,10 @@ fun RequestsScreen(onBack: () -> Unit) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(s.at, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                            Text(stringResource(R.string.requests_chars, "%,d".format(Locale.getDefault(), s.chars)), style = MaterialTheme.typography.labelMedium, color = Muted)
+                            Text(stringResource(R.string.requests_chars, "%,d".format(screenLocale(), s.chars)), style = MaterialTheme.typography.labelMedium, color = Muted)
                         }
                         ModelPill(s.model)
-                        Text(when { s.model == OLD_NANO -> stringResource(R.string.requests_free); s.usd > 0 -> "$" + "%.3f".format(Locale.getDefault(), s.usd); else -> stringResource(R.string.requests_failed) },
+                        Text(when { s.model == OLD_NANO -> stringResource(R.string.requests_free); s.usd > 0 -> "$" + "%.3f".format(screenLocale(), s.usd); else -> stringResource(R.string.requests_failed) },
                             style = MaterialTheme.typography.bodySmall, color = if (s.usd <= 0 && s.model != OLD_NANO) BadColor else Muted,
                             textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(64.dp))
                     }

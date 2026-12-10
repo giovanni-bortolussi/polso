@@ -371,7 +371,7 @@ private fun BirthDialog(date: LocalDate?, month: YearMonth?, onDone: (LocalDate?
             Column {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     if (withDay) Wheel(stringResource(R.string.wheel_day), "${d.coerceAtMost(maxDay)}", { d = d % maxDay + 1 }, { d = if (d <= 1) maxDay else d - 1 })
-                    Wheel(stringResource(R.string.wheel_month), Month.of(m).getDisplayName(TextStyle.SHORT, Locale.getDefault()), { m = m % 12 + 1 }, { m = if (m == 1) 12 else m - 1 })
+                    Wheel(stringResource(R.string.wheel_month), Month.of(m).getDisplayName(TextStyle.SHORT, screenLocale()), { m = m % 12 + 1 }, { m = if (m == 1) 12 else m - 1 })
                     Wheel(stringResource(R.string.wheel_year), "$y", { y = (y + 1).coerceAtMost(LocalDate.now().year - 10) }, { y = (y - 1).coerceAtLeast(1920) })
                 }
                 Box(Modifier.padding(top = 8.dp).clip(MaterialTheme.shapes.medium)) {

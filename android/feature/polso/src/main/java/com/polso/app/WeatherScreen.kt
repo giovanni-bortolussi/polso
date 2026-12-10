@@ -1,5 +1,9 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
+import androidx.compose.ui.res.stringResource
+
 import com.polso.ui.*
 
 import androidx.compose.foundation.layout.Column
@@ -53,27 +57,27 @@ fun WeatherScreen(onBack: () -> Unit) {
         scope.launch {
             try {
                 found = withContext(Dispatchers.IO) { WeatherSync.search(query) }
-                if (found.isEmpty()) note = "No city found with that name."
+                if (found.isEmpty()) note = context.getString(R.string.wx_no_city)
             } catch (e: Exception) {
-                note = "Couldn't reach the weather service. Try again in a moment."
+                note = context.getString(R.string.wx_unreachable)
             }
             busy = false
         }
     }
 
-    SubPage("Weather", onBack) {
+    SubPage(stringResource(R.string.settings_weather), onBack) {
         item {
             ListGroup {
-                ToggleRow("Weather on runs", "Temperature, humidity and wind for past runs, the forecast for planned ones", on) { v ->
+                ToggleRow(stringResource(R.string.wx_on_runs), stringResource(R.string.wx_on_runs_sub), on) { v ->
                     on = v; WeatherSettings.setOn(context, v)
                     if (v) scope.launch { WeatherSync.maybe(context, force = true); version++ }
                 }
                 RowDivider()
-                ListRow("Home city", value = home?.name ?: "Not set", onClick = { editing = !editing; found = emptyList(); note = null })
+                ListRow(stringResource(R.string.wx_home), value = home?.name ?: stringResource(R.string.common_not_set), onClick = { editing = !editing; found = emptyList(); note = null })
                 if (editing) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
-                    OutlinedTextField(query, { query = it }, label = { Text("City") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.wx_city)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { search() }))
-                    FilledTonalButton(onClick = { search() }, enabled = !busy && query.isNotBlank(), modifier = Modifier.padding(top = 8.dp)) { Text(if (busy) "Looking…" else "Find") }
+                    FilledTonalButton(onClick = { search() }, enabled = !busy && query.isNotBlank(), modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(if (busy) R.string.wx_looking else R.string.wx_find)) }
                     note?.let { Text(it, color = Muted, modifier = Modifier.padding(top = 8.dp)) }
                 }
                 if (editing) found.forEach { p ->
@@ -86,23 +90,23 @@ fun WeatherScreen(onBack: () -> Unit) {
                 }
                 RowDivider()
                 val (all, placed, wx) = counts
-                ListRow("Weather at past runs", when {
-                    all == 0 -> "No Garmin activities yet"
-                    placed == 0 -> "Waiting for Garmin to send the start places"
-                    else -> "$wx of $all activities have it" + (if (all > placed) " · ${all - placed} had no GPS start" else "")
+                ListRow(stringResource(R.string.wx_past), when {
+                    all == 0 -> stringResource(R.string.wx_no_acts)
+                    placed == 0 -> stringResource(R.string.wx_waiting)
+                    else -> stringResource(R.string.wx_have, wx, all) + (if (all > placed) stringResource(R.string.wx_no_gps, all - placed) else "")
                 })
             }
         }
-        item { Hint("Nights and planned runs use your home city. Past runs use where they really started.") }
-        WeatherSync.lastError?.let { e -> item { Hint("Last try: $e") } }
-        item { GroupLabel("Your privacy") }
+        item { Hint(stringResource(R.string.wx_hint)) }
+        WeatherSync.lastError?.let { e -> item { Hint(stringResource(R.string.wx_last_try, e)) } }
+        item { GroupLabel(stringResource(R.string.wx_privacy)) }
         item {
             ListGroup {
-                ListRow("Rounded place", "Polso rounds where a run started to about 10 km. The exact spot is never saved.")
+                ListRow(stringResource(R.string.wx_rounded), stringResource(R.string.wx_rounded_sub))
                 RowDivider()
-                ListRow("What is sent", "Only that rounded place and a date go to Open-Meteo, a free weather service. No name, no account, no health data.")
+                ListRow(stringResource(R.string.wx_sent), stringResource(R.string.wx_sent_sub))
                 RowDivider()
-                ListRow("Where it is kept", "The weather is kept on this phone, encrypted, with the rest of your data.")
+                ListRow(stringResource(R.string.wx_kept), stringResource(R.string.wx_kept_sub))
             }
         }
     }

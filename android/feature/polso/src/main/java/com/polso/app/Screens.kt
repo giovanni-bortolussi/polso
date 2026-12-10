@@ -1,5 +1,9 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
+import androidx.compose.ui.res.stringResource
+
 import com.polso.ui.*
 
 import androidx.core.net.toUri
@@ -65,7 +69,7 @@ val Warn = Color(0xFFD99A1E)
 val WarnText @Composable get() = if (MaterialTheme.colorScheme.background.red < 0.5f) Color(0xFFF0C56B) else Color(0xFF845600)
 val GoodText @Composable get() = if (MaterialTheme.colorScheme.background.red < 0.5f) Color(0xFF7FD59D) else Color(0xFF1F7A45)
 private val dayFmt = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
-val shortFmt = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+val shortFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
 
 
 fun ago(d: LocalDate, today: LocalDate): String = when (d) {
@@ -117,12 +121,12 @@ fun spotColor(s: Spot): Color = when (s) {
 
 @Composable
 fun spotText(s: Spot, n: Normal?): Pair<String, Color> = when {
-    n == null -> "Learning your normal" to Muted
-    s == Spot.NORMAL -> "In your normal" to GoodText
-    s == Spot.BETTER -> "Better than usual" to GoodText
-    s == Spot.WORSE -> "Worse than usual" to BadColor
-    s == Spot.LOOK -> "Far from your usual, worth a look" to WarnText
-    else -> "No data" to Muted
+    n == null -> stringResource(R.string.spot_learning) to Muted
+    s == Spot.NORMAL -> stringResource(R.string.spot_normal) to GoodText
+    s == Spot.BETTER -> stringResource(R.string.spot_better) to GoodText
+    s == Spot.WORSE -> stringResource(R.string.spot_worse) to BadColor
+    s == Spot.LOOK -> stringResource(R.string.spot_look) to WarnText
+    else -> stringResource(R.string.spot_none) to Muted
 }
 
 /** Shown when Claude said the account has no credit left. */
@@ -132,9 +136,9 @@ fun NoCreditBanner() {
     Column(
         Modifier.fillMaxWidth().padding(bottom = 8.dp).background(Warn.copy(alpha = 0.18f), RoundedCornerShape(10.dp)).padding(10.dp),
     ) {
-        Text("Your Claude credit has run out", fontWeight = FontWeight.Bold, color = WarnText)
-        Text("Add credit in the Claude Console. The coach works again as soon as it is topped up.", style = MaterialTheme.typography.bodySmall)
-        Text("Open Claude Console billing ›", color = WarnText, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall,
+        Text(stringResource(R.string.credit_title), fontWeight = FontWeight.Bold, color = WarnText)
+        Text(stringResource(R.string.credit_text), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.credit_open), color = WarnText, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(6.dp)).clickable {
                 runCatching {
                     ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
@@ -170,7 +174,7 @@ fun GoalBars(values: List<Double>, goal: Double?, colors: List<Color>, lineColor
         }
         drawLine(labelColor.copy(alpha = 0.3f), Offset(0f, size.height), Offset(size.width, size.height), 1f)
     }
-    Text(sel?.let { labels.getOrNull(it) } ?: "Tap a bar to see its value", style = MaterialTheme.typography.bodySmall,
+    Text(sel?.let { labels.getOrNull(it) } ?: stringResource(R.string.bars_tap), style = MaterialTheme.typography.bodySmall,
         fontWeight = if (sel != null) FontWeight.Bold else FontWeight.Normal, color = if (sel != null) MaterialTheme.colorScheme.onSurface else Muted)
 }
 

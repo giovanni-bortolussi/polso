@@ -1,5 +1,7 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
 import com.polso.ui.*
 
 import androidx.core.content.edit
@@ -114,10 +116,10 @@ enum class Level(val title: String, val means: String) {
 }
 
 /** Prices in US dollars per million tokens (input, output, and input read back from Claude's cache), from Anthropic's price list. */
-enum class Model(val id: String, val title: String, val cost: String, val inPrice: Double, val outPrice: Double, val cacheReadPrice: Double) {
-    HAIKU("claude-haiku-5-5", "Haiku 5.5", "fastest, well under 1 cent per note or answer", 0.10, 0.50, 0.01),
-    SONNET("claude-sonnet-5-5", "Sonnet 5.5", "about 1 cent per note or answer", 2.0, 10.0, 0.10),
-    OPUS("claude-opus-5-5", "Opus 5.5", "most careful, about 2 cents per note or answer", 4.0, 20.0, 0.20),
+enum class Model(val id: String, val title: String, @androidx.annotation.StringRes val cost: Int, val inPrice: Double, val outPrice: Double, val cacheReadPrice: Double) {
+    HAIKU("claude-haiku-5-5", "Haiku 5.5", R.string.model_haiku, 0.10, 0.50, 0.01),
+    SONNET("claude-sonnet-5-5", "Sonnet 5.5", R.string.model_sonnet, 2.0, 10.0, 0.10),
+    OPUS("claude-opus-5-5", "Opus 5.5", R.string.model_opus, 4.0, 20.0, 0.20),
 }
 
 /** Polso always asks Claude for medium effort, whatever the model. */
@@ -224,25 +226,22 @@ object Claude {
     fun isNoCredit(e: Throwable): Boolean = (e.message ?: "").lowercase().let { "credit balance" in it || "billing" in it }
 
     /** Turns an error into one line a person can act on. Pass [context] so the advice can take the saved settings into account. */
-    fun explain(e: Throwable, context: Context? = null): String {
+    fun explain(e: Throwable, context: Context): String {
         val msg = (e.message ?: e.javaClass.simpleName)
         val low = msg.lowercase()
-        val ws = context?.let { ClaudeSettings.workspace(it) }.orEmpty()
+        val ws = ClaudeSettings.workspace(context)
         return when {
-            isNoCredit(e) -> "Your Claude credit has run out. Add credit in the Claude Console, then try again."
+            isNoCredit(e) -> context.getString(R.string.err_credit)
             // Only Claude's own "this key needs a workspace" answer. Other errors that mention a workspace are shown as they are.
-            "anthropic-workspace-id" in low || "not scoped to a workspace" in low -> if (ws.isEmpty())
-                "This key isn't inside a workspace. Paste your Workspace ID in Claude settings, " +
-                    "or create the key from inside a workspace in the Claude Console."
-            else "Claude didn't accept the Workspace ID saved in Claude settings. Copy it again from the key's page in the Claude Console " +
-                "(the Workspace ID row), paste it, tap Save, then try again. Claude said: ${msg.take(200)}"
-            "401" in msg || "authentication" in low -> "Claude refused the key. Check it in the Claude Console and paste it again."
-            "429" in msg -> "Claude is busy or your limit is reached. Try again in a minute."
+            "anthropic-workspace-id" in low || "not scoped to a workspace" in low -> if (ws.isEmpty()) context.getString(R.string.err_no_ws)
+            else context.getString(R.string.err_bad_ws, msg.take(200))
+            "401" in msg || "authentication" in low -> context.getString(R.string.err_key)
+            "429" in msg -> context.getString(R.string.err_busy)
             // "No internet" only when the phone really has none: a cut connection with the phone online is something else.
             generateSequence(e) { it.cause }.take(8).any { it is java.io.IOException } ->
-                if (context != null && !Net.online(context)) "No internet connection."
-                else "Couldn't reach Claude. Try again in a moment."
-            else -> "Claude didn't answer: ${msg.take(300)}"
+                if (!Net.online(context)) context.getString(R.string.err_offline)
+                else context.getString(R.string.err_unreachable)
+            else -> context.getString(R.string.err_other, msg.take(300))
         }
     }
 }

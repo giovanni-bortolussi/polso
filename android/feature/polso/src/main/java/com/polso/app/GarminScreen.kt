@@ -1,5 +1,11 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
+import androidx.compose.ui.res.pluralStringResource
+
+import androidx.compose.ui.res.stringResource
+
 import com.polso.ui.*
 
 import androidx.core.net.toUri
@@ -45,43 +51,41 @@ fun GarminScreen(onBack: () -> Unit) {
     }
 
     SubPage("Garmin", onBack) {
-        item { Hint("Reads your runs and other workouts straight from Garmin, with heart rate, cadence and training effect: everything since January 2025 the first time, then what's new. " +
-            "It uses your own Garmin Personal API key, so nothing goes through a Polso server.") }
+        item { Hint(stringResource(R.string.garmin_hint)) }
 
-        item { GroupLabel("1. Your key") }
+        item { GroupLabel(stringResource(R.string.garmin_step_key)) }
         item {
             ListGroup {
                 Column(Modifier.padding(16.dp)) {
-                    Text("On Garmin Connect in a browser, open your account settings, find Personal API, create a key and copy it. Pick the longest life it offers.",
+                    Text(stringResource(R.string.garmin_key_help),
                         style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
                     TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Garmin.KEY_PAGE.toUri())) } },
-                        contentPadding = PaddingValues(0.dp)) { Text("Open Garmin Connect settings") }
-                    OutlinedTextField(key, { key = it }, label = { Text(if (hasKey) "API key (saved, paste to change)" else "API key") },
+                        contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.garmin_open)) }
+                    OutlinedTextField(key, { key = it }, label = { Text(stringResource(if (hasKey) R.string.garmin_key_saved else R.string.garmin_key)) },
                         singleLine = true, visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
                     FilledTonalButton(onClick = { Garmin.setKey(context, key); key = ""; version++; runCheck() },
-                        enabled = key.isNotBlank(), modifier = Modifier.padding(top = 8.dp)) { Text("Save and connect") }
+                        enabled = key.isNotBlank(), modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.garmin_save)) }
                 }
             }
         }
-        item { Hint("The key is locked in this phone's Keystore and is only ever sent to Garmin.") }
+        item { Hint(stringResource(R.string.garmin_key_locked)) }
 
         if (hasKey) {
-            item { GroupLabel("2. Connection") }
+            item { GroupLabel(stringResource(R.string.conn_step_conn_2)) }
             item {
                 val all = remember(version) { GarminStore.load(context) }
                 val runs = remember(version) { GarminStore.runs(all).size }
                 val detail = remember(version) { GarminDetailStore.count(context) }
                 ConnectionStatus(
-                    saved = if (all.isNotEmpty()) "$runs run${if (runs == 1) "" else "s"} and ${all.size - runs} other workouts saved on this phone, " +
-                        "with km splits for $detail. Your name and where you ran are left out." else null,
+                    saved = if (all.isNotEmpty()) pluralStringResource(R.plurals.garmin_saved, runs, runs, all.size - runs, detail) else null,
                     lastOk = remember(version) { GarminSync.lastOk(context) },
                     lastError = remember(version) { GarminSync.lastError(context) },
                     checking = checking, result = check, onCheck = ::runCheck,
                 )
             }
             item {
-                TextButton(onClick = { Garmin.remove(context); check = null; version++ }) { Text("Remove Garmin from Polso", color = BadColor) }
+                TextButton(onClick = { Garmin.remove(context); check = null; version++ }) { Text(stringResource(R.string.garmin_remove), color = BadColor) }
             }
         }
     }

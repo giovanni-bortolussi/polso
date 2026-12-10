@@ -1,5 +1,9 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
+import androidx.compose.ui.res.stringResource
+
 import com.polso.ui.*
 
 import androidx.core.net.toUri
@@ -48,65 +52,64 @@ fun WhoopScreen(signInNote: String?, onBack: () -> Unit) {
     var copied by remember { mutableStateOf(false) }
 
     SubPage("WHOOP", onBack) {
-        item { Hint("Reads your nights (sleep stages, HRV, recovery) and your day strain straight from WHOOP: everything since January 2025 the first time, then what's new. " +
-            "It uses your own WHOOP developer app, so nothing goes through a Polso server.") }
+        item { Hint(stringResource(R.string.whoop_hint)) }
 
-        item { GroupLabel("1. Your WHOOP app") }
+        item { GroupLabel(stringResource(R.string.whoop_step_app)) }
         item {
             ListGroup {
                 Column(Modifier.padding(16.dp)) {
-                    Text("On the WHOOP developer site, create an app, tick every \"read\" box and \"offline\", and add this redirect URL exactly:",
+                    Text(stringResource(R.string.whoop_app_help),
                         style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(Whoop.REDIRECT, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                         TextButton(onClick = {
-                            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Redirect URL", Whoop.REDIRECT))
+                            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(context.getString(R.string.whoop_redirect), Whoop.REDIRECT))
                             copied = true
-                        }) { Text(if (copied) "Copied" else "Copy") }
+                        }) { Text(stringResource(if (copied) R.string.common_copied else R.string.common_copy)) }
                     }
                     TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Whoop.DEV_SITE.toUri())) } },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Open the WHOOP developer site") }
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text(stringResource(R.string.whoop_open)) }
                     val idOk = id.isBlank() || Whoop.looksLikeId(id)
                     OutlinedTextField(id, { id = it }, label = { Text("Client ID") }, singleLine = true, isError = !idOk,
-                        supportingText = if (idOk) null else ({ Text("That doesn't look like a WHOOP Client ID (8-4-4-4-12 letters and digits). Clear the field and paste it again.") }),
+                        supportingText = if (idOk) null else ({ Text(stringResource(R.string.whoop_bad_id)) }),
                         modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
-                    OutlinedTextField(secret, { secret = it }, label = { Text(if (Whoop.hasSecret(context)) "Client secret (saved, paste to change)" else "Client secret") },
+                    OutlinedTextField(secret, { secret = it }, label = { Text(stringResource(if (Whoop.hasSecret(context)) R.string.whoop_secret_saved else R.string.whoop_secret)) },
                         singleLine = true, visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp), shape = MaterialTheme.shapes.medium)
                     FilledTonalButton(onClick = { Whoop.setApp(context, id, secret); secret = ""; version++ },
                         enabled = Whoop.looksLikeId(id) && (secret.isNotBlank() || Whoop.hasSecret(context)),
-                        modifier = Modifier.padding(top = 8.dp)) { Text("Save") }
+                        modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.f_save)) }
                 }
             }
         }
-        item { Hint("The secret is locked in this phone's Keystore and is only ever sent to WHOOP.") }
+        item { Hint(stringResource(R.string.whoop_secret_locked)) }
 
-        item { GroupLabel("2. Sign in") }
+        item { GroupLabel(stringResource(R.string.whoop_step_sign)) }
         item {
             ListGroup {
                 Column(Modifier.padding(16.dp)) {
                     Text(when {
-                        signedIn -> "Signed in to WHOOP."
-                        !hasApp -> "Save your app's ID and secret first."
-                        else -> "Opens WHOOP in the browser once. After that Polso stays signed in."
+                        signedIn -> stringResource(R.string.whoop_signed)
+                        !hasApp -> stringResource(R.string.whoop_save_first)
+                        else -> stringResource(R.string.whoop_opens)
                     }, style = MaterialTheme.typography.bodyMedium)
                     signInNote?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = if (signedIn) Muted else BadColor, modifier = Modifier.padding(top = 4.dp)) }
                     Row(Modifier.padding(top = 8.dp)) {
                         Button(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Whoop.signInUrl(context))) } }, enabled = hasApp) {
-                            Text(if (signedIn) "Sign in again" else "Sign in with WHOOP")
+                            Text(stringResource(if (signedIn) R.string.whoop_sign_again else R.string.whoop_sign_in))
                         }
-                        if (signedIn) TextButton(onClick = { Whoop.signOut(context); version++ }) { Text("Sign out", color = BadColor) }
+                        if (signedIn) TextButton(onClick = { Whoop.signOut(context); version++ }) { Text(stringResource(R.string.whoop_sign_out), color = BadColor) }
                     }
                 }
             }
         }
 
         if (hasApp) {
-            item { GroupLabel("3. Connection") }
+            item { GroupLabel(stringResource(R.string.conn_step_conn_3)) }
             item {
                 val d = remember(version, signInNote) { WhoopStore.load(context) }
                 ConnectionStatus(
-                    saved = if (d.nights > 0) "${d.nights} nights, ${d.cycles.size} days and ${d.workouts.size} workouts saved on this phone." else null,
+                    saved = if (d.nights > 0) stringResource(R.string.whoop_saved, d.nights, d.cycles.size, d.workouts.size) else null,
                     lastOk = remember(version, signInNote) { WhoopSync.lastOk(context) },
                     lastError = remember(version, signInNote) { WhoopSync.lastError(context) },
                     checking = checking, result = check,
@@ -116,7 +119,7 @@ fun WhoopScreen(signInNote: String?, onBack: () -> Unit) {
         }
 
         if (hasApp) item {
-            TextButton(onClick = { Whoop.signOut(context, app = true); id = ""; check = null; version++ }) { Text("Remove WHOOP and its saved data from Polso", color = BadColor) }
+            TextButton(onClick = { Whoop.signOut(context, app = true); id = ""; check = null; version++ }) { Text(stringResource(R.string.whoop_remove), color = BadColor) }
         }
     }
 }

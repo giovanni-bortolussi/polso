@@ -1,5 +1,9 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
+import androidx.compose.ui.res.stringResource
+
 import com.polso.ui.*
 
 import androidx.compose.foundation.background
@@ -47,7 +51,7 @@ import java.util.Locale
 
 /* ---------------- Coach memory: what the coach remembers about you, in three groups ---------------- */
 
-enum class MemoryGroup(val title: String) { GOALS("Goals"), BODY("Body"), TRAINING("How you like to train") }
+enum class MemoryGroup(@androidx.annotation.StringRes val title: Int) { GOALS(R.string.mem_goals), BODY(R.string.mem_body), TRAINING(R.string.mem_training) }
 
 object MemoryGroups {
     private val goalWords = Regex("""(?i)\b(goal|marathon|half|race|10k|5k|pb|personal best|under \d|sub[- ]?\d|target|a week|per week|finish|qualif)""")
@@ -63,7 +67,7 @@ object MemoryGroups {
     }
 }
 
-private val addedFmt = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+private val addedFmt = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
 
 /**
  * Settings › You › What the coach remembers: what the coach remembers about you, in three groups. Your goals sit here too, in your own words
@@ -83,11 +87,11 @@ fun MemoryScreen(today: LocalDate, onBack: () -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            Box(Modifier.statusBarsPadding().padding(horizontal = 4.dp)) { PageTitle("What the coach remembers", onBack) }
+            Box(Modifier.statusBarsPadding().padding(horizontal = 4.dp)) { PageTitle(stringResource(R.string.settings_remembers), onBack) }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 item(key = "title") {
-                    Text("Facts and goals about you, never numbers. The coach reads them every time. Tap one to change it.",
+                    Text(stringResource(R.string.mem_intro),
                         fontSize = 14.sp, lineHeight = 20.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp))
                 }
                 groups.forEach { (g, list) ->
@@ -95,13 +99,13 @@ fun MemoryScreen(today: LocalDate, onBack: () -> Unit) {
                     if (list.isEmpty() && g != MemoryGroup.GOALS) return@forEach
                     item(key = g.name) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(g.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = youColor(), modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() })
+                            Text(stringResource(g.title), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = youColor(), modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() })
                             Column(Modifier.clip(RoundedCornerShape(24.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 if (list.isEmpty()) Row(Modifier.fillMaxWidth().background(CardColor).clickable { addFor = MemoryGroup.GOALS; adding = true }.padding(16.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text("Add a goal", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                        Text("Any sport, in your words, like \"Swim 2 km by June\". With a goal, the coach plans your coming days.", fontSize = 12.sp, lineHeight = 17.sp, color = Muted)
+                                        Text(stringResource(R.string.mem_add_goal), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(stringResource(R.string.mem_add_goal_text), fontSize = 12.sp, lineHeight = 17.sp, color = Muted)
                                     }
                                     Icon(PlusIcon, contentDescription = null, tint = Muted, modifier = Modifier.size(20.dp))
                                 }
@@ -111,17 +115,17 @@ fun MemoryScreen(today: LocalDate, onBack: () -> Unit) {
                     }
                 }
                 if (facts.isEmpty()) item(key = "none") {
-                    Text("When you tell the coach something lasting, it asks before writing it down here. You can add notes yourself too.",
+                    Text(stringResource(R.string.mem_empty),
                         fontSize = 14.sp, lineHeight = 20.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp))
                 }
                 item(key = "privacy") {
-                    Text("To export or delete all of it, go to Settings › Privacy.", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp))
+                    Text(stringResource(R.string.mem_privacy), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp))
                 }
             }
         }
         ExtendedFloatingActionButton(
             onClick = { addFor = null; adding = true }, containerColor = cs.tertiaryContainer, contentColor = cs.onTertiaryContainer,
-            icon = { Icon(PlusIcon, contentDescription = null, modifier = Modifier.size(20.dp)) }, text = { Text("Add a note", fontWeight = FontWeight.SemiBold) },
+            icon = { Icon(PlusIcon, contentDescription = null, modifier = Modifier.size(20.dp)) }, text = { Text(stringResource(R.string.mem_add_note), fontWeight = FontWeight.SemiBold) },
             modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 16.dp),
         )
     }
@@ -142,18 +146,18 @@ fun MemoryScreen(today: LocalDate, onBack: () -> Unit) {
 private fun FactRow(f: Fact, today: LocalDate, onEdit: () -> Unit, onRemove: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val isNew = f.added?.toLocalDate() == today
-    val how = when (f.source) { FactSource.YOU -> "you typed it"; FactSource.EARLIER -> "from earlier chats"; FactSource.SETTINGS -> "from Settings"; else -> "from chat" }
-    val whenText = when { f.added == null -> null; isNew -> "Today"; else -> "Added ${f.added.format(addedFmt)}" }
+    val how = stringResource(when (f.source) { FactSource.YOU -> R.string.mem_you_typed; FactSource.EARLIER -> R.string.mem_earlier; FactSource.SETTINGS -> R.string.mem_settings; else -> R.string.mem_chat })
+    val whenText = when { f.added == null -> null; isNew -> stringResource(R.string.day_today); else -> stringResource(R.string.mem_added, f.added.format(addedFmt)) }
     Row(Modifier.fillMaxWidth().background(CardColor).clickable(onClick = onEdit).padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(f.text, fontSize = 15.sp, lineHeight = 20.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (isNew) Text("New", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = cs.onTertiaryContainer,
+                if (isNew) Text(stringResource(R.string.mem_new), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = cs.onTertiaryContainer,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(cs.tertiaryContainer).padding(horizontal = 8.dp, vertical = 1.dp))
                 Text(listOfNotNull(whenText, how).joinToString(" · "), fontSize = 12.sp, color = Muted)
             }
         }
-        IconButton(onClick = onRemove, modifier = Modifier.size(44.dp)) { Icon(CloseIcon, contentDescription = "Remove", tint = Muted, modifier = Modifier.size(18.dp)) }
+        IconButton(onClick = onRemove, modifier = Modifier.size(44.dp)) { Icon(CloseIcon, contentDescription = stringResource(R.string.mem_remove), tint = Muted, modifier = Modifier.size(18.dp)) }
     }
 }
 
@@ -162,16 +166,16 @@ private fun AddNoteDialog(start: MemoryGroup?, onDismiss: () -> Unit, onAdd: (St
     var text by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf(start) }
     val group = picked ?: MemoryGroups.guess(text)
-    NoteDialog(if (start == MemoryGroup.GOALS) "Add a goal" else "Add a note", text, { text = it }, group, { picked = it },
-        placeholder = if (group == MemoryGroup.GOALS) "e.g. Spring half marathon under 1:45" else "e.g. Knee hurts on long downhills",
-        confirm = "Add", onDismiss = onDismiss) { onAdd(text, group) }
+    NoteDialog(stringResource(if (start == MemoryGroup.GOALS) R.string.mem_add_goal else R.string.mem_add_note), text, { text = it }, group, { picked = it },
+        placeholder = stringResource(if (group == MemoryGroup.GOALS) R.string.mem_goal_ph else R.string.mem_note_ph),
+        confirm = stringResource(R.string.f_add), onDismiss = onDismiss) { onAdd(text, group) }
 }
 
 @Composable
 private fun EditNoteDialog(f: Fact, onDismiss: () -> Unit, onSave: (String, MemoryGroup) -> Unit) {
     var text by remember(f.id) { mutableStateOf(f.text) }
     var group by remember(f.id) { mutableStateOf(MemoryGroups.of(f)) }
-    NoteDialog("Edit note", text, { text = it }, group, { group = it }, placeholder = "", confirm = "Save", onDismiss = onDismiss) { onSave(text, group) }
+    NoteDialog(stringResource(R.string.mem_edit), text, { text = it }, group, { group = it }, placeholder = "", confirm = stringResource(R.string.f_save), onDismiss = onDismiss) { onSave(text, group) }
 }
 
 /** The dialog to add or change a note: the words, then which group it sits in. */
@@ -184,14 +188,13 @@ private fun NoteDialog(title: String, text: String, onText: (String) -> Unit, gr
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(text, onText, placeholder = { Text(placeholder) }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
-                Text(if (group == MemoryGroup.GOALS) "Any sport, in your own words. The coach plans your coming days around your goals."
-                    else "Something lasting about you, not a number.", style = MaterialTheme.typography.bodySmall, color = Muted)
+                Text(stringResource(if (group == MemoryGroup.GOALS) R.string.mem_goal_help else R.string.mem_note_help), style = MaterialTheme.typography.bodySmall, color = Muted)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MemoryGroup.entries.forEach { g -> FilterChip(selected = g == group, onClick = { onGroup(g) }, label = { Text(g.title) }) }
+                    MemoryGroup.entries.forEach { g -> FilterChip(selected = g == group, onClick = { onGroup(g) }, label = { Text(stringResource(g.title)) }) }
                 }
             }
         },
         confirmButton = { TextButton(onClick = onConfirm, enabled = text.isNotBlank()) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }

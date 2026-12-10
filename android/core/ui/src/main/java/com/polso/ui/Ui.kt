@@ -327,3 +327,7 @@ fun SubPage(title: String, onBack: () -> Unit, content: androidx.compose.foundat
 fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.labelMedium, lineHeight = 18.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
 }
+
+/** The language the screen is drawn in. Read this way, a screen redraws when the phone's language changes. */
+@Composable
+fun screenLocale(): java.util.Locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]

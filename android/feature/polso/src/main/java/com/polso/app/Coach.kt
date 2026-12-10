@@ -236,6 +236,8 @@ The person decides; nothing changes until they accept. Never plan or change a da
         appendLine(Summary.build(Data.db(c), today))
         appendLine()
         appendLine(PlanStore.forCoach(c, days, today))
+        // Only with "Coach can read my agenda" on; event titles come marked as data from other people.
+        AgendaSlot.installed.forCoach(c)?.let { appendLine(); appendLine(it) }
         val notes = CoachStore.notes(c).filter { n -> goals.none { it.text == n } }
         appendLine()
         appendLine("What you know about this person from earlier chats:")

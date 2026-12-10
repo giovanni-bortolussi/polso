@@ -23,6 +23,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -47,16 +57,49 @@ fun AgendaScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var prefs by remember { mutableStateOf(SettingsStore.load(ctx)) }
-    val cals = remember { AgendaSource.calendars(ctx) }
+    // The made-up calendars (demo mode) are there at once; the phone's are read off the main thread.
+    var cals by remember { mutableStateOf(if (prefs.sample) CalendarSource.sample(ctx) else emptyList()) }
     var placed by remember { mutableStateOf(ritmoPlaced(ctx)) }
+    var calendarAccess by remember { mutableStateOf(CalendarSource.granted(ctx)) }
+    var contactsAccess by remember { mutableStateOf(ContactsSource.granted(ctx)) }
+    var refused by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<Section?>(null) }
+    // Read again each time the page comes back (for example after allowing the calendars in the phone's settings).
+    var resumes by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
         placed = ritmoPlaced(ctx)
+        calendarAccess = CalendarSource.granted(ctx)
+        contactsAccess = ContactsSource.granted(ctx)
+        resumes++
         onPauseOrDispose { }
+    }
+    LaunchedEffect(resumes, calendarAccess, prefs.enabled) {
+        if (prefs.enabled) cals = withContext(Dispatchers.IO) { AgendaSource.calendars(ctx) }
     }
     fun update(p: Prefs) {
         prefs = p; SettingsStore.save(ctx, p)
         scope.launch { RitmoWidget.redraw(ctx) }
+    }
+    // Turning the agenda on asks to read the calendars; it turns on only if you allow it.
+    val askCalendars = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        calendarAccess = ok; refused = !ok
+        if (ok) update(prefs.copy(enabled = true))
+    }
+    // Birthdays from Google Contacts ask to read the contacts, only when you choose them.
+    val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        contactsAccess = ok
+        if (ok) update(prefs.copy(birthdaySource = CONTACTS))
+    }
+    fun turn(on: Boolean) {
+        when {
+            !on -> {
+                update(prefs.copy(enabled = false))
+                // Off means off: Android takes back the calendar and contacts permissions the next time Polso closes.
+                if (!prefs.sample) ctx.revokeSelfPermissionsOnKill(listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.READ_CONTACTS))
+            }
+            prefs.sample || CalendarSource.granted(ctx) -> update(prefs.copy(enabled = true))
+            else -> askCalendars.launch(Manifest.permission.READ_CALENDAR)
+        }
     }
     val r = SettingsStore.resolve(prefs, cals)
     val preview = AgendaBuilder.sampleFor(ctx, prefs, cals)
@@ -74,14 +117,19 @@ fun AgendaScreen(onBack: () -> Unit) {
                 }, soft = true)
             }
         }
-        item { Hint(stringResource(R.string.agenda_prototype_note)) }
         item { GroupLabel(stringResource(R.string.agenda_group_agenda)) }
         item {
             ListGroup {
                 // Phase 2: turning it on asks to read the calendars (and the contacts, only if birthdays come from them).
-                ToggleRow(stringResource(R.string.agenda_show_day), stringResource(R.string.agenda_show_day_sub), prefs.enabled) {
-                    update(prefs.copy(enabled = it))
-                }
+                ToggleRow(stringResource(R.string.agenda_show_day), stringResource(R.string.agenda_show_day_sub), prefs.enabled) { turn(it) }
+            }
+        }
+        // The calendars were refused, or taken back in the phone's settings: say how to allow them again.
+        if ((refused && !prefs.enabled) || (prefs.enabled && !prefs.sample && !calendarAccess)) item {
+            ListGroup {
+                ListRow(stringResource(R.string.agenda_no_access), stringResource(R.string.agenda_no_access_sub), onClick = {
+                    ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null)))
+                })
             }
         }
         item { GroupLabel(stringResource(R.string.agenda_group_sections)) }
@@ -122,6 +170,9 @@ fun AgendaScreen(onBack: () -> Unit) {
     }
 
     sheet?.let { s ->
-        CalendarSheet(s, cals, r, onDismiss = { sheet = null }) { id, on -> update(prefs.pick(s, r, id, on)) }
+        CalendarSheet(s, cals, r, onDismiss = { sheet = null }) { id, on ->
+            if (s == Section.BIRTHDAYS && id == CONTACTS && !prefs.sample && !contactsAccess) askContacts.launch(Manifest.permission.READ_CONTACTS)
+            else update(prefs.pick(s, r, id, on))
+        }
     }
 }

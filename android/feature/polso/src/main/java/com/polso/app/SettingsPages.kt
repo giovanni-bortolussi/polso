@@ -80,7 +80,6 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val agendaSlot = LocalAgenda.current
-    val agendaAvailable = remember { agendaSlot.isAvailable(context) }
     val on = ClaudeSettings.level(context) != Level.OFF
     val coachValue = when {
         !on -> stringResource(R.string.common_off)
@@ -131,16 +130,13 @@ fun SettingsScreen(
                 if (!refreshing) TextButton(onClick = onRefresh, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.settings_refresh), style = MaterialTheme.typography.labelMedium) }
             }
         }
-        // The agenda's group only where the build has it (not in releases while it is a prototype).
-        if (agendaAvailable) {
-            item { GroupLabel(stringResource(R.string.agenda_title)) }
-            item {
-                // Looked at again each time Settings is back on top.
-                val onTop = LocalPageOnTop.current
-                val agendaOn = remember(onTop) { agendaSlot.isOn(context) }
-                ListGroup { ListRow(stringResource(R.string.agenda_title), stringResource(R.string.agenda_row_sub),
-                    value = stringResource(if (agendaOn) R.string.agenda_on else R.string.agenda_off), onClick = onAgenda) }
-            }
+        item { GroupLabel(stringResource(R.string.agenda_title)) }
+        item {
+            // Looked at again each time Settings is back on top.
+            val onTop = LocalPageOnTop.current
+            val agendaOn = remember(onTop) { agendaSlot.isOn(context) }
+            ListGroup { ListRow(stringResource(R.string.agenda_title), stringResource(R.string.agenda_row_sub),
+                value = stringResource(if (agendaOn) R.string.agenda_on else R.string.agenda_off), onClick = onAgenda) }
         }
         item { GroupLabel(stringResource(R.string.settings_privacy)) }
         item { ListGroup { ListRow(stringResource(R.string.settings_privacy_row), stringResource(R.string.settings_privacy_row_sub), onClick = onPrivacy) } }

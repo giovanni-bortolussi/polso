@@ -61,6 +61,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
     buildFeatures { compose = true }
+    // The phone's settings offer English and Italian for Polso alone (Apps › Polso › Language).
+    androidResources { generateLocaleConfig = true }
     lint {
         // Every warning fails the build, in this module and in every module it uses.
         warningsAsErrors = true

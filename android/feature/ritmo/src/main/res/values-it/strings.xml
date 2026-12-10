@@ -67,7 +67,6 @@
     <!-- Settings › Agenda -->
     <string name="agenda_widget_placed">Il widget Ritmo è sulla schermata Home. Le modifiche si vedono subito.</string>
     <string name="agenda_add_widget">Aggiungi il widget Ritmo alla schermata Home</string>
-    <string name="agenda_prototype_note">Versione di prova: i calendari e la giornata sono inventati. Per ora non viene letto nulla dal telefono.</string>
     <string name="agenda_group_agenda">Agenda</string>
     <string name="agenda_show_day">Mostra la mia giornata</string>
     <string name="agenda_show_day_sub">Una scheda in Oggi e il widget Ritmo. Quando la accendi, Polso chiede di leggere i calendari.</string>
@@ -83,4 +82,6 @@
     <string name="agenda_coach_reads_sub">Spento: Claude non vede mai calendari e compleanni. Acceso: il coach legge fasi ed eventi di oggi quando gli chiedi qualcosa.</string>
     <string name="agenda_privacy">Calendari e contatti vengono letti solo su questo telefono, ogni volta che l\'agenda viene disegnata. Gli eventi non vengono mai copiati né salvati, ed escono dal telefono solo se lasci che il coach li legga.</string>
     <string name="agenda_turn_on_first">Attiva \"Mostra la mia giornata\" per scegliere i calendari e le altre opzioni qui sotto.</string>
+    <string name="agenda_no_access">Polso non può leggere i calendari</string>
+    <string name="agenda_no_access_sub">Tocca per consentirlo nelle impostazioni del telefono: Polso › Autorizzazioni › Calendario.</string>
 </resources>

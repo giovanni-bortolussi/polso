@@ -2,6 +2,21 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- The agenda only reads the calendars on this phone, and only after you turn it on (Settings › Agenda). -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
-    <!-- Birthdays: Google keeps them in Contacts, and does not sync its Birthdays calendar to the phone. -->
+    <!-- Birthdays: Google keeps them in Contacts, and does not sync its Birthdays calendar to the phone. Asked only if you choose them. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- After a restart, the Ritmo widget's alarm and calendar watch start again. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application>
+        <!-- The Ritmo widget's next-change alarm, and the system events after which it must be redrawn. Only the system sends these. -->
+        <receiver android:name="com.polso.ritmo.RitmoTickReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
 </manifest>

@@ -70,7 +70,6 @@
     <!-- Settings › Agenda -->
     <string name="agenda_widget_placed">The Ritmo widget is on your home screen. Changes show right away.</string>
     <string name="agenda_add_widget">Add the Ritmo widget to the home screen</string>
-    <string name="agenda_prototype_note">Test version: the calendars and the day are made up. Nothing is read from your phone yet.</string>
     <string name="agenda_group_agenda">Agenda</string>
     <string name="agenda_show_day">Show my day</string>
     <string name="agenda_show_day_sub">A card on Today and the Ritmo widget. Polso asks to read your calendars when you turn it on.</string>
@@ -86,4 +85,6 @@
     <string name="agenda_coach_reads_sub">Off: Claude never sees your calendars or birthdays. On: the coach reads today\'s phases and events when you ask it something.</string>
     <string name="agenda_privacy">Your calendars and contacts are read on this phone only, each time the agenda is drawn. Events are never copied or saved, and they leave the phone only if you let the coach read them.</string>
     <string name="agenda_turn_on_first">Turn on \"Show my day\" to choose the calendars and the other options below.</string>
+    <string name="agenda_no_access">Polso can\'t read your calendars</string>
+    <string name="agenda_no_access_sub">Tap to allow them in the phone\'s settings: Polso › Permissions › Calendar.</string>
 </resources>

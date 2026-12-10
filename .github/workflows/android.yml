@@ -26,8 +26,8 @@ jobs:
     name: Versions check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '${{ env.JAVA_VERSION }}' }
       - name: Compare with the newest stable versions
         env: { GH_TOKEN: '${{ github.token }}' }
@@ -37,12 +37,12 @@ jobs:
     name: Data layer tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       # The Gradle wrapper in the repository must be the genuine one (its checksum is checked against Gradle's list).
-      - uses: gradle/actions/wrapper-validation@v4
-      - uses: actions/setup-java@v5
+      - uses: gradle/actions/wrapper-validation@v6
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '${{ env.JAVA_VERSION }}' }
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Test the data layer
         working-directory: android
         run: ./gradlew -p core test --console=plain
@@ -51,25 +51,28 @@ jobs:
     name: Lint and build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '${{ env.JAVA_VERSION }}' }
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Lint (warnings are errors)
         working-directory: android
         run: ./gradlew :app:lintDebug --console=plain
       - name: Build debug, preview and release (R8)
         working-directory: android
         run: ./gradlew :app:assembleDebug :app:assemblePreview :app:assembleRelease --stacktrace --console=plain
+      - name: Every lint finding
+        if: failure()
+        run: cat android/*/build/reports/lint-results-*.txt 2>/dev/null || true
       - name: Lint report
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with: { name: lint-report, path: 'android/*/build/reports/lint-results-*.*' }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: polso-apk, path: android/app/build/outputs/apk/release/app-release.apk }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: polso-debug-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: polso-preview-apk, path: android/app/build/outputs/apk/preview/app-preview.apk }
 
   preview:
@@ -81,7 +84,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: polso-preview-apk }
       - name: Pre-release preview-pr-N with Polso-Preview.apk (not "latest", so Obtainium and the friend link ignore it)
         env:
@@ -104,17 +107,17 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '${{ env.JAVA_VERSION }}' }
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Draw the screens and widgets (Robolectric + Roborazzi)
         working-directory: android
         run: ./gradlew :app:recordRoborazziDebug --console=plain
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: screenshots, path: android/app/build/outputs/roborazzi }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with: { name: screenshot-test-report, path: android/app/build/reports/tests }
       - name: Post them on the pull request
@@ -154,8 +157,8 @@ jobs:
       matrix:
         apk: [debug, release]
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: { path: apks }
       - name: Let the emulator use hardware acceleration
         run: |
@@ -173,7 +176,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: bash android/smoke/run.sh ${{ matrix.apk }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: smoke-${{ matrix.apk }}

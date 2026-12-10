@@ -12,7 +12,7 @@ val buildNumber = ((System.currentTimeMillis() / 60_000L) - 29_000_000L).toInt()
 
 android {
     namespace = "com.polso.app"
-    compileSdk { version = release(37) { minorApiLevel = 1 } }
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         applicationId = "com.polso.app"
@@ -63,9 +63,8 @@ android {
         warningsAsErrors = true
         abortOnError = true
         checkDependencies = true
-        // Every finding in the build log too, so it can be read without downloading the report.
+        // Also as plain text (build/reports/lint-results-*.txt), which CI prints in the log when lint fails.
         textReport = true
-        textOutput = file("stdout")
         // Newer versions are Dependabot's job, so a build never fails because a library was released overnight.
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
     }

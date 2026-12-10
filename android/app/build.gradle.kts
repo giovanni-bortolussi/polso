@@ -16,8 +16,9 @@ android {
 
     defaultConfig {
         applicationId = "com.polso.app"
-        // Android 12: wallpaper colours (Material You) and the system's widget corners, which both widgets use.
-        minSdk = 31
+        // Android 15 (Giovanni's choice, 10 Dec 2026): wallpaper colours, widget corners, the notification permission and the
+        // widget picker's live previews are always there, so none of that needs a version check.
+        minSdk = 35
         targetSdk = 37
         versionCode = buildNumber
         // A release (./polso.sh release 0.16.0 sets RELEASE_VERSION=v0.16.0) shows that version; other builds show 0.1.<build>.

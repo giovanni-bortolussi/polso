@@ -9,7 +9,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -101,7 +100,7 @@ object MorningBrief {
     private fun doneOn(c: Context) = p(c).getString("done", null)
     private fun setDone(c: Context, d: LocalDate) = p(c).edit { putString("done", d.toString()).remove("fails") }
 
-    fun canNotify(c: Context) = Build.VERSION.SDK_INT < 33 ||
+    fun canNotify(c: Context) =
         ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     /** Checks every 15 minutes while the morning note and the coach are on; stops otherwise. Outside the morning a check ends at once. */
@@ -269,7 +268,7 @@ private fun rememberMorningAsk(onDone: () -> Unit): () -> Unit {
     return {
         // Your choices on Settings › Notifications stay as they are; Android is asked only if one of them is on.
         MorningBrief.setOn(context, true)
-        if (Build.VERSION.SDK_INT >= 33 && MorningBrief.notifyOn(context) && !MorningBrief.canNotify(context)) notif.launch(Manifest.permission.POST_NOTIFICATIONS) else onDone()
+        if (MorningBrief.notifyOn(context) && !MorningBrief.canNotify(context)) notif.launch(Manifest.permission.POST_NOTIFICATIONS) else onDone()
     }
 }
 
@@ -361,7 +360,7 @@ fun NotificationsScreen(onBack: () -> Unit) {
     // Back from Android's settings: look again.
     LifecycleResumeEffect(Unit) { allowed = MorningBrief.canNotify(context); onPauseOrDispose { } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> allowed = ok }
-    fun askOnce() { if (Build.VERSION.SDK_INT >= 33 && !MorningBrief.canNotify(context)) ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    fun askOnce() { if (!MorningBrief.canNotify(context)) ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
     val morningOn = MorningBrief.on(context) && ClaudeSettings.coachOn(context)
     SubPage("Notifications", onBack) {
         item { Hint("Polso only notifies you about the coach: its morning note, your plan and its answers. Nothing else.") }

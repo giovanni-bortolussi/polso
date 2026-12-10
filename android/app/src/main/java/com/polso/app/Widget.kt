@@ -158,7 +158,6 @@ object WidgetData {
      * so it runs once per installed version.
      */
     suspend fun publishPreview(c: Context) {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) return
         val version = runCatching { c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode }.getOrDefault(0L)
         val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getLong("previewFor", -1L) == version) return

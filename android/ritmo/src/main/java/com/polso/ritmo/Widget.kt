@@ -2,7 +2,6 @@ package com.polso.ritmo
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -94,7 +93,6 @@ class RitmoWidget : GlanceAppWidget() {
          * so it runs once per installed version.
          */
         suspend fun publishPreview(c: Context) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
             val version = runCatching { c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode }.getOrDefault(0L)
             val prefs = c.getSharedPreferences("ritmo_widget", Context.MODE_PRIVATE)
             if (prefs.getLong("previewFor", -1L) == version) return

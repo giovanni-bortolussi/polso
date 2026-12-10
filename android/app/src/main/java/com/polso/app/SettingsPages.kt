@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -85,7 +86,8 @@ private fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n =
 fun SettingsScreen(
     today: LocalDate, profile: Profile,
     onBack: () -> Unit, onProfile: () -> Unit, onCoach: () -> Unit, onNotifications: () -> Unit,
-    onWhoop: () -> Unit, onGarmin: () -> Unit, onWeather: () -> Unit, updated: String?, refreshing: Boolean, onRefresh: () -> Unit, onPrivacy: () -> Unit,
+    onWhoop: () -> Unit, onGarmin: () -> Unit, onWeather: () -> Unit, onAgenda: () -> Unit,
+    updated: String?, refreshing: Boolean, onRefresh: () -> Unit, onPrivacy: () -> Unit,
 ) {
     val context = LocalContext.current
     val on = ClaudeSettings.level(context) != Level.OFF
@@ -128,6 +130,14 @@ fun SettingsScreen(
                 Text(if (refreshing) "Reading…" else updated?.let { "Read at $it." } ?: "Not read yet.", style = MaterialTheme.typography.labelMedium, color = Muted)
                 if (!refreshing) TextButton(onClick = onRefresh, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Refresh now", style = MaterialTheme.typography.labelMedium) }
             }
+        }
+        item { GroupLabel(stringResource(R.string.agenda_title)) }
+        item {
+            // Looked at again each time Settings is back on top.
+            val onTop = LocalPageOnTop.current
+            val agendaOn = remember(onTop) { com.polso.ritmo.SettingsStore.load(context).enabled }
+            ListGroup { ListRow(stringResource(R.string.agenda_title), stringResource(R.string.agenda_row_sub),
+                value = stringResource(if (agendaOn) R.string.agenda_on else R.string.agenda_off), onClick = onAgenda) }
         }
         item { GroupLabel("Privacy") }
         item { ListGroup { ListRow("Privacy and your data", "What is on this phone, what the coach sees and looked up, export, delete", onClick = onPrivacy) } }

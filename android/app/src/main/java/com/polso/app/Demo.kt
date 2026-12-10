@@ -156,6 +156,8 @@ object Demo {
             ClaudeSettings.setKey(c, "sk-ant-demo-key-for-screenshots-only")
             ClaudeSettings.setLevel(c, Level.SUMMARIES)
         }
+        // The agenda on, with a made-up calendar for every section, unless it was already set.
+        if (!com.polso.ritmo.SettingsStore.load(c).enabled) com.polso.ritmo.SettingsStore.save(c, com.polso.ritmo.AgendaSource.demoPrefs(c))
         Facts.seed(c, listOf("Half marathon in spring, under 1:45", "Build up to 25 km a week", "Knee hurts on long downhills", "Sleeps worse after late dinners", "Prefers running in the morning", "Goes by feel more than by scores"))
         // Seeded once a day (and again when these samples change), so the notes always quote this week's sample runs.
         val prefs = c.getSharedPreferences("demo", Context.MODE_PRIVATE)

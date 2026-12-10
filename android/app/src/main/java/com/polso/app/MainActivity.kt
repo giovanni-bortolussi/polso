@@ -76,6 +76,25 @@ val DarkColors = darkColorScheme(
     surfaceContainerHigh = Color(0xFF232826), surfaceContainerHighest = Color(0xFF2C3230),
 )
 
+/**
+ * Material 3 Expressive: springy motion and Polso's shape scale for every Material component.
+ * Colours come from the wallpaper (Material You), like Pixel's own apps. Green, red and the coach's note colours stay fixed
+ * everywhere, because they carry meaning. Polso's own calm neutrals ([LightColors], [DarkColors]) are kept for screenshots that
+ * should not depend on a wallpaper.
+ */
+@Composable
+fun PolsoTheme(dark: Boolean, wallpaper: Boolean = true, content: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val scheme = when {
+        wallpaper -> if (dark) androidx.compose.material3.dynamicDarkColorScheme(ctx) else androidx.compose.material3.dynamicLightColorScheme(ctx)
+        else -> if (dark) DarkColors else LightColors
+    }
+    androidx.compose.material3.MaterialExpressiveTheme(
+        colorScheme = scheme, typography = PolsoType, shapes = PolsoShapes,
+        motionScheme = androidx.compose.material3.MotionScheme.expressive(), content = content,
+    )
+}
+
 class MainActivity : ComponentActivity() {
     /**
      * The intent that opened Polso, or the latest one: Polso runs as a single screen (launchMode singleTask), so a tap on the
@@ -106,18 +125,7 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark
                 }
             }
-            // Material 3 Expressive: springy motion and Polso's shape scale for every Material component.
-            // Colours come from the wallpaper (Material You) on Android 12 and later, like Pixel's own apps; Polso's calm neutrals before that.
-            // Green, red and the coach's note colours stay fixed everywhere, because they carry meaning.
-            val ctx = LocalContext.current
-            val scheme = when {
-                android.os.Build.VERSION.SDK_INT >= 31 -> if (dark) androidx.compose.material3.dynamicDarkColorScheme(ctx) else androidx.compose.material3.dynamicLightColorScheme(ctx)
-                else -> if (dark) DarkColors else LightColors
-            }
-            androidx.compose.material3.MaterialExpressiveTheme(
-                colorScheme = scheme, typography = PolsoType, shapes = PolsoShapes,
-                motionScheme = androidx.compose.material3.MotionScheme.expressive(),
-            ) { PolsoApp(opened.value) }
+            PolsoTheme(dark) { PolsoApp(opened.value) }
         }
     }
 }
@@ -135,7 +143,7 @@ private fun tabFrom(i: Intent?): HomeTab? = i?.getStringExtra("tab")?.let { t ->
 /**
  * Polso's pages as a stack: Coach at the bottom, each page opened on top of the one it was opened from.
  * Keys: "home" (the tabs), "settings", "claude", "profile", "trend:NAME",
- * and the smaller pages "notifications", "data", "lookups", "sees", "requests", "advanced", "privacy", "whoop", "garmin", "weather".
+ * and the smaller pages "notifications", "data", "lookups", "sees", "requests", "advanced", "privacy", "whoop", "garmin", "weather", "agenda".
  * ("coach", "goal" and "morning" are the old pages, no longer opened from Settings.)
  */
 private fun startStack(launch: Intent?): List<String> = buildList {
@@ -144,7 +152,7 @@ private fun startStack(launch: Intent?): List<String> = buildList {
     when {
         page == null -> {}
         page == "settings" -> add("settings")
-        page in setOf("claude", "profile", "whoop", "garmin", "weather") -> { add("settings"); add(page) }
+        page in setOf("claude", "profile", "whoop", "garmin", "weather", "agenda") -> { add("settings"); add(page) }
         page == "data" -> { add("settings"); add("privacy"); add("data") }
     }
     // Back from signing in to WHOOP in the browser.
@@ -248,6 +256,7 @@ private fun PolsoApp(launch: Intent?) {
     LifecycleResumeEffect(Unit) {
         val job = scope.launch {
             runCatching { WidgetData.publishPreview(context) }
+            runCatching { com.polso.ritmo.RitmoWidget.publishPreview(context) }
             if (!demo) MorningBrief.schedule(context)
             reload()
             // An answer that failed while you were away is asked again, once (after the reload, so it has your days).
@@ -428,6 +437,7 @@ private fun Page(
             home.tab, home.onTab, home.draft, days, today, claudeOn, askFocus, autoNote,
             onSettings = { go("settings") }, onClaude = { go("settings", "claude") },
             onTrend = { go("trend:" + it) }, trendRange = home.range, onTrendRange = home.onRange,
+            onAgenda = { go("settings", "agenda") },
         )
         "coach" -> CoachScreen(
             days, today, claudeOn, askFocus, autoNote,
@@ -439,7 +449,7 @@ private fun Page(
         "settings" -> SettingsScreen(
             today, profile,
             onBack = back, onProfile = { go("profile") }, onCoach = { go("claude") }, onNotifications = { go("notifications") },
-            onWhoop = { go("whoop") }, onGarmin = { go("garmin") }, onWeather = { go("weather") },
+            onWhoop = { go("whoop") }, onGarmin = { go("garmin") }, onWeather = { go("weather") }, onAgenda = { go("agenda") },
             updated = updated, refreshing = loading, onRefresh = onRefresh, onPrivacy = { go("privacy") },
         )
         "claude" -> CoachAiScreen(days, today, onBack = back, onChanged = onCoachChanged, onAdvanced = { go("advanced") })
@@ -449,6 +459,7 @@ private fun Page(
         "whoop" -> WhoopScreen(whoopNote.value, onBack = back)
         "garmin" -> GarminScreen(onBack = back)
         "weather" -> WeatherScreen(onBack = back)
+        "agenda" -> AgendaScreen(onBack = back)
         "sees" -> AiSeesScreen(days, today, onBack = back)
         "requests" -> RequestsScreen(onBack = back)
         "advanced" -> CoachAdvancedScreen(onBack = back)

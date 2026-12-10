@@ -40,7 +40,7 @@ class WidgetPreviewActivity : ComponentActivity() {
         manager.updateAppWidgetOptions(id, Bundle().apply {
             putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, w); putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, w)
             putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, h); putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, h)
-            if (android.os.Build.VERSION.SDK_INT >= 31) putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, arrayListOf(android.util.SizeF(w.toFloat(), h.toFloat())))
+            putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, arrayListOf(android.util.SizeF(w.toFloat(), h.toFloat())))
         })
         frame.addView(view, FrameLayout.LayoutParams(dp(w.toFloat()), dp(h.toFloat())).apply { leftMargin = dp(16f); topMargin = dp(160f) })
         lifecycleScope.launch {

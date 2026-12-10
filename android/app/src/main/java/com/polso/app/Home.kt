@@ -157,7 +157,7 @@ fun HomeScreen(
     tab: HomeTab, onTab: (HomeTab) -> Unit, draft: MutableState<String?>,
     days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: Boolean, autoNote: Boolean,
     onSettings: () -> Unit, onClaude: () -> Unit, onTrend: (String) -> Unit,
-    trendRange: TrendRange, onTrendRange: (TrendRange) -> Unit,
+    trendRange: TrendRange, onTrendRange: (TrendRange) -> Unit, onAgenda: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     // Back on any other tab goes to Today first, then leaves the app.
@@ -166,7 +166,7 @@ fun HomeScreen(
     Column(Modifier.fillMaxSize().background(cs.background)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
-                HomeTab.TODAY -> TodayTab(days, today, claudeOn, autoNote, onSettings = onSettings, onClaude = onClaude, onAsk = { ask("") })
+                HomeTab.TODAY -> TodayTab(days, today, claudeOn, autoNote, onSettings = onSettings, onClaude = onClaude, onAsk = { ask("") }, onAgenda = onAgenda)
                 HomeTab.COACH -> CoachTab(days, today, claudeOn, askFocus, draft, onSettings = onSettings, onClaude = onClaude, onToday = { onTab(HomeTab.TODAY) })
                 HomeTab.SCHEDULE -> ScheduleTab(days, today, onSettings = onSettings, onAsk = ::ask, onMemory = { onTab(HomeTab.MEMORY) })
                 HomeTab.TRENDS -> TrendsTab(days, today, trendRange, onTrendRange, onSettings = onSettings, onOpen = onTrend)

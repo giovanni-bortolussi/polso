@@ -1,5 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Polso</string>
+    <string name="app_name" translatable="false">Polso</string>
     <string name="widget_description">Your WHOOP recovery for the last 7 days, and last night\'s sleep, HRV, resting heart rate and breathing with their week.</string>
+
+    <!-- Settings › Agenda (Ritmo's settings, now in Polso) -->
+    <string name="agenda_title">Agenda</string>
+    <string name="agenda_row_sub">Today card and the Ritmo widget</string>
+    <string name="agenda_off">Off</string>
+    <string name="agenda_on">On</string>
+    <string name="agenda_widget_placed">The Ritmo widget is on your home screen. Changes show right away.</string>
+    <string name="agenda_add_widget">Add the Ritmo widget to the home screen</string>
+    <string name="agenda_prototype_note">Test version: the calendars and the day are made up. Nothing is read from your phone yet.</string>
+    <string name="agenda_group_agenda">Agenda</string>
+    <string name="agenda_show_day">Show my day</string>
+    <string name="agenda_show_day_sub">A card on Today and the Ritmo widget. Polso asks to read your calendars when you turn it on.</string>
+    <string name="agenda_group_sections">Sections</string>
+    <string name="agenda_sections_hint">Tap a section to see what it shows and choose its calendars. A section without calendars is not shown.</string>
+    <string name="agenda_group_look">Look</string>
+    <string name="agenda_show_past">Show events that have ended</string>
+    <string name="agenda_show_past_sub">Otherwise they disappear when they end</string>
+    <string name="agenda_tap">Tap on the widget or the card</string>
+    <string name="agenda_tap_sub">Opens Google Calendar on today</string>
+    <string name="agenda_group_coach">Coach</string>
+    <string name="agenda_coach_reads">Coach can read my agenda</string>
+    <string name="agenda_coach_reads_sub">Off: Claude never sees your calendars or birthdays. On: the coach reads today\'s phases and events when you ask it something.</string>
+    <string name="agenda_privacy">Your calendars and contacts are read on this phone only, each time the agenda is drawn. Events are never copied or saved, and they leave the phone only if you let the coach read them.</string>
+    <string name="agenda_card_hint">See your day here</string>
+    <string name="agenda_card_hint_text">Phases of the day, birthdays and events from your calendars, on Today and in a widget.</string>
+    <string name="agenda_card_hint_button">Set up the agenda</string>
 </resources>

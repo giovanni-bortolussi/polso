@@ -14,7 +14,7 @@
         android:theme="@style/PolsoTheme"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:usesCleartextTraffic="false">
+        android:networkSecurityConfig="@xml/network_security_config">
 
         <activity
             android:name=".MainActivity"
@@ -34,13 +34,33 @@
             </intent-filter>
         </activity>
 
-        <!-- Home screen widget. -->
+        <!-- Home screen widget: Polso (recovery and last night). -->
         <receiver android:name=".PolsoWidgetReceiver" android:exported="true" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/polso_widget_info" />
         </receiver>
+
+        <!-- Home screen widget: Ritmo (the day: phase, birthdays, events), from the :ritmo module. -->
+        <receiver android:name="com.polso.ritmo.RitmoWidgetReceiver" android:exported="true" android:label="@string/ritmo_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/ritmo_widget_info" />
+        </receiver>
+
+        <!-- The Ritmo widget's "Reconfigure": opens Settings › Agenda. -->
+        <activity
+            android:name=".AgendaConfigureActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
 
     </application>
 </manifest>

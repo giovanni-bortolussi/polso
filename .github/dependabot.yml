@@ -1,0 +1,17 @@
+# Keeps the libraries, the Gradle wrapper and the GitHub Actions up to date: Dependabot opens a pull request each week
+# when a new version is out (it proposes pre-releases only for a dependency already on one, and Polso uses none) (Gradle libraries and plugins, the wrapper itself, and the actions in the workflows).
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directories: [/android, /android/core]
+    schedule: { interval: weekly, day: monday }
+    groups:
+      androidx: { patterns: ['androidx.*'] }
+      kotlin: { patterns: ['org.jetbrains.kotlin*', 'org.jetbrains.kotlinx*'] }
+      android-gradle-plugin: { patterns: ['com.android.*'] }
+      test: { patterns: ['org.robolectric*', 'io.github.takahirom.roborazzi*', 'junit*', 'org.xerial*'] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups:
+      actions: { patterns: ['*'] }

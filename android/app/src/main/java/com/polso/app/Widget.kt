@@ -38,7 +38,6 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
-import androidx.glance.material3.ColorProviders
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -158,7 +157,7 @@ object WidgetData {
      * so it runs once per installed version.
      */
     suspend fun publishPreview(c: Context) {
-        if (android.os.Build.VERSION.SDK_INT < 35) return
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) return
         val version = runCatching { c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode }.getOrDefault(0L)
         val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getLong("previewFor", -1L) == version) return
@@ -243,9 +242,8 @@ class PolsoWidget : GlanceAppWidget() {
 
     @Composable
     private fun Themed(content: @Composable () -> Unit) {
-        // Wallpaper colours on Android 12+ (Glance's default), Polso's own before that.
-        if (android.os.Build.VERSION.SDK_INT >= 31) GlanceTheme(content = content)
-        else GlanceTheme(colors = ColorProviders(light = LightColors, dark = DarkColors), content = content)
+        // Wallpaper colours (Glance's default), like the Ritmo widget beside it.
+        GlanceTheme(content = content)
     }
 
     @Composable

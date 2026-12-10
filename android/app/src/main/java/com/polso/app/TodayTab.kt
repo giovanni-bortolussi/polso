@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,7 +49,8 @@ private val todayLong = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLIS
 @Composable
 fun TodayTab(
     days: List<Day>, today: LocalDate, claudeOn: Boolean, autoNote: Boolean,
-    onSettings: () -> Unit, onClaude: () -> Unit, onAsk: () -> Unit,
+    onSettings: () -> Unit, onClaude: () -> Unit, onAsk: () -> Unit, onAgenda: () -> Unit,
+    agendaFirst: Boolean = true,
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -59,15 +61,27 @@ fun TodayTab(
     val chips = remember(days, today) { bodyChips(days, today) }
     val plans = remember(version, today) { PlanStore.on(context, today).filter { it.status != PlanStatus.SKIPPED } }
     val noSources = remember(version, days) { days.isEmpty() && !Whoop.signedIn(context) && !Garmin.hasKey(context) }
+    // Read again each time Today is back on top (after Settings › Agenda). Null while the agenda is off.
+    val onTop = LocalPageOnTop.current
+    val agenda = remember(onTop, today) { com.polso.ritmo.AgendaSource.today(context) }
+    val card = CardColor
+    val agendaItem: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+        if (agenda != null) item(key = "agenda") {
+            com.polso.ritmo.AgendaCard(agenda, card, onOpen = {
+                runCatching { context.startActivity(com.polso.ritmo.calendarIntent(agenda.now)) }
+            })
+        }
+    }
 
     LaunchedEffect(autoNote) { if (autoNote && claudeOn && day.note == null) CoachJobs.note(context, days, today) }
     // Off the main thread: it costs 10-15 ms, which would delay the first frame when you open the tab.
-    LaunchedEffect(version) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { WidgetData.refresh(context, days, today) } }
+    LaunchedEffect(version) { runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { WidgetData.refresh(context, days, today) } } }
 
     Column(Modifier.fillMaxSize()) {
         TabHeader("Today", today.format(todayLong)) { AvatarButton(onSettings) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (agendaFirst) agendaItem()
             if (noSources) item(key = "sources") {
                 InfoCard("Connect your watches", "Polso reads your nights from WHOOP and your runs from Garmin. Connect them in Settings and the coach can see your history.", "Open Settings", onSettings)
             }
@@ -129,6 +143,11 @@ fun TodayTab(
             if (claudeOn && day.note != null) item(key = "footnote") {
                 Text("Written from your WHOOP and Garmin data. Chatting with the coach never changes it. Only Regenerate does.",
                     fontSize = 12.sp, lineHeight = 18.sp, color = Muted, modifier = Modifier.padding(horizontal = 8.dp))
+            }
+            if (!agendaFirst) agendaItem()
+            // While the agenda is off, a small invitation at the end (it never asks for anything by itself).
+            if (agenda == null) item(key = "agenda-hint") {
+                InfoCard(stringResource(R.string.agenda_card_hint), stringResource(R.string.agenda_card_hint_text), stringResource(R.string.agenda_card_hint_button), onAgenda)
             }
         }
     }

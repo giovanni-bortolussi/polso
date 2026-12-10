@@ -9,3 +9,10 @@ local.properties
 *.aab
 *.jks.local
 keystore.properties
+# Private signing keys and local secrets never belong in this public repository (android/test-signing.jks is the public test key).
+polso-release*.jks
+*.keystore
+*.p12
+*.pem
+.env
+.env.*

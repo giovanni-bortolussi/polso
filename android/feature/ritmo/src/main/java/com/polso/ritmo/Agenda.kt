@@ -103,9 +103,10 @@ object AgendaBuilder {
         val dayStart = day.atStartOfDay(zone).toInstant().toEpochMilli()
         val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         val evening = local.toLocalDate().atTime(EVENING, 0).atZone(zone).toInstant().toEpochMilli()
-        if (!CalendarSource.granted(c)) return Agenda(false, now, day, tomorrow, dayStart, null, null, false, null, null, 0, if (tomorrow) dayStart else evening)
-
         val p = SettingsStore.load(c)
+        // Nothing is read while the agenda is turned off, even if the permission was given earlier (or to an older version).
+        if (!p.enabled || !CalendarSource.granted(c)) return Agenda(false, now, day, tomorrow, dayStart, null, null, false, null, null, 0, if (tomorrow) dayStart else evening)
+
         val cals = CalendarSource.calendars(c)
         val r = SettingsStore.resolve(p, cals)
         val wanted = r.events + r.allDay + setOfNotNull(r.phase, r.birthday?.takeIf { it >= 0 })

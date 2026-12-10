@@ -24,7 +24,10 @@ class WidgetPreviewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val today = LocalDate.now()
-        if (intent.getBooleanExtra("demo", false)) Demo.seed(this, today)
+        // This screen is open to other apps in debug and preview builds. Sample data replaces the coach's plan, so it is put in
+        // place only where [Demo.allowed] says there is nothing of yours to write over, exactly as for the main screen.
+        val demo = intent.getBooleanExtra("demo", false) && Demo.allowed(this)
+        if (demo) Demo.seed(this, today)
         host = AppWidgetHost(this, 4242)
         val manager = AppWidgetManager.getInstance(this)
         val provider = ComponentName(this, PolsoWidgetReceiver::class.java)
@@ -46,7 +49,7 @@ class WidgetPreviewActivity : ComponentActivity() {
         })
         frame.addView(view, FrameLayout.LayoutParams(dp(w.toFloat()), dp(h.toFloat())).apply { leftMargin = dp(16f); topMargin = dp(160f) })
         lifecycleScope.launch {
-            if (intent.getBooleanExtra("demo", false)) WidgetData.refresh(this@WidgetPreviewActivity, Demo.days(today), today, force = true)
+            if (demo) WidgetData.refresh(this@WidgetPreviewActivity, Demo.days(today), today, force = true)
             else PolsoWidget().update(this@WidgetPreviewActivity, androidx.glance.appwidget.GlanceAppWidgetManager(this@WidgetPreviewActivity).getGlanceIdBy(id))
         }
     }

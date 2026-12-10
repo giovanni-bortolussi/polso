@@ -20,7 +20,13 @@ data class Prefs(
     val enabled: Boolean = false,
     /** Whether the coach (Claude) may read today's agenda. Off unless you turn it on: calendars and birthdays never leave the phone otherwise. */
     val coachCanRead: Boolean = false,
-)
+) {
+    /**
+     * The one question to ask before anything from the agenda is given to the coach: its own switch is on and the agenda
+     * itself is on. Turning the agenda off also stops the coach reading it, even if its switch was left on.
+     */
+    val coachMayRead: Boolean get() = enabled && coachCanRead
+}
 
 /** The choices, keeping only calendars that still exist; a calendar used for phases or birthdays is not also used for events. */
 data class Resolved(val events: Set<Long>, val allDay: Set<Long>, val phase: Long?, val birthday: Long?)

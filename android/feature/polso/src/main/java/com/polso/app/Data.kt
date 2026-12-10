@@ -62,7 +62,7 @@ class AndroidSql(private val db: SQLiteDatabase) : Sql {
                 }
                 SQLiteCursor(driver, editTable, q)
             }, sql, null, "", signal)
-            val cur = cursor!!
+            val cur = cursor
             val n = cur.columnCount
             val cols = (0 until n).map { cur.getColumnName(it) }
             val rows = ArrayList<List<Any?>>()
@@ -83,7 +83,7 @@ class AndroidSql(private val db: SQLiteDatabase) : Sql {
             throw IllegalStateException("The query took longer than ${TIMEOUT_MS / 1000} seconds and was stopped. Make it smaller: fewer rows, or a simpler join.")
         } finally {
             stop.cancel()
-            runCatching { cursor?.close() }
+            quietly { cursor?.close() }
         }
     }
 
@@ -189,7 +189,7 @@ object Data {
             android.util.Log.i("PolsoTime", "database: run detail ${t1 - t0} ms, records ${t2 - t1} ms, tables ${android.os.SystemClock.elapsedRealtime() - t2} ms")
             stamp = now
         } finally {
-            runCatching { db.readOnly(true) }
+            quietly { db.readOnly(true) }
         }
         return db
     }
@@ -463,7 +463,7 @@ object GarminDetailSync {
         val km = packed?.optJSONArray("packed_km")?.length() ?: 0; val samples = packed?.let { GarminDetail.sampleCount(it) } ?: 0
         val worked = if (km == 0 && packed != null) GarminDetail.kmFromSamples(GarminDetail.samples(packed)).size else 0
         lines += "Polso could read" to (if (worked > 0) "$samples samples from your newest run, and worked out $worked km splits from them." else "$km km splits and $samples samples from your newest run.")
-        runCatching { fitProbe(c) }
+        quietly { fitProbe(c) }
         if (packed != null && !GarminDetail.isEmpty(packed)) {
             // Kept only when this run has no detail yet: what is there may be the fuller one from the watch's recording.
             if (!GarminDetailStore.has(c, id)) withContext(Dispatchers.IO) { GarminDetailStore.put(c, id, packed) }

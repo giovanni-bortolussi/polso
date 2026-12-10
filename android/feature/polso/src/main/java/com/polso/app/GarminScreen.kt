@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedSecureTextField
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,7 +31,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -41,7 +42,8 @@ fun GarminScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var version by remember { mutableStateOf(0) }
     val hasKey = remember(version) { Garmin.hasKey(context) }
-    var key by remember { mutableStateOf("") }
+    val keyField = rememberTextFieldState()
+    val key = keyField.text.toString()
     var checking by remember { mutableStateOf(false) }
     var check by remember { mutableStateOf<List<String>?>(null) }
 
@@ -59,12 +61,11 @@ fun GarminScreen(onBack: () -> Unit) {
                 Column(Modifier.padding(16.dp)) {
                     Text(stringResource(R.string.garmin_key_help),
                         style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
-                    TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Garmin.KEY_PAGE.toUri())) } },
+                    TextButton(onClick = { quietly { context.startActivity(Intent(Intent.ACTION_VIEW, Garmin.KEY_PAGE.toUri())) } },
                         contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.garmin_open)) }
-                    OutlinedTextField(key, { key = it }, label = { Text(stringResource(if (hasKey) R.string.garmin_key_saved else R.string.garmin_key)) },
-                        singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                    OutlinedSecureTextField(keyField, label = { Text(stringResource(if (hasKey) R.string.garmin_key_saved else R.string.garmin_key)) },
                         modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
-                    FilledTonalButton(onClick = { Garmin.setKey(context, key); key = ""; version++; runCheck() },
+                    FilledTonalButton(onClick = { Garmin.setKey(context, key); keyField.clearText(); version++; runCheck() },
                         enabled = key.isNotBlank(), modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.garmin_save)) }
                 }
             }

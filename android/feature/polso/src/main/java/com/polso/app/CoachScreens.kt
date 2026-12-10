@@ -214,7 +214,7 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
     LaunchedEffect(day.chat.size, sending) {
         if (day.chat.size > firstSize || sending) list.animateScrollToItem(list.layoutInfo.totalItemsCount.coerceAtLeast(1) - 1)
     }
-    LaunchedEffect(askFocus) { if (askFocus && claudeOn) runCatching { focus.requestFocus() } }
+    LaunchedEffect(askFocus) { if (askFocus && claudeOn) quietly { focus.requestFocus() } }
     // Opened from "your morning note is waiting": write it now.
     LaunchedEffect(autoNote) { if (autoNote && claudeOn && day.note == null) getNote() }
 

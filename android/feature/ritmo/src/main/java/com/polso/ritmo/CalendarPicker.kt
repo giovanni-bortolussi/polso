@@ -112,23 +112,20 @@ fun CalendarSheet(s: Section, cals: List<Cal>, r: Resolved, onDismiss: () -> Uni
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), modifier = Modifier.navigationBarsPadding()) {
             if (s == Section.BIRTHDAYS) item {
                 ListItem(
-                    headlineContent = { Text(stringResource(R.string.ritmo_google_contacts)) },
                     supportingContent = { Text(stringResource(R.string.ritmo_google_contacts_sub)) },
                     leadingContent = { RadioButton(selected = CONTACTS in selected, onClick = { onPick(CONTACTS, true) }) },
                     colors = rowColors, modifier = Modifier.clickable { onPick(CONTACTS, true) },
-                )
+                ) { Text(stringResource(R.string.ritmo_google_contacts)) }
             }
             if (!s.multi) item {
                 ListItem(
-                    headlineContent = { Text(stringResource(R.string.ritmo_none)) },
                     leadingContent = { RadioButton(selected = NONE in selected, onClick = { onPick(NONE, true) }) },
                     colors = rowColors, modifier = Modifier.clickable { onPick(NONE, true) },
-                )
+                ) { Text(stringResource(R.string.ritmo_none)) }
             }
             items(list, key = { it.id }) { cal ->
                 val on = cal.id in selected
                 ListItem(
-                    headlineContent = { Text(cal.name) },
                     supportingContent = { Text(cal.account, maxLines = 1) },
                     leadingContent = {
                         if (s.multi) Checkbox(checked = on, onCheckedChange = { onPick(cal.id, it) })
@@ -136,7 +133,7 @@ fun CalendarSheet(s: Section, cals: List<Cal>, r: Resolved, onDismiss: () -> Uni
                     },
                     trailingContent = { Box(Modifier.size(14.dp).background(Color(cal.color), CircleShape)) },
                     colors = rowColors, modifier = Modifier.clickable { onPick(cal.id, if (s.multi) !on else true) },
-                )
+                ) { Text(cal.name) }
             }
         }
     }

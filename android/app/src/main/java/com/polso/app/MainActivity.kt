@@ -120,7 +120,7 @@ private fun startStack(launch: Intent?): List<String> = buildList {
         page == "settings" -> add("settings")
         page in setOf("claude", "profile", "whoop", "garmin", "weather", "agenda", "memory") -> { add("settings"); add(page) }
         page == "data" -> { add("settings"); add("privacy"); add("data") }
-        launch?.getStringExtra("tab").equals("MEMORY", ignoreCase = true) -> { add("settings"); add("memory") }
+        launch.getStringExtra("tab").equals("MEMORY", ignoreCase = true) -> { add("settings"); add("memory") }
     }
     // Back from signing in to WHOOP in the browser.
     if (Whoop.isCallback(launch?.data)) { add("settings"); add("whoop") }
@@ -224,8 +224,8 @@ private fun PolsoApp(launch: Intent?) {
     // Read the saved records again every time Polso comes back to the screen, then ask WHOOP and Garmin for anything new.
     LifecycleResumeEffect(Unit) {
         val job = scope.launch {
-            runCatching { WidgetData.publishPreview(context) }
-            runCatching { com.polso.ritmo.RitmoWidget.publishPreview(context) }
+            quietly { WidgetData.publishPreview(context) }
+            quietly { com.polso.ritmo.RitmoWidget.publishPreview(context) }
             if (!demo) MorningBrief.schedule(context)
             reload()
             // An answer that failed while you were away is asked again, once (after the reload, so it has your days).

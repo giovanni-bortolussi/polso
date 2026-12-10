@@ -93,7 +93,7 @@ object CoachAnswers {
     }
 
     /** Back in Polso: the answer is on screen, so its notification can go. */
-    fun clear(c: Context) { runCatching { NotificationManagerCompat.from(c).cancel(ID) } }
+    fun clear(c: Context) { quietly { NotificationManagerCompat.from(c).cancel(ID) } }
 
     /** Only before Android 12, where an expedited job runs as a short foreground service with a notification of its own. */
     fun workingInfo(c: Context): ForegroundInfo {

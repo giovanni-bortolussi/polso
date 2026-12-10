@@ -1,5 +1,7 @@
 package com.polso.app
 
+import com.polso.ui.quietly
+
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -20,6 +22,6 @@ object RitmoAgenda : AgendaSlot() {
         // Read again each time the page is back on top (after Settings › Agenda).
         val onTop = LocalPageOnTop.current
         val agenda = remember(onTop) { AgendaSource.today(context) } ?: return
-        AgendaCard(agenda, container, onOpen = { runCatching { context.startActivity(calendarIntent(agenda.now)) } })
+        AgendaCard(agenda, container, onOpen = { quietly { context.startActivity(calendarIntent(agenda.now)) } })
     }
 }

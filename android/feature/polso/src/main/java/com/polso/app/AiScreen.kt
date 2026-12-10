@@ -144,7 +144,7 @@ fun CoachAdvancedScreen(onBack: () -> Unit) {
                         Text(stringResource(R.string.ai_ws), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                         Text(stringResource(R.string.ai_ws_help), style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted)
                         val uri = androidx.compose.ui.platform.LocalUriHandler.current
-                        TextButton(onClick = { runCatching { uri.openUri("https://platform.claude.com/settings/workspaces") } },
+                        TextButton(onClick = { quietly { uri.openUri("https://platform.claude.com/settings/workspaces") } },
                             contentPadding = PaddingValues(horizontal = 0.dp)) { Text(stringResource(R.string.ai_ws_open)) }
                         Spacer(Modifier.height(8.dp))
                         Row {

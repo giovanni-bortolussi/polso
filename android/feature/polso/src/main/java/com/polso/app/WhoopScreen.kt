@@ -32,7 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.material3.OutlinedSecureTextField
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -46,7 +48,8 @@ fun WhoopScreen(signInNote: String?, onBack: () -> Unit) {
     val hasApp = remember(version) { Whoop.hasApp(context) }
     val signedIn = remember(version, signInNote) { Whoop.signedIn(context) }
     var id by remember { mutableStateOf(Whoop.clientId(context)) }
-    var secret by remember { mutableStateOf("") }
+    val secretField = rememberTextFieldState()
+    val secret = secretField.text.toString()
     var checking by remember { mutableStateOf(false) }
     var check by remember { mutableStateOf<List<String>?>(null) }
     var copied by remember { mutableStateOf(false) }
@@ -67,16 +70,15 @@ fun WhoopScreen(signInNote: String?, onBack: () -> Unit) {
                             copied = true
                         }) { Text(stringResource(if (copied) R.string.common_copied else R.string.common_copy)) }
                     }
-                    TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Whoop.DEV_SITE.toUri())) } },
+                    TextButton(onClick = { quietly { context.startActivity(Intent(Intent.ACTION_VIEW, Whoop.DEV_SITE.toUri())) } },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text(stringResource(R.string.whoop_open)) }
                     val idOk = id.isBlank() || Whoop.looksLikeId(id)
                     OutlinedTextField(id, { id = it }, label = { Text("Client ID") }, singleLine = true, isError = !idOk,
                         supportingText = if (idOk) null else ({ Text(stringResource(R.string.whoop_bad_id)) }),
                         modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
-                    OutlinedTextField(secret, { secret = it }, label = { Text(stringResource(if (Whoop.hasSecret(context)) R.string.whoop_secret_saved else R.string.whoop_secret)) },
-                        singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                    OutlinedSecureTextField(secretField, label = { Text(stringResource(if (Whoop.hasSecret(context)) R.string.whoop_secret_saved else R.string.whoop_secret)) },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp), shape = MaterialTheme.shapes.medium)
-                    FilledTonalButton(onClick = { Whoop.setApp(context, id, secret); secret = ""; version++ },
+                    FilledTonalButton(onClick = { Whoop.setApp(context, id, secret); secretField.clearText(); version++ },
                         enabled = Whoop.looksLikeId(id) && (secret.isNotBlank() || Whoop.hasSecret(context)),
                         modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.f_save)) }
                 }
@@ -95,7 +97,7 @@ fun WhoopScreen(signInNote: String?, onBack: () -> Unit) {
                     }, style = MaterialTheme.typography.bodyMedium)
                     signInNote?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = if (signedIn) Muted else BadColor, modifier = Modifier.padding(top = 4.dp)) }
                     Row(Modifier.padding(top = 8.dp)) {
-                        Button(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Whoop.signInUrl(context))) } }, enabled = hasApp) {
+                        Button(onClick = { quietly { context.startActivity(Intent(Intent.ACTION_VIEW, Whoop.signInUrl(context))) } }, enabled = hasApp) {
                             Text(stringResource(if (signedIn) R.string.whoop_sign_again else R.string.whoop_sign_in))
                         }
                         if (signedIn) TextButton(onClick = { Whoop.signOut(context); version++ }) { Text(stringResource(R.string.whoop_sign_out), color = BadColor) }

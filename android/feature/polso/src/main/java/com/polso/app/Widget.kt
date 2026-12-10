@@ -142,7 +142,7 @@ object WidgetData {
      * while the launcher was animating the app back into it.
      */
     suspend fun refresh(c: Context, days: List<Day>, today: LocalDate, force: Boolean = false) {
-        if (save(c, build(days, today)) || force) runCatching { redraw(c) }
+        if (save(c, build(days, today)) || force) quietly { redraw(c) }
     }
 
     /** The key the widget watches: bumping it makes an open Glance session draw again, so it reads the new snapshot. */

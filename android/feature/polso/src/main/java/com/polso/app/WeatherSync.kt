@@ -59,7 +59,7 @@ object WeatherStore {
     fun load(c: Context): JSONObject {
         cache?.let { return it }
         val f = file(c)
-        val o = (if (f.exists()) runCatching { JSONObject(Vault.open(f.readBytes())) }.getOrNull() else null) ?: JSONObject()
+        val o = (if (f.exists()) runCatching { Vault.open(f.readBytes())?.let { JSONObject(it) } }.getOrNull() else null) ?: JSONObject()
         cache = o
         return o
     }

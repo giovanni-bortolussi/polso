@@ -77,7 +77,7 @@ object GarminDetail {
             // Time: seconds of the activity when Garmin gives them, else the clock time (milliseconds) counted from the first sample.
             // The clock is only believed when it is a real date in milliseconds (after 2001).
             val clockMs = at(a, "directTimestamp")?.takeIf { it > 1e12 }
-            val secs = at(a, "sumDuration", "sumElapsedDuration") ?: clockMs?.let { ms -> if (t0 == null) t0 = ms; (ms - t0!!) / 1000 } ?: return@forEach
+            val secs = at(a, "sumDuration", "sumElapsedDuration") ?: clockMs?.let { ms -> if (t0 == null) t0 = ms; (ms - t0) / 1000 } ?: return@forEach
             val speed = at(a, "directSpeed")?.takeIf { it >= 0 }
             val t = secs.roundToInt()
             out[t] = mapOf(

@@ -140,7 +140,7 @@ fun NoCreditBanner() {
         Text(stringResource(R.string.credit_text), style = MaterialTheme.typography.bodySmall)
         Text(stringResource(R.string.credit_open), color = WarnText, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(6.dp)).clickable {
-                runCatching {
+                quietly {
                     ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
                         "https://console.anthropic.com/settings/billing".toUri()))
                 }

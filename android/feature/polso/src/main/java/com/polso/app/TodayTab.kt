@@ -75,7 +75,7 @@ fun TodayTab(
 
     LaunchedEffect(autoNote) { if (autoNote && claudeOn && day.note == null) CoachJobs.note(context, days, today) }
     // Off the main thread: it costs 10-15 ms, which would delay the first frame when you open the tab.
-    LaunchedEffect(version) { runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { WidgetData.refresh(context, days, today) } } }
+    LaunchedEffect(version) { quietly { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { WidgetData.refresh(context, days, today) } } }
 
     Column(Modifier.fillMaxSize()) {
         TabHeader(stringResource(R.string.tab_today), today.format(todayLong)) { AvatarButton(onSettings) }

@@ -1,5 +1,7 @@
 package com.polso.ritmo
 
+import com.polso.ui.quietly
+
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
@@ -32,7 +34,7 @@ object CalendarSource {
             CalendarContract.Calendars.CALENDAR_COLOR, CalendarContract.Calendars.OWNER_ACCOUNT, CalendarContract.Calendars.VISIBLE,
         )
         val out = mutableListOf<Cal>()
-        runCatching {
+        quietly {
             c.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, cols, null, null, null)?.use { k ->
                 while (k.moveToNext()) out += Cal(
                     k.getLong(0), k.getString(1) ?: "", k.getString(2) ?: "", k.getInt(3), k.getString(4) ?: "", k.getInt(5) == 1,
@@ -55,7 +57,7 @@ object CalendarSource {
         )
         val where = "${CalendarContract.Instances.CALENDAR_ID} IN (${ids.joinToString(",")})"
         val out = mutableListOf<Inst>()
-        runCatching {
+        quietly {
             c.contentResolver.query(uri, cols, where, null, "${CalendarContract.Instances.BEGIN} ASC")?.use { k ->
                 while (k.moveToNext()) {
                     // Events you declined, and cancelled ones, are left out.

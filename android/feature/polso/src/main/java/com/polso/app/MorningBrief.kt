@@ -143,11 +143,11 @@ object MorningBrief {
         if (CoachJobs.noteBusy.value) return
 
         // Fetch last night from WHOOP too: it has the sleep stages and HRV the note can use.
-        runCatching { WhoopSync.maybe(c) }
+        quietly { WhoopSync.maybe(c) }
         // And yesterday's run from Garmin.
-        runCatching { GarminSync.maybe(c) }
+        quietly { GarminSync.maybe(c) }
         // And the weather: last night at home and the forecast for today's plan.
-        runCatching { WeatherSync.maybe(c) }
+        quietly { WeatherSync.maybe(c) }
 
         val late = !now.isBefore(SAFETY)
         val slept = whoopSleptLastNight(c, today)
@@ -245,7 +245,7 @@ object MorningBrief {
 
 class MorningWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        runCatching { MorningBrief.check(applicationContext) }
+        quietly { MorningBrief.check(applicationContext) }
         return Result.success()
     }
 }
@@ -373,7 +373,7 @@ fun NotificationsScreen(onBack: () -> Unit) {
                 ListRow(stringResource(R.string.notif_blocked), stringResource(R.string.notif_blocked_sub))
                 RowDivider()
                 ListRow(stringResource(R.string.notif_open_settings), onClick = {
-                    runCatching {
+                    quietly {
                         context.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }

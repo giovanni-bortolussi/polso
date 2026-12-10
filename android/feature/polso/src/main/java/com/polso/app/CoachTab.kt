@@ -159,9 +159,7 @@ fun CoachTab(
     // and drawing the whole top on the way, was a visible lag when opening Coach). The rows above it: sources, cleared, brief line.
     val showAnswerAtStart = CoachJobs.showAnswer.collectAsState().value != null
     val lastRow = remember { (if (noSources) 1 else 0) + (if (cleared != null) 1 else 0) + 1 + rows.size - 1 }
-    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-    val list = rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 900.dp, behind = 0.dp),
-        initialFirstVisibleItemIndex = if (showAnswerAtStart) 0 else lastRow.coerceAtLeast(0), initialFirstVisibleItemScrollOffset = 100_000)
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = if (showAnswerAtStart) 0 else lastRow.coerceAtLeast(0), initialFirstVisibleItemScrollOffset = 100_000)
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -170,10 +168,10 @@ fun CoachTab(
 
     // Off the main thread: it costs 10-15 ms, which would delay the first frame when you open the tab.
     LaunchedEffect(version) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { WidgetData.refresh(context, days, today) } }
-    LaunchedEffect(askFocus) { if (askFocus && claudeOn) runCatching { focus.requestFocus() } }
+    LaunchedEffect(askFocus) { if (askFocus && claudeOn) quietly { focus.requestFocus() } }
     // A question from another tab ("Ask coach about this run"): put it in the Ask field, ready to send or change.
     LaunchedEffect(draft.value) {
-        draft.value?.let { field.setTextAndPlaceCursorAtEnd(it); draft.value = null; if (claudeOn) runCatching { focus.requestFocus() } }
+        draft.value?.let { field.setTextAndPlaceCursorAtEnd(it); draft.value = null; if (claudeOn) quietly { focus.requestFocus() } }
     }
     val firstSize = remember { thread.size }
     /**
@@ -231,7 +229,7 @@ fun CoachTab(
             AvatarButton { closeKeyboard(); onSettings() }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+        LazyColumn(Modifier.fillMaxSize(), state = list, cacheWindow = remember { androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 900.dp, behind = 0.dp) }, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (noSources) item(key = "sources") {
                 InfoCard(stringResource(R.string.today_connect), stringResource(R.string.coach_connect_text), stringResource(R.string.today_open_settings), onSettings)

@@ -1,5 +1,7 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
 import com.polso.ui.*
 
 import androidx.core.content.edit
@@ -90,18 +92,18 @@ object Whoop {
         // First of all: is this the answer to a sign-in started here? Any app can open a polso://whoop link, so nothing
         // in the link is used or shown before its "state" matches the one Polso made for this sign-in.
         val expected = p(c).getString("state", null)
-        if (expected == null || expected != uri.getQueryParameter("state")) return "That sign-in didn't come from this phone. Try again."
+        if (expected == null || expected != uri.getQueryParameter("state")) return c.getString(R.string.werr_state)
         p(c).edit { remove("state") }
-        uri.getQueryParameter("error")?.let { return "WHOOP said: " + (uri.getQueryParameter("error_description") ?: it).take(200) }
-        val code = uri.getQueryParameter("code") ?: return "WHOOP didn't send a sign-in code back."
+        uri.getQueryParameter("error")?.let { return c.getString(R.string.werr_said, (uri.getQueryParameter("error_description") ?: it).take(200)) }
+        val code = uri.getQueryParameter("code") ?: return c.getString(R.string.werr_no_code)
         return lock.withLock {
             try {
-                withContext(NonCancellable) { saveTokens(c, post(TOKEN, mapOf(
+                withContext(NonCancellable) { saveTokens(c, post(c, TOKEN, mapOf(
                     "grant_type" to "authorization_code", "code" to code, "redirect_uri" to REDIRECT,
                     "client_id" to clientId(c), "client_secret" to (Vault.get(c, "whoop_secret") ?: ""),
                 ))) }
                 null
-            } catch (e: Exception) { e.message ?: "Sign-in failed." }
+            } catch (e: Exception) { e.message ?: c.getString(R.string.werr_failed) }
         }
     }
 
@@ -116,12 +118,12 @@ object Whoop {
     private suspend fun accessKey(c: Context): String = lock.withLock {
         val now = System.currentTimeMillis()
         Vault.get(c, "whoop_access")?.takeIf { now < p(c).getLong("expires", 0) }?.let { return@withLock it }
-        val refresh = Vault.get(c, "whoop_refresh") ?: throw WhoopError("Not signed in to WHOOP.")
+        val refresh = Vault.get(c, "whoop_refresh") ?: throw WhoopError(c.getString(R.string.werr_signed_out))
         try {
             // NonCancellable: once WHOOP has swapped the keys the old refresh key is dead, so the new pair must be saved
             // even if Polso leaves the screen halfway through. Otherwise you'd be signed out.
             withContext(NonCancellable) {
-                saveTokens(c, post(TOKEN, mapOf(
+                saveTokens(c, post(c, TOKEN, mapOf(
                     "grant_type" to "refresh_token", "refresh_token" to refresh, "scope" to "offline",
                     "client_id" to clientId(c), "client_secret" to (Vault.get(c, "whoop_secret") ?: ""),
                 )))
@@ -145,7 +147,7 @@ object Whoop {
                     setRequestProperty("Authorization", "Bearer $key"); setRequestProperty("Accept", "application/json")
                     connectTimeout = 20_000; readTimeout = 30_000; useCaches = false
                 }
-                read(conn)
+                read(c, conn)
             }
         }
         return try { once() } catch (e: WhoopError) {
@@ -201,26 +203,26 @@ object Whoop {
 
     class WhoopError(message: String, val code: Int = 0) : Exception(message)
 
-    private suspend fun post(url: String, form: Map<String, String>): JSONObject = withContext(Dispatchers.IO) {
+    private suspend fun post(c: Context, url: String, form: Map<String, String>): JSONObject = withContext(Dispatchers.IO) {
         val body = form.entries.joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"; doOutput = true; connectTimeout = 20_000; readTimeout = 30_000; useCaches = false
             setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
         }
         try { conn.outputStream.use { it.write(body.toByteArray()) } } catch (e: Exception) { conn.disconnect(); throw e }
-        read(conn)
+        read(c, conn)
     }
 
-    private fun read(conn: HttpURLConnection): JSONObject {
+    private fun read(c: Context, conn: HttpURLConnection): JSONObject {
         val (code, text) = conn.answer()
         if (code !in 200..299) {
             val why = runCatching { JSONObject(text).let { it.optString("error_description").ifEmpty { it.optString("message").ifEmpty { it.optString("error") } } } }.getOrNull()?.take(200)
             throw WhoopError(when (code) {
-                401 -> "WHOOP didn't accept the sign-in (401)." + (why?.takeIf { it.isNotEmpty() }?.let { " $it" } ?: "")
-                429 -> "Too many requests to WHOOP right now. Try again in a minute."
-                else -> "WHOOP answered $code." + (why?.takeIf { it.isNotEmpty() }?.let { " $it" } ?: "")
+                401 -> c.getString(R.string.werr_401) + (why?.takeIf { it.isNotEmpty() }?.let { " $it" } ?: "")
+                429 -> c.getString(R.string.werr_429)
+                else -> c.getString(R.string.werr_code, code) + (why?.takeIf { it.isNotEmpty() }?.let { " $it" } ?: "")
             }, code)
         }
-        return if (text.isBlank()) JSONObject() else try { JSONObject(text) } catch (e: org.json.JSONException) { throw WhoopError("WHOOP sent an answer Polso could not read.") }
+        return if (text.isBlank()) JSONObject() else try { JSONObject(text) } catch (e: org.json.JSONException) { throw WhoopError(c.getString(R.string.werr_unreadable)) }
     }
 }

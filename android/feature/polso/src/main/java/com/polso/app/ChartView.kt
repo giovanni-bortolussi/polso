@@ -1,5 +1,9 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
+import androidx.compose.ui.res.stringResource
+
 import com.polso.ui.*
 
 import androidx.compose.foundation.Canvas
@@ -70,9 +74,11 @@ fun ChartView(c: ChartData, modifier: Modifier = Modifier) {
     // One scale for all series when they share a unit; otherwise each its own.
     val shared = series.map { unitOf(it) + "/" + it.format }.distinct().size == 1
     val all = series.flatMap { it.values.filterNotNull() }
+    val noValues = stringResource(R.string.chart_no_values)
+    val fromTo = stringResource(R.string.chart_from_to)
     val said = c.title + ". " + series.joinToString(". ") { s ->
         val v = s.values.filterNotNull()
-        if (v.isEmpty()) "${s.label}: no values" else "${s.label}: from ${chartValue(v.first(), s.format)} to ${chartValue(v.last(), s.format)} ${unitOf(s)}"
+        if (v.isEmpty()) "${s.label}: $noValues" else "${s.label}: " + fromTo.format(chartValue(v.first(), s.format), chartValue(v.last(), s.format)) + " ${unitOf(s)}"
     }
     Column(modifier.fillMaxWidth().semantics { contentDescription = said }) {
         Text(c.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
@@ -131,7 +137,7 @@ fun ChartView(c: ChartData, modifier: Modifier = Modifier) {
             Text(c.x.firstOrNull().orEmpty(), style = MaterialTheme.typography.labelSmall, color = Muted, modifier = Modifier.weight(1f))
             if (c.x.size > 1) Text(c.x.last(), style = MaterialTheme.typography.labelSmall, color = Muted)
         }
-        if (series.any { it.format == "pace" } && c.kind != "bars") Text("For pace, faster is drawn higher.", style = MaterialTheme.typography.labelSmall, color = Muted, modifier = Modifier.padding(top = 2.dp))
+        if (series.any { it.format == "pace" } && c.kind != "bars") Text(stringResource(R.string.chart_pace_note), style = MaterialTheme.typography.labelSmall, color = Muted, modifier = Modifier.padding(top = 2.dp))
         c.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Muted, modifier = Modifier.padding(top = 2.dp)) }
     }
 }

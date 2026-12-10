@@ -254,7 +254,11 @@ The person decides; nothing changes until they accept. Never plan or change a da
 
     /** The fixed instructions the chat gets before the person's picture: how to coach, how to look things up, and what each table means. */
     fun chatInstructions(c: Context, today: LocalDate): String =
-        SYSTEM + "\n\n" + Agent.rules + "\n" + CHAT_RULES + (if (plansOn(c)) "\n" + planRules(today) else "") + "\n\n" + Dictionary.text.trim()
+        SYSTEM + "\n" + languageRule(c) + "\n\n" + Agent.rules + "\n" + CHAT_RULES + (if (plansOn(c)) "\n" + planRules(today) else "") + "\n\n" + Dictionary.text.trim()
+
+    /** The app's language (English or Italian, from the phone): every word the person reads is written in it. */
+    fun languageRule(c: Context): String =
+        "Write every word the person will read (notes, answers, chart titles and labels, plan titles, facts to remember) in ${c.getString(R.string.coach_language)}, the language of their phone, even though these instructions are in English."
 
     /** Asks for today's note. [hint] is one more line for Claude, e.g. that last night's sleep hasn't arrived yet. */
     suspend fun note(c: Context, days: List<Day>, today: LocalDate, hint: String? = null): CoachNote {
@@ -263,7 +267,7 @@ The person decides; nothing changes until they accept. Never plan or change a da
         val brain = ClaudeSettings.model(c).title
         val ask = (hint?.let { "$it\n\n" } ?: "") + if (plans) "$NOTE_ASK\nAfter the JSON you may add plan lines as described here:${planRules(today)}" else NOTE_ASK
         // The note is written from the summary alone: no lookups, so it stays quick and cheap.
-        val text = Claude.run(c, SYSTEM, listOf(Msg(true, listOf(Part.Text("$ctx\n\n$ask")))), tools = false).text
+        val text = Claude.run(c, SYSTEM + "\n" + languageRule(c), listOf(Msg(true, listOf(Part.Text("$ctx\n\n$ask")))), tools = false).text
         if (plans) PlanStore.applyPlanTags(c, text, c.getString(R.string.origin_note, today.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())), today,
             PlanStore.doneDates(c, days, today))?.let { id ->
             // A change to days already planned: say so in today's chat, with the proposal card.

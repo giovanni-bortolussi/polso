@@ -1,5 +1,7 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
 import com.polso.ui.*
 
 import androidx.core.content.edit
@@ -83,19 +85,21 @@ fun parseTime(s: String): Int? {
     }?.takeIf { it > 0 }
 }
 
-fun raceName(km: Double): String = when {
+/** A race's name: in the phone's language with [c], in English (for the coach) without. */
+fun raceName(km: Double, c: Context? = null): String = when {
     kotlin.math.abs(km - 5.0) < 0.1 -> "5 km"
     kotlin.math.abs(km - 10.0) < 0.1 -> "10 km"
-    kotlin.math.abs(km - 21.0975) < 0.1 -> "Half marathon"
-    kotlin.math.abs(km - 42.195) < 0.1 -> "Marathon"
-    else -> kmText(km) + " race"
+    kotlin.math.abs(km - 21.0975) < 0.1 -> c?.getString(R.string.race_half) ?: "Half marathon"
+    kotlin.math.abs(km - 42.195) < 0.1 -> c?.getString(R.string.race_full) ?: "Marathon"
+    else -> c?.getString(R.string.race_km, kmText(km)) ?: (kmText(km) + " race")
 }
 
-fun Goal.title(): String = when (type) {
-    GoalType.RACE -> "${raceName(km ?: 0.0)} under ${hms(seconds ?: 0)}"
-    GoalType.WEEKLY_KM -> "Run ${kmText(km ?: 0.0)} every week"
-    GoalType.PACE -> "Run at ${paceText(seconds ?: 0)}"
-    GoalType.OTHER -> note.ifBlank { "My goal" }
+/** The goal in one line: in the phone's language with [c], in English (for the coach) without. */
+fun Goal.title(c: Context? = null): String = when (type) {
+    GoalType.RACE -> c?.getString(R.string.goal_title_race, raceName(km ?: 0.0, c), hms(seconds ?: 0)) ?: "${raceName(km ?: 0.0)} under ${hms(seconds ?: 0)}"
+    GoalType.WEEKLY_KM -> c?.getString(R.string.goal_title_weekly, kmText(km ?: 0.0)) ?: "Run ${kmText(km ?: 0.0)} every week"
+    GoalType.PACE -> c?.getString(R.string.goal_title_pace, paceText(seconds ?: 0)) ?: "Run at ${paceText(seconds ?: 0)}"
+    GoalType.OTHER -> note.ifBlank { c?.getString(R.string.goal_title_mine) ?: "My goal" }
 }
 
 /* ---------------- progress, worked out from your runs ---------------- */
@@ -135,7 +139,10 @@ object GoalMath {
     /** Riegel's formula: the time a run predicts for another distance. */
     fun riegel(sec: Long, km: Double, targetKm: Double) = (sec * (targetKm / km).pow(1.06)).roundToInt()
 
-    fun status(goal: Goal, days: List<Day>, today: LocalDate): GoalStatus {
+    /** Where you stand on [goal]. The labels are in the phone's language when [c] is given; [GoalStatus.forClaude] is always English. */
+    fun status(goal: Goal, days: List<Day>, today: LocalDate, c: Context? = null): GoalStatus {
+        fun t(id: Int, en: String, vararg a: Any): String = c?.getString(id, *a) ?: en
+        val uiDay = DateTimeFormatter.ofPattern("EEE d MMM yyyy", if (c == null) Locale.ENGLISH else Locale.getDefault())
         val recent = runs(days).filter { it.start.atZone(zone).toLocalDate().isAfter(today.minusDays(42)) }
         val week = weeklyKm(days, today, 1).last().second
         val out = mutableListOf<Progress>()
@@ -150,40 +157,40 @@ object GoalMath {
                 pace = (target / dist).roundToInt()
                 weekly = (dist * 1.2).coerceIn(15.0, 60.0).let { (it / 5).roundToInt() * 5.0 }
                 val weeks = goal.date?.let { ChronoUnit.WEEKS.between(today, it) }
-                subtitle = listOfNotNull(goal.date?.let { "Race on ${it.format(dayFmt)}" }, "target pace ${paceText(pace)}").joinToString(" · ")
+                subtitle = listOfNotNull(goal.date?.let { t(R.string.gs_race_on, "Race on ${it.format(uiDay)}", it.format(uiDay)) }, t(R.string.gs_target_pace, "target pace ${paceText(pace)}", paceText(pace))).joinToString(" · ")
                 goal.date?.let { claude.append(" on ${it.format(dayFmt)}" + (weeks?.let { w -> " ($w weeks left)" } ?: "")) }
                 claude.append(".\nTarget pace ${paceText(pace)}.")
                 val best = recent.filter { (it.km ?: 0.0) >= 3 }.minByOrNull { riegel(secs(it), it.km!!, dist) }
                 if (best != null) {
                     val est = riegel(secs(best), best.km!!, dist)
-                    out += Progress("Estimated time today", hms(est), (target.toDouble() / est).coerceIn(0.0, 1.0))
+                    out += Progress(t(R.string.gs_estimated, "Estimated time today"), hms(est), (target.toDouble() / est).coerceIn(0.0, 1.0))
                     claude.append("\nEstimated time today: ${hms(est)} (from the ${kmText(best.km)} run on ${best.start.atZone(zone).toLocalDate().format(dayFmt)}).")
                 } else {
-                    out += Progress("Estimated time today", "needs a run of 3 km or more", null)
+                    out += Progress(t(R.string.gs_estimated, "Estimated time today"), t(R.string.gs_needs_run, "needs a run of 3 km or more"), null)
                     claude.append("\nEstimated time today: no run of 3 km or more in the last 6 weeks.")
                 }
                 val longest = recent.maxOfOrNull { it.km ?: 0.0 } ?: 0.0
-                out += Progress("Longest run (6 weeks)", "${kmText(longest)} of ${kmText(dist)}", longest / dist)
+                out += Progress(t(R.string.gs_longest, "Longest run (6 weeks)"), t(R.string.gs_of, "${kmText(longest)} of ${kmText(dist)}", kmText(longest), kmText(dist)), longest / dist)
                 claude.append("\nLongest run in the last 6 weeks: ${kmText(longest)} of ${kmText(dist)}.")
-                out += Progress("This week", "${kmText(week)} of ${kmText(weekly)}", week / weekly)
+                out += Progress(t(R.string.gs_this_week, "This week"), t(R.string.gs_of, "${kmText(week)} of ${kmText(weekly)}", kmText(week), kmText(weekly)), week / weekly)
                 claude.append("\nThis week so far: ${kmText(week)} (goal about ${kmText(weekly)} a week).")
-                if (weeks != null) out += Progress("Weeks left", "$weeks", null)
+                if (weeks != null) out += Progress(t(R.string.gs_weeks_left, "Weeks left"), "$weeks", null)
             }
             GoalType.WEEKLY_KM -> {
                 weekly = goal.km ?: 25.0
-                subtitle = "Monday to Sunday"
-                out += Progress("This week", "${kmText(week)} of ${kmText(weekly)}", week / weekly)
+                subtitle = t(R.string.gs_mon_sun, "Monday to Sunday")
+                out += Progress(t(R.string.gs_this_week, "This week"), t(R.string.gs_of, "${kmText(week)} of ${kmText(weekly)}", kmText(week), kmText(weekly)), week / weekly)
                 val past = weeklyKm(days, today, 5).dropLast(1)
                 val hit = past.count { it.second >= weekly }
-                out += Progress("Last 4 weeks on target", "$hit of 4", hit / 4.0)
+                out += Progress(t(R.string.gs_last4, "Last 4 weeks on target"), t(R.string.gs_of4, "$hit of 4", hit), hit / 4.0)
                 claude.append(".\nThis week so far: ${kmText(week)} of ${kmText(weekly)}. Last 4 weeks: " +
                     past.joinToString(", ") { kmText(it.second) } + ".")
             }
             GoalType.PACE -> {
                 pace = goal.seconds ?: 360
-                subtitle = "Average pace of your runs"
+                subtitle = t(R.string.gs_avg_pace, "Average pace of your runs")
                 val avg = recent.takeLast(5).mapNotNull { it.paceSec }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
-                out += Progress("Last 5 runs", avg?.let { paceText(it) } ?: "no runs yet", avg?.let { (pace.toDouble() / it).coerceIn(0.0, 1.0) })
+                out += Progress(t(R.string.gs_last5, "Last 5 runs"), avg?.let { paceText(it) } ?: t(R.string.gs_no_runs, "no runs yet"), avg?.let { (pace.toDouble() / it).coerceIn(0.0, 1.0) })
                 claude.append(".\nAverage pace of the last 5 runs: ${avg?.let { paceText(it) } ?: "no runs yet"}.")
             }
             GoalType.OTHER -> { claude.append(".") }

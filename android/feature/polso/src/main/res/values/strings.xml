@@ -877,4 +877,57 @@
     <string name="mem_edit">Edit note</string>
     <string name="mem_goal_help">Any sport, in your own words. The coach plans your coming days around your goals.</string>
     <string name="mem_note_help">Something lasting about you, not a number.</string>
+
+    <!-- Goal status -->
+    <string name="race_half">Half marathon</string>
+    <string name="race_full">Marathon</string>
+    <string name="race_km">%1$s race</string>
+    <string name="goal_title_race">%1$s under %2$s</string>
+    <string name="goal_title_weekly">Run %1$s every week</string>
+    <string name="goal_title_pace">Run at %1$s</string>
+    <string name="goal_title_mine">My goal</string>
+    <string name="gs_race_on">Race on %1$s</string>
+    <string name="gs_target_pace">target pace %1$s</string>
+    <string name="gs_estimated">Estimated time today</string>
+    <string name="gs_needs_run">needs a run of 3 km or more</string>
+    <string name="gs_longest">Longest run (6 weeks)</string>
+    <string name="gs_of">%1$s of %2$s</string>
+    <string name="gs_this_week">This week</string>
+    <string name="gs_weeks_left">Weeks left</string>
+    <string name="gs_mon_sun">Monday to Sunday</string>
+    <string name="gs_last4">Last 4 weeks on target</string>
+    <string name="gs_of4">%1$d of 4</string>
+    <string name="gs_avg_pace">Average pace of your runs</string>
+    <string name="gs_last5">Last 5 runs</string>
+    <string name="gs_no_runs">no runs yet</string>
+
+    <!-- Errors from WHOOP, Garmin and charts -->
+    <string name="gerr_no_key">No Garmin key saved.</string>
+    <string name="gerr_unreadable">Garmin sent an answer Polso could not read.</string>
+    <string name="gerr_key_ok">Garmin accepted it.</string>
+    <string name="gerr_key_no">Garmin didn\'t accept it.</string>
+    <string name="gerr_acts_no">Couldn\'t read them.</string>
+    <string name="gerr_acts_none">None found.</string>
+    <string name="gerr_401">Garmin didn\'t accept the key (%1$d). Check it hasn\'t expired, or make a new one.</string>
+    <string name="gerr_429">Too many requests to Garmin right now. Try again in a minute.</string>
+    <string name="gerr_code">Garmin answered %1$d.</string>
+    <string name="werr_state">That sign-in didn\'t come from this phone. Try again.</string>
+    <string name="werr_said">WHOOP said: %1$s</string>
+    <string name="werr_no_code">WHOOP didn\'t send a sign-in code back.</string>
+    <string name="werr_failed">Sign-in failed.</string>
+    <string name="werr_signed_out">Not signed in to WHOOP.</string>
+    <string name="werr_401">WHOOP didn\'t accept the sign-in (401).</string>
+    <string name="werr_429">Too many requests to WHOOP right now. Try again in a minute.</string>
+    <string name="werr_code">WHOOP answered %1$d.</string>
+    <string name="werr_unreadable">WHOOP sent an answer Polso could not read.</string>
+    <string name="chart_no_values">no values</string>
+    <string name="chart_from_to">from %1$s to %2$s</string>
+    <string name="chart_pace_note">For pace, faster is drawn higher.</string>
+    <plurals name="gerr_acts_found">
+        <item quantity="one">Found %1$d recent one.</item>
+        <item quantity="other">Found %1$d recent ones.</item>
+    </plurals>
+
+    <!-- Coach language -->
+    <string name="coach_language">English</string>
 </resources>

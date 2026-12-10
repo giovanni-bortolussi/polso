@@ -1,5 +1,7 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
 import com.polso.ui.*
 
 import androidx.core.content.edit
@@ -414,7 +416,7 @@ object GarminDetailSync {
         }
         if (System.currentTimeMillis() - prefs.getLong("no_fit", 0) < RETRY_MS) return no("Garmin said no to recordings less than a day ago")
         val a = try { Garmin.file(c, fitPath(id)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return no(e.javaClass.simpleName + " " + (e.message ?: "")) }
-        if (a.code == 429) throw Garmin.GarminError("Too many requests to Garmin right now. Try again in a minute.", 429)
+        if (a.code == 429) throw Garmin.GarminError(c.getString(R.string.gerr_429), 429)
         if (a.code in listOf(400, 401, 403, 405)) { prefs.edit { putLong("no_fit", System.currentTimeMillis()) }; return no("answer ${a.code}") }
         if (a.code !in 200..299) return no("answer ${a.code}")
         return withContext(Dispatchers.Default) {

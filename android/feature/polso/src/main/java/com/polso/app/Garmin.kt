@@ -1,5 +1,7 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
 import com.polso.ui.*
 
 import androidx.core.content.edit
@@ -50,13 +52,13 @@ object Garmin {
     private suspend fun pass(c: Context): String = lock.withLock {
         val now = System.currentTimeMillis()
         Vault.get(c, "garmin_token")?.takeIf { now < p(c).getLong("expires", 0) }?.let { return@withLock it }
-        val key = Vault.get(c, "garmin_key") ?: throw GarminError("No Garmin key saved.")
+        val key = Vault.get(c, "garmin_key") ?: throw GarminError(c.getString(R.string.gerr_no_key))
         val text = withContext(Dispatchers.IO) {
             val conn = (URL(TOKEN).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"; connectTimeout = 20_000; readTimeout = 30_000; useCaches = false
                 setRequestProperty("Authorization", "ApiKey $key")
             }
-            read(conn)
+            read(c, conn)
         }
         val (token, seconds) = parsePass(text)
         Vault.put(c, "garmin_token", token)
@@ -91,7 +93,7 @@ object Garmin {
                     setRequestProperty("Authorization", "Bearer $token"); setRequestProperty("Accept", "application/json")
                     connectTimeout = 20_000; readTimeout = 30_000; useCaches = false
                 }
-                read(conn)
+                read(c, conn)
             }
         }
         return try { once() } catch (e: GarminError) {
@@ -135,7 +137,7 @@ object Garmin {
             if (text.startsWith("[")) JSONArray(text) else JSONObject(text).let { j ->
                 j.keys().asSequence().firstNotNullOfOrNull { j.optJSONArray(it) } ?: JSONArray()
             }
-        } catch (e: org.json.JSONException) { throw GarminError("Garmin sent an answer Polso could not read.") }
+        } catch (e: org.json.JSONException) { throw GarminError(c.getString(R.string.gerr_unreadable)) }
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
     }
 
@@ -146,14 +148,14 @@ object Garmin {
     /** Gets a pass, reads the last 5 activities, and says in words what came back. Saves nothing yet. */
     suspend fun test(c: Context): Test {
         val lines = mutableListOf<Pair<String, String>>()
-        try { pass(c); lines += "Key" to "Garmin accepted it." } catch (e: Exception) {
-            return Test(false, listOf("Key" to (e.message ?: "Garmin didn't accept it.")), "")
+        try { pass(c); lines += "Key" to c.getString(R.string.gerr_key_ok) } catch (e: Exception) {
+            return Test(false, listOf("Key" to (e.message ?: c.getString(R.string.gerr_key_no))), "")
         }
         val acts = try { activities(c, 0, 5) } catch (e: Exception) {
-            return Test(false, lines + ("Activities" to (e.message ?: "Couldn't read them.")), "")
+            return Test(false, lines + ("Activities" to (e.message ?: c.getString(R.string.gerr_acts_no))), "")
         }
-        if (acts.isEmpty()) return Test(true, lines + ("Activities" to "None found."), "")
-        lines += "Activities" to "Found ${acts.size} recent ones."
+        if (acts.isEmpty()) return Test(true, lines + ("Activities" to c.getString(R.string.gerr_acts_none)), "")
+        lines += "Activities" to c.resources.getQuantityString(R.plurals.gerr_acts_found, acts.size, acts.size)
         acts.firstOrNull()?.let { a -> lines += "Latest" to describe(a) }
         return Test(true, lines, "")
     }
@@ -186,14 +188,14 @@ object Garmin {
 
     class GarminError(message: String, val code: Int = 0) : Exception(message)
 
-    private fun read(conn: HttpURLConnection): String {
+    private fun read(c: Context, conn: HttpURLConnection): String {
         val (code, text) = conn.answer()
         if (code !in 200..299) {
             val why = runCatching { JSONObject(text).let { j -> listOf("message", "error_description", "error").firstNotNullOfOrNull { k -> j.optString(k).takeIf { it.isNotEmpty() } } } }.getOrNull()?.take(200)
             throw GarminError(when (code) {
-                401, 403 -> "Garmin didn't accept the key ($code). Check it hasn't expired, or make a new one." + (why?.let { " $it" } ?: "")
-                429 -> "Too many requests to Garmin right now. Try again in a minute."
-                else -> "Garmin answered $code." + (why?.let { " $it" } ?: "")
+                401, 403 -> c.getString(R.string.gerr_401, code) + (why?.let { " $it" } ?: "")
+                429 -> c.getString(R.string.gerr_429)
+                else -> c.getString(R.string.gerr_code, code) + (why?.let { " $it" } ?: "")
             }, code)
         }
         return text

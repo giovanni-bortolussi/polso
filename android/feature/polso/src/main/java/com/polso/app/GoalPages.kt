@@ -196,13 +196,13 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
         GoalType.PACE -> Goal(type, seconds = paceSec, note = note.trim())
         GoalType.OTHER -> note.trim().takeIf { it.isNotEmpty() }?.let { Goal(type, note = it) }
     }
-    val status = remember(old) { old?.let { GoalMath.status(it, days, today) } }
+    val status = remember(old) { old?.let { GoalMath.status(it, days, today, context) } }
 
     EditorPage(stringResource(R.string.goal_title), onBack, stringResource(if (old == null) R.string.goal_save else R.string.goal_save_changes), goal != null, { Goals.save(context, goal); onSaved() }) {
         // Where you stand on the goal you have now.
         if (status != null) item {
             Box14 {
-                Text(status.goal.title(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(status.goal.title(context), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 if (status.subtitle.isNotBlank()) Text(status.subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
                 status.progress.forEach { p ->
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {

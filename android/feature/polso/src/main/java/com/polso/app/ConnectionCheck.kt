@@ -50,7 +50,7 @@ object ConnectionCheck {
         val t = runCatching { Garmin.test(c) }.getOrElse { return listOf(it.message ?: c.getString(R.string.conn_garmin_no_answer)) }
         if (!t.ok) return listOf(t.lines.lastOrNull()?.second ?: c.getString(R.string.conn_garmin_refused))
         val problems = mutableListOf<String>()
-        if (t.lines.any { it.first == "Activities" && it.second.startsWith("None") }) problems += c.getString(R.string.conn_garmin_no_acts)
+        if (t.lines.any { it.first == "Activities" && it.second == c.getString(R.string.gerr_acts_none) }) problems += c.getString(R.string.conn_garmin_no_acts)
         GarminSync.maybe(c, force = true)?.let { problems += c.getString(R.string.conn_garmin_save_failed, it) }
         // Run detail (km splits, heart rate along the run) is an unpublished part of Garmin's API: say so plainly if it fails.
         if (GarminStore.runs(GarminStore.load(c)).isNotEmpty()) {

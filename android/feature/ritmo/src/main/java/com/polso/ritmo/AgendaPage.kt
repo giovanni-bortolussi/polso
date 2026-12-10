@@ -89,25 +89,25 @@ fun AgendaScreen(onBack: () -> Unit) {
             ListGroup {
                 Section.entries.forEachIndexed { i, s ->
                     if (i > 0) RowDivider()
-                    ListRow(stringResource(s.label), value = s.value(ctx, cals, r), onClick = if (prefs.enabled) ({ sheet = s }) else null)
+                    ListRow(stringResource(s.label), value = s.value(ctx, cals, r), onClick = { sheet = s }, enabled = prefs.enabled)
                 }
             }
         }
-        item { Hint(stringResource(R.string.agenda_sections_hint)) }
+        item { Hint(stringResource(if (prefs.enabled) R.string.agenda_sections_hint else R.string.agenda_turn_on_first)) }
         item { GroupLabel(stringResource(R.string.agenda_group_look)) }
         item {
             ListGroup {
-                ToggleRow(stringResource(R.string.agenda_show_past), stringResource(R.string.agenda_show_past_sub), prefs.showPast) {
+                ToggleRow(stringResource(R.string.agenda_show_past), stringResource(R.string.agenda_show_past_sub), prefs.showPast, enabled = prefs.enabled) {
                     update(prefs.copy(showPast = it))
                 }
                 RowDivider()
-                ListRow(stringResource(R.string.agenda_tap), stringResource(R.string.agenda_tap_sub))
+                ListRow(stringResource(R.string.agenda_tap), stringResource(R.string.agenda_tap_sub), enabled = prefs.enabled)
             }
         }
         item { GroupLabel(stringResource(R.string.agenda_group_coach)) }
         item {
             ListGroup {
-                ToggleRow(stringResource(R.string.agenda_coach_reads), stringResource(R.string.agenda_coach_reads_sub), prefs.coachCanRead) {
+                ToggleRow(stringResource(R.string.agenda_coach_reads), stringResource(R.string.agenda_coach_reads_sub), prefs.coachCanRead, enabled = prefs.enabled) {
                     update(prefs.copy(coachCanRead = it))
                 }
             }

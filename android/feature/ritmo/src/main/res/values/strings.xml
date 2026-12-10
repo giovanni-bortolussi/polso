@@ -85,4 +85,5 @@
     <string name="agenda_coach_reads">Coach can read my agenda</string>
     <string name="agenda_coach_reads_sub">Off: Claude never sees your calendars or birthdays. On: the coach reads today\'s phases and events when you ask it something.</string>
     <string name="agenda_privacy">Your calendars and contacts are read on this phone only, each time the agenda is drawn. Events are never copied or saved, and they leave the phone only if you let the coach read them.</string>
+    <string name="agenda_turn_on_first">Turn on \"Show my day\" to choose the calendars and the other options below.</string>
 </resources>

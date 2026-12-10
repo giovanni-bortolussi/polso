@@ -82,4 +82,5 @@
     <string name="agenda_coach_reads">Il coach può leggere la mia agenda</string>
     <string name="agenda_coach_reads_sub">Spento: Claude non vede mai calendari e compleanni. Acceso: il coach legge fasi ed eventi di oggi quando gli chiedi qualcosa.</string>
     <string name="agenda_privacy">Calendari e contatti vengono letti solo su questo telefono, ogni volta che l\'agenda viene disegnata. Gli eventi non vengono mai copiati né salvati, ed escono dal telefono solo se lasci che il coach li legga.</string>
+    <string name="agenda_turn_on_first">Attiva \"Mostra la mia giornata\" per scegliere i calendari e le altre opzioni qui sotto.</string>
 </resources>

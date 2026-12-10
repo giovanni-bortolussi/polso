@@ -40,6 +40,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
@@ -266,12 +267,16 @@ fun RowDivider() {
     HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
-/** One row: a title, a quiet line under it, and on the right a value, a chevron or anything else. */
+/**
+ * One row: a title, a quiet line under it, and on the right a value, a chevron or anything else. With [enabled] false the row keeps its whole layout (value and arrow included)
+ * but is dimmed and can't be tapped, like Android's own settings that depend on a main switch.
+ */
 @Composable
-fun ListRow(title: String, sub: String? = null, value: String? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
+fun ListRow(title: String, sub: String? = null, value: String? = null, onClick: (() -> Unit)? = null, enabled: Boolean = true, trailing: (@Composable () -> Unit)? = null) {
     Row(
         // Clipped to the tile's own small corners, so the press highlight has the tile's shape.
-        Modifier.fillMaxWidth().let { if (onClick != null) it.clip(RowTileShape).clickable(role = Role.Button, onClick = onClick) else it }.padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().let { if (onClick != null) it.clip(RowTileShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick) else it }
+            .alpha(if (enabled) 1f else 0.38f).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -285,10 +290,10 @@ fun ListRow(title: String, sub: String? = null, value: String? = null, onClick: 
 }
 
 @Composable
-fun ToggleRow(title: String, sub: String?, on: Boolean, onChange: (Boolean) -> Unit) {
-    ListRow(title, sub, onClick = { onChange(!on) }) {
+fun ToggleRow(title: String, sub: String?, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    ListRow(title, sub, onClick = { onChange(!on) }, enabled = enabled) {
         Switch(
-            checked = on, onCheckedChange = onChange,
+            checked = on, onCheckedChange = onChange, enabled = enabled,
             colors = SwitchDefaults.colors(
                 checkedTrackColor = MaterialTheme.colorScheme.primary, checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                 checkedBorderColor = MaterialTheme.colorScheme.primary,

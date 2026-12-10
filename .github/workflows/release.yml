@@ -1,6 +1,7 @@
 name: Release
 # Builds Polso, signs it with the private release key (from this repository's Actions secrets) and publishes a GitHub Release
-# with Polso-<version>.apk attached. Start it by pushing a tag (v0.17.0), or from the Actions page: Release → Run workflow → version.
+# with Polso-<version>.apk attached. It runs by itself on every merge to main that changes the app (the version goes up by one
+# minor step: 0.17.0 → 0.18.0), or by pushing a tag (v0.17.0), or from the Actions page: Release → Run workflow → version.
 #
 # Secrets (set once with the commands in README.md):
 #   POLSO_KEYSTORE_B64  the private key file (polso-release.jks), base64
@@ -8,6 +9,8 @@ name: Release
 # The rotation lineage (test key → private key) is public and lives in android/signing/.
 on:
   push:
+    branches: [main]
+    paths: ['android/**']
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -27,7 +30,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         # The job never pushes, so the token is not left in the checked-out folder for later steps to find.
-        with: { persist-credentials: false }
+        # All history and tags, so a merge to main can find the last version.
+        with: { persist-credentials: false, fetch-depth: 0, fetch-tags: true }
       - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: '25' }
@@ -37,7 +41,15 @@ jobs:
         id: v
         env: { INPUT_VERSION: '${{ inputs.version }}' }
         run: |
-          V="${INPUT_VERSION:-${GITHUB_REF_NAME}}"; V="${V#v}"
+          if [ -n "$INPUT_VERSION" ]; then V="$INPUT_VERSION"
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then V="$GITHUB_REF_NAME"
+          else
+            # A merge to main: the newest vX.Y.Z tag, one minor step up.
+            LAST="$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1)"; LAST="${LAST#v}"
+            IFS=. read -r MA MI _ <<< "${LAST:-0.0.0}"
+            V="$MA.$((MI + 1)).0"
+          fi
+          V="${V#v}"
           [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a version: $V"; exit 1; }
           echo "version=$V" >> "$GITHUB_OUTPUT"
 

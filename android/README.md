@@ -20,5 +20,7 @@ One app, in small modules (all versions in `gradle/libs.versions.toml`):
   "Android build" workflow is started by hand.
 - `polso.sh`: builds and signs with the private release key (kept outside the repository), then installs on a USB phone
   (`./android/polso.sh install`) or creates a GitHub Release (`./android/polso.sh release 0.16.0`).
+- Every merge to `main` that changes `android/` publishes a GitHub Release by itself (`.github/workflows/release.yml`):
+  the newest `vX.Y.Z` tag one minor step up (0.17.0 → 0.18.0), signed in CI with the release key from the Actions secrets.
 - `test-signing.jks` is the old public test key (password `polsotest`). Release APKs use key rotation from it to the private
   key, so phones that had a test build updated in place; phones with a release refuse anything signed with the test key alone.

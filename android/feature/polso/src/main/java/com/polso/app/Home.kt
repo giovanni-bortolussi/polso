@@ -1,5 +1,9 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
+import androidx.compose.ui.res.stringResource
+
 import com.polso.ui.*
 
 import androidx.compose.foundation.background
@@ -54,9 +58,9 @@ import java.time.LocalDate
 /* ---------------- the home: five tabs (Today, Coach, Schedule, Trends, Memory) with a bottom bar ---------------- */
 
 /** The two places a notification or the widget can open. */
-enum class Tab(val label: String) { TODAY("Today"), COACH("Coach") }
+enum class Tab(@androidx.annotation.StringRes val label: Int) { TODAY(R.string.tab_today), COACH(R.string.tab_coach) }
 
-enum class HomeTab(val label: String) { TODAY("Today"), COACH("Coach"), SCHEDULE("Schedule"), TRENDS("Trends") }
+enum class HomeTab(@androidx.annotation.StringRes val label: Int) { TODAY(R.string.tab_today), COACH(R.string.tab_coach), SCHEDULE(R.string.tab_schedule), TRENDS(R.string.tab_trends) }
 
 /** Claude's terracotta, for the coach's pill, the send button, today in Schedule and the plan's dashed edge. */
 val ClaudeOrange = Color(0xFFC15F3C)
@@ -129,7 +133,7 @@ fun AvatarButton(onClick: () -> Unit) {
     androidx.compose.material3.FilledTonalIconButton(
         onClick = onClick, modifier = Modifier.size(48.dp), shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
         colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(containerColor = cs.tertiaryContainer, contentColor = cs.onTertiaryContainer),
-    ) { Icon(Icons.Filled.Person, contentDescription = "Settings", modifier = Modifier.size(24.dp)) }
+    ) { Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.cd_settings), modifier = Modifier.size(24.dp)) }
 }
 
 /**
@@ -184,7 +188,7 @@ fun HomeScreen(
                 NavigationBarItem(
                     selected = on, onClick = { onTab(t) },
                     icon = { Icon(when (t) { HomeTab.TODAY -> SunIcon; HomeTab.COACH -> ChatIcon; HomeTab.SCHEDULE -> CalendarIcon; HomeTab.TRENDS -> TrendLineIcon }, contentDescription = null, modifier = Modifier.size(22.dp)) },
-                    label = { Text(t.label, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium) },
+                    label = { Text(stringResource(t.label), fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium) },
                     colors = NavigationBarItemDefaults.colors(
                         indicatorColor = cs.primary, selectedIconColor = cs.onPrimary, selectedTextColor = cs.onSurface,
                         unselectedIconColor = cs.onSurfaceVariant, unselectedTextColor = cs.onSurfaceVariant,

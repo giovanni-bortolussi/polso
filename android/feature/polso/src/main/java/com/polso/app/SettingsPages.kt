@@ -1,5 +1,7 @@
 package com.polso.app
 
+import androidx.compose.ui.res.pluralStringResource
+
 import com.polso.ui.*
 import com.polso.feature.polso.R
 
@@ -68,8 +70,6 @@ private val whenFmt = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH
 
 /* ---------------- Settings ---------------- */
 
-/** "14 facts", "1 fact": a count with its word. */
-private fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
 
 @Composable
 fun SettingsScreen(
@@ -81,52 +81,52 @@ fun SettingsScreen(
     val context = LocalContext.current
     val on = ClaudeSettings.level(context) != Level.OFF
     val coachValue = when {
-        !on -> "Off"
-        !ClaudeSettings.hasKey(context) -> "Add your key"
+        !on -> stringResource(R.string.common_off)
+        !ClaudeSettings.hasKey(context) -> stringResource(R.string.settings_coach_add_key)
         else -> "Claude"
     }
     val about = listOfNotNull(profile.age(today)?.toString(), profile.heightCm?.let { "$it cm" })
 
     // Goals and what the coach remembers live under You; what is on this phone and the coach's lookups under Privacy.
-    SubPage("Settings", onBack) {
-        item { GroupLabel("You") }
+    SubPage(stringResource(R.string.settings_title), onBack) {
+        item { GroupLabel(stringResource(R.string.settings_you)) }
         item {
             // What the coach remembers (goals, body, how you like to train) lives here, next to About you.
             val onTop = LocalPageOnTop.current
             val notes = remember(onTop) { Facts.all(context).size }
             ListGroup {
-                ListRow("About you", value = about.joinToString(" · ").ifEmpty { "Not set" }, onClick = onProfile)
+                ListRow(stringResource(R.string.settings_about_you), value = about.joinToString(" · ").ifEmpty { stringResource(R.string.common_not_set) }, onClick = onProfile)
                 RowDivider()
-                ListRow("What the coach remembers", "Your goals, your body and how you like to train", value = if (notes == 0) null else "$notes", onClick = onMemory)
+                ListRow(stringResource(R.string.settings_remembers), stringResource(R.string.settings_remembers_sub), value = if (notes == 0) null else "$notes", onClick = onMemory)
             }
         }
-        item { GroupLabel("Coach") }
+        item { GroupLabel(stringResource(R.string.settings_coach)) }
         item {
             ListGroup {
-                ListRow("Coach", value = coachValue, onClick = onCoach)
+                ListRow(stringResource(R.string.settings_coach), value = coachValue, onClick = onCoach)
                 RowDivider()
                 MorningToggle()
                 RowDivider()
                 // Looked at again each time Settings is back on top (after the Notifications page or Android's settings).
                 val onTop = LocalPageOnTop.current
                 val notes = remember(onTop) { notificationsValue(context) }
-                ListRow("Notifications", value = notes, onClick = onNotifications)
+                ListRow(stringResource(R.string.settings_notifications), value = notes, onClick = onNotifications)
             }
         }
-        item { GroupLabel("Connections") }
+        item { GroupLabel(stringResource(R.string.settings_connections)) }
         item {
             ListGroup {
-                ListRow("WHOOP", value = when { Whoop.signedIn(context) -> "Connected"; Whoop.hasApp(context) -> "Not signed in"; else -> "Not connected" }, onClick = onWhoop)
+                ListRow("WHOOP", value = when { Whoop.signedIn(context) -> stringResource(R.string.common_connected); Whoop.hasApp(context) -> stringResource(R.string.settings_whoop_not_signed_in); else -> stringResource(R.string.common_not_connected) }, onClick = onWhoop)
                 RowDivider()
-                ListRow("Garmin", value = if (Garmin.hasKey(context)) "Connected" else "Not connected", onClick = onGarmin)
+                ListRow("Garmin", value = stringResource(if (Garmin.hasKey(context)) R.string.common_connected else R.string.common_not_connected), onClick = onGarmin)
                 RowDivider()
-                ListRow("Weather", value = if (!WeatherSettings.on(context)) "Off" else WeatherSettings.home(context)?.name ?: "Set your city", onClick = onWeather)
+                ListRow(stringResource(R.string.settings_weather), value = if (!WeatherSettings.on(context)) stringResource(R.string.common_off) else WeatherSettings.home(context)?.name ?: stringResource(R.string.settings_weather_set_city), onClick = onWeather)
             }
         }
         item {
             Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (refreshing) "Reading…" else updated?.let { "Read at $it." } ?: "Not read yet.", style = MaterialTheme.typography.labelMedium, color = Muted)
-                if (!refreshing) TextButton(onClick = onRefresh, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Refresh now", style = MaterialTheme.typography.labelMedium) }
+                Text(if (refreshing) stringResource(R.string.settings_reading) else updated?.let { stringResource(R.string.settings_read_at, it) } ?: stringResource(R.string.settings_not_read), style = MaterialTheme.typography.labelMedium, color = Muted)
+                if (!refreshing) TextButton(onClick = onRefresh, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.settings_refresh), style = MaterialTheme.typography.labelMedium) }
             }
         }
         item { GroupLabel(stringResource(R.string.agenda_title)) }
@@ -138,8 +138,8 @@ fun SettingsScreen(
             ListGroup { ListRow(stringResource(R.string.agenda_title), stringResource(R.string.agenda_row_sub),
                 value = stringResource(if (agendaOn) R.string.agenda_on else R.string.agenda_off), onClick = onAgenda) }
         }
-        item { GroupLabel("Privacy") }
-        item { ListGroup { ListRow("Privacy and your data", "What is on this phone, what the coach sees and looked up, export, delete", onClick = onPrivacy) } }
+        item { GroupLabel(stringResource(R.string.settings_privacy)) }
+        item { ListGroup { ListRow(stringResource(R.string.settings_privacy_row), stringResource(R.string.settings_privacy_row_sub), onClick = onPrivacy) } }
     }
 }
 
@@ -156,59 +156,57 @@ fun PrivacyScreen(
     var confirmChats by remember { mutableStateOf(false) }
     var confirmFacts by remember { mutableStateOf(false) }
     val log = remember { ClaudeSettings.log(context) }
-    SubPage("Privacy", onBack) {
+    SubPage(stringResource(R.string.settings_privacy), onBack) {
         item {
-            Hint("Your WHOOP and Garmin data stays on this phone, encrypted. Polso sends data only when you ask the coach something (or for the morning note, if you turned it on), " +
-                "straight from this phone to Claude with your own key. Anthropic does not train on API data by default. " +
-                "For the weather, only a place rounded to about 10 km and a date go to Open-Meteo.")
+            Hint(stringResource(R.string.privacy_intro))
         }
-        item { GroupLabel("Your data") }
+        item { GroupLabel(stringResource(R.string.privacy_your_data)) }
         item {
             ListGroup {
-                ListRow("What is on this phone", "Everything saved from WHOOP and Garmin", onClick = onData)
+                ListRow(stringResource(R.string.privacy_on_phone), stringResource(R.string.privacy_on_phone_sub), onClick = onData)
                 RowDivider()
-                ListRow("What the coach looked up", "Each lookup in your data, newest first", onClick = onLookups)
+                ListRow(stringResource(R.string.privacy_looked_up), stringResource(R.string.privacy_looked_up_sub), onClick = onLookups)
             }
         }
-        item { GroupLabel("What the coach gets") }
+        item { GroupLabel(stringResource(R.string.privacy_coach_gets)) }
         item {
             ListGroup {
-                ListRow("What the AI sees", "The exact text, word for word", onClick = onSees)
+                ListRow(stringResource(R.string.privacy_ai_sees), stringResource(R.string.privacy_ai_sees_sub), onClick = onSees)
                 RowDivider()
-                ListRow("Recent requests", value = if (log.isEmpty()) "None yet" else count(log.size, "kept", "kept"), onClick = onRequests)
+                ListRow(stringResource(R.string.privacy_requests), value = if (log.isEmpty()) stringResource(R.string.privacy_none_yet) else pluralStringResource(R.plurals.plural_kept, log.size, log.size), onClick = onRequests)
             }
         }
-        item { GroupLabel("Your copy") }
+        item { GroupLabel(stringResource(R.string.privacy_your_copy)) }
         item {
             ListGroup {
-                ListRow("Export what the coach remembers", factsNote ?: "Notes, goals, their history and your profile, as one file", onClick = {
-                    factsNote = try { Facts.export(context); "Saved in Downloads" } catch (e: Exception) { "Export failed: ${e.message}" }
+                ListRow(stringResource(R.string.privacy_export), factsNote ?: stringResource(R.string.privacy_export_sub), onClick = {
+                    factsNote = try { Facts.export(context); context.getString(R.string.privacy_export_saved) } catch (e: Exception) { context.getString(R.string.privacy_export_failed, e.message.orEmpty()) }
                 })
             }
         }
-        item { GroupLabel("Delete") }
+        item { GroupLabel(stringResource(R.string.privacy_delete)) }
         item {
             ListGroup {
-                DangerRow("Delete notes and chats", if (chatDays == 0) "None" else count(chatDays, "day"), chatDays > 0) { confirmChats = true }
+                DangerRow(stringResource(R.string.privacy_delete_chats), if (chatDays == 0) stringResource(R.string.common_none) else pluralStringResource(R.plurals.plural_days, chatDays, chatDays), chatDays > 0) { confirmChats = true }
                 RowDivider()
-                DangerRow("Delete what the coach remembers", if (facts == 0) "None" else count(facts, "fact"), facts > 0) { confirmFacts = true }
+                DangerRow(stringResource(R.string.privacy_delete_facts), if (facts == 0) stringResource(R.string.common_none) else pluralStringResource(R.plurals.plural_facts, facts, facts), facts > 0) { confirmFacts = true }
             }
         }
-        item { Hint("Notes and chats are encrypted on this phone. Deleting one doesn't touch the other.") }
+        item { Hint(stringResource(R.string.privacy_delete_hint)) }
     }
     if (confirmChats) AlertDialog(
         onDismissRequest = { confirmChats = false },
-        title = { Text("Delete all notes and chats?") },
-        text = { Text("$chatDays days of notes and chats will be removed from this phone. This can't be undone.") },
-        confirmButton = { TextButton(onClick = { CoachStore.clearChats(context); chatDays = 0; confirmChats = false }) { Text("Delete", color = BadColor) } },
-        dismissButton = { TextButton(onClick = { confirmChats = false }) { Text("Cancel") } },
+        title = { Text(stringResource(R.string.privacy_delete_chats_q)) },
+        text = { Text(pluralStringResource(R.plurals.privacy_delete_chats_text, chatDays, chatDays)) },
+        confirmButton = { TextButton(onClick = { CoachStore.clearChats(context); chatDays = 0; confirmChats = false }) { Text(stringResource(R.string.common_delete), color = BadColor) } },
+        dismissButton = { TextButton(onClick = { confirmChats = false }) { Text(stringResource(R.string.common_cancel)) } },
     )
     if (confirmFacts) AlertDialog(
         onDismissRequest = { confirmFacts = false },
-        title = { Text("Delete everything the coach remembers?") },
-        text = { Text("The coach will forget all $facts facts about you. The history keeps a line saying you did this.") },
-        confirmButton = { TextButton(onClick = { Facts.deleteAll(context); facts = 0; confirmFacts = false }) { Text("Delete", color = BadColor) } },
-        dismissButton = { TextButton(onClick = { confirmFacts = false }) { Text("Cancel") } },
+        title = { Text(stringResource(R.string.privacy_delete_facts_q)) },
+        text = { Text(pluralStringResource(R.plurals.privacy_delete_facts_text, facts, facts)) },
+        confirmButton = { TextButton(onClick = { Facts.deleteAll(context); facts = 0; confirmFacts = false }) { Text(stringResource(R.string.common_delete), color = BadColor) } },
+        dismissButton = { TextButton(onClick = { confirmFacts = false }) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
@@ -243,30 +241,28 @@ fun DataScreen(onBack: () -> Unit) {
         }
         coverage = c
     }
-    SubPage("What is on this phone", onBack) {
-        item { Hint("Everything Polso saved from WHOOP and Garmin, kept on this phone and encrypted. The coach gets a short summary with every question, " +
-            "and can look up more when it needs to: only the rows it asks for are sent to Claude.") }
-        item { GroupLabel("On this phone") }
+    SubPage(stringResource(R.string.privacy_on_phone), onBack) {
+        item { Hint(stringResource(R.string.data_hint)) }
+        item { GroupLabel(stringResource(R.string.data_on_phone)) }
         item {
             ListGroup {
                 val c = coverage
                 when {
-                    c == null -> ListRow("Reading your data…")
-                    c.all { it.rows == 0 } -> ListRow("Nothing yet", "Connect WHOOP and Garmin in Settings. The first sync brings everything since January 2025.")
+                    c == null -> ListRow(stringResource(R.string.data_reading))
+                    c.all { it.rows == 0 } -> ListRow(stringResource(R.string.common_nothing_yet), stringResource(R.string.data_nothing_sub))
                     else -> c.forEachIndexed { i, r ->
                         if (i > 0) RowDivider()
-                        ListRow(r.source + " " + r.what, if (r.rows == 0) "Nothing yet" else "${dataDay(r.first)} to ${dataDay(r.last)}", value = if (r.rows == 0) "" else "%,d".format(Locale.ENGLISH, r.rows))
+                        ListRow(r.source + " " + r.what, if (r.rows == 0) stringResource(R.string.common_nothing_yet) else stringResource(R.string.data_range, dataDay(r.first), dataDay(r.last)), value = if (r.rows == 0) "" else "%,d".format(Locale.getDefault(), r.rows))
                     }
                 }
             }
         }
-        item { GroupLabel("Run detail") }
+        item { GroupLabel(stringResource(R.string.data_run_detail)) }
         item {
             ListGroup {
-                ListRow("Km splits and heart rate along each run", when {
-                    runs == 0 -> "No runs from Garmin yet."
-                    else -> "Saved for $withDetail of $runs runs, with a point every second for $everySecond of them (the others have one every few seconds). " +
-                        "Polso downloads the rest while the app is open, newest first."
+                ListRow(stringResource(R.string.data_splits), when {
+                    runs == 0 -> stringResource(R.string.data_no_runs)
+                    else -> stringResource(R.string.data_detail_saved, withDetail, runs, everySecond)
                 } + (detailNote?.let { " $it" } ?: ""))
             }
         }
@@ -279,23 +275,23 @@ fun DataScreen(onBack: () -> Unit) {
 fun LookupsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val looked = remember { LookupLog.all(context) }
-    SubPage("What the coach looked up", onBack) {
-        item { Hint("When the summary is not enough, the coach looks things up in your data on this phone. Only the rows it asks for are sent to Claude.") }
+    SubPage(stringResource(R.string.privacy_looked_up), onBack) {
+        item { Hint(stringResource(R.string.lookups_hint)) }
         item {
             ListGroup {
-                if (looked.isEmpty()) ListRow("Nothing yet", "When the coach looks something up to answer you, it shows here: when, what for, and how many rows it got.")
+                if (looked.isEmpty()) ListRow(stringResource(R.string.common_nothing_yet), stringResource(R.string.lookups_empty))
                 looked.forEachIndexed { i, l ->
                     if (i > 0) RowDivider()
-                    ListRow(l.why, l.at + (if (l.ok) "" else " · did not work"), value = if (l.ok) count(l.rows, "row") else "")
+                    ListRow(l.why, l.at + (if (l.ok) "" else stringResource(R.string.lookups_failed)), value = if (l.ok) pluralStringResource(R.plurals.plural_rows, l.rows, l.rows) else "")
                 }
             }
         }
-        item { Hint("The last 50 lookups are kept. Only these words and counts are stored, never the rows themselves.") }
+        item { Hint(stringResource(R.string.lookups_kept)) }
     }
 }
 
 /** "2026-03-09" as "9 Mar 2026". */
-private fun dataDay(d: String?): String = runCatching { LocalDate.parse(d).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)) }.getOrDefault(d ?: "")
+private fun dataDay(d: String?): String = runCatching { LocalDate.parse(d).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())) }.getOrDefault(d ?: "")
 
 /* ---------------- What the AI sees ---------------- */
 
@@ -306,22 +302,21 @@ fun AiSeesScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit) {
     // The summary is built from the database: off the main thread.
     LaunchedEffect(days) {
         built = withContext(Dispatchers.IO) {
-            runCatching { Coach.chatInstructions(context, today) + "\n\n" + Coach.context(context, days, today) }.getOrElse { "Could not build the text: ${it.message}" }
+            runCatching { Coach.chatInstructions(context, today) + "\n\n" + Coach.context(context, days, today) }.getOrElse { context.getString(R.string.sees_error, it.message.orEmpty()) }
         }
     }
-    val text = built ?: "Building the summary…"
+    val text = built ?: stringResource(R.string.sees_building)
     var copied by remember { mutableStateOf(false) }
-    SubPage("What the AI sees", onBack) {
-        item { Hint("This is the text the coach gets with every question, word for word: its instructions, what each kind of data means, and a summary of your data. " +
-            "When that is not enough, it can ask this phone for more rows. Each lookup is listed in Settings › Privacy › What the coach looked up.") }
+    SubPage(stringResource(R.string.privacy_ai_sees), onBack) {
+        item { Hint(stringResource(R.string.sees_hint)) }
         item {
             ListGroup {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${text.length} characters · ${ClaudeSettings.brainTitle(context)}", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.sees_chars, "%,d".format(Locale.getDefault(), text.length), ClaudeSettings.brainTitle(context)), style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.weight(1f))
                     TextButton(onClick = {
-                        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("What the AI sees", text))
+                        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(context.getString(R.string.privacy_ai_sees), text))
                         copied = true
-                    }) { Text(if (copied) "Copied" else "Copy") }
+                    }) { Text(stringResource(if (copied) R.string.common_copied else R.string.common_copy)) }
                 }
                 SelectionContainer {
                     Text(text, style = MaterialTheme.typography.labelMedium, lineHeight = 18.sp, fontFamily = FontFamily.Monospace,
@@ -339,20 +334,20 @@ fun AiSeesScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit) {
 fun RequestsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val log = remember { ClaudeSettings.log(context) }
-    SubPage("Recent requests", onBack) {
-        item { Hint("Every time Polso asked the coach something, newest first. Only when, which AI and the cost are kept, never your data.") }
+    SubPage(stringResource(R.string.privacy_requests), onBack) {
+        item { Hint(stringResource(R.string.requests_hint)) }
         item {
             ListGroup {
-                if (log.isEmpty()) ListRow("Nothing sent yet", "Requests show up here after the coach writes a note or an answer.")
+                if (log.isEmpty()) ListRow(stringResource(R.string.requests_empty), stringResource(R.string.requests_empty_sub))
                 log.forEachIndexed { i, s ->
                     if (i > 0) RowDivider()
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(s.at, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                            Text("%,d characters sent".format(Locale.ENGLISH, s.chars), style = MaterialTheme.typography.labelMedium, color = Muted)
+                            Text(stringResource(R.string.requests_chars, "%,d".format(Locale.getDefault(), s.chars)), style = MaterialTheme.typography.labelMedium, color = Muted)
                         }
                         ModelPill(s.model)
-                        Text(when { s.model == OLD_NANO -> "free"; s.usd > 0 -> "$" + "%.3f".format(Locale.ENGLISH, s.usd); else -> "failed" },
+                        Text(when { s.model == OLD_NANO -> stringResource(R.string.requests_free); s.usd > 0 -> "$" + "%.3f".format(Locale.getDefault(), s.usd); else -> stringResource(R.string.requests_failed) },
                             style = MaterialTheme.typography.bodySmall, color = if (s.usd <= 0 && s.model != OLD_NANO) BadColor else Muted,
                             textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(64.dp))
                     }

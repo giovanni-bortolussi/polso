@@ -63,8 +63,8 @@ object CoachAnswers {
 
     private fun channel(c: Context) {
         c.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CH, "Coach answers", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "When the coach finishes an answer while you're in another app"
+            NotificationChannel(CH, c.getString(R.string.notif_answers), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = c.getString(R.string.channel_answers_desc)
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             })
     }
@@ -81,7 +81,7 @@ object CoachAnswers {
         val first = m.text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
         val n = NotificationCompat.Builder(c, CH)
             .setSmallIcon(R.drawable.ic_stat_sparkle)
-            .setContentTitle("Your coach answered")
+            .setContentTitle(c.getString(R.string.answer_done))
             .setContentText(first)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -100,7 +100,7 @@ object CoachAnswers {
         channel(c)
         val n = NotificationCompat.Builder(c, CH)
             .setSmallIcon(R.drawable.ic_stat_sparkle)
-            .setContentTitle("Your coach is answering…")
+            .setContentTitle(c.getString(R.string.answer_working))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true).setSilent(true)
             .build()

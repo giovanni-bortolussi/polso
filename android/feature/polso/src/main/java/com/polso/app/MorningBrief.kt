@@ -1,5 +1,7 @@
 package com.polso.app
 
+import androidx.compose.ui.res.stringResource
+
 import com.polso.ui.*
 import com.polso.feature.polso.R
 
@@ -174,7 +176,7 @@ object MorningBrief {
                 val fails = p(c).getInt("fails", 0) + 1
                 p(c).edit { putInt("fails", fails) }
                 if (fails >= 3 || !now.plusMinutes(15).isBefore(END)) {
-                    tapToGet(c, "Today's note couldn't be written", "${error ?: ""} Tap to try again.".trim())
+                    tapToGet(c, c.getString(R.string.morning_failed_title), c.getString(R.string.morning_failed_text, error ?: "").trim())
                     setDone(c, today)
                 }
             }
@@ -189,21 +191,21 @@ object MorningBrief {
         // The note may have planned the coming days, or proposed a change: say that too.
         val newPlans = PlanStore.all(c).filter { it.source == PlanSource.COACH && it.id !in plansBefore && it.status == PlanStatus.PLANNED }.sortedBy { it.date }
         val newProposal = PlanStore.proposals(c).any { it.id !in proposalsBefore && it.status == "pending" }
-        if (newProposal) notifyPlan(c, "Your coach suggests a change to your plan", "Open Coach to keep yours or use the new one.")
-        else if (newPlans.isNotEmpty()) notifyPlan(c, "Your coach planned the coming days",
-            newPlans.joinToString("\n") { "${it.date.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH))}: ${it.title}" + (it.km?.let { k -> " · ${kmText(k)}" } ?: "") })
+        if (newProposal) notifyPlan(c, c.getString(R.string.morning_plan_change), c.getString(R.string.morning_plan_change_text))
+        else if (newPlans.isNotEmpty()) notifyPlan(c, c.getString(R.string.morning_planned),
+            newPlans.joinToString("\n") { "${it.date.format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault()))}: ${it.title}" + (it.km?.let { k -> " · ${kmText(k)}" } ?: "") })
     }
 
     /* ---------------- notifications ---------------- */
 
     private fun channels(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH_NOTE, "Morning note", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "When the coach has written today's note"
+        nm.createNotificationChannel(NotificationChannel(CH_NOTE, c.getString(R.string.channel_note), NotificationManager.IMPORTANCE_HIGH).apply {
+            description = c.getString(R.string.channel_note_desc)
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         })
-        nm.createNotificationChannel(NotificationChannel(CH_PLAN, "Plan changes", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "When the coach plans your coming days or suggests a change"
+        nm.createNotificationChannel(NotificationChannel(CH_PLAN, c.getString(R.string.channel_plan), NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = c.getString(R.string.channel_plan_desc)
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         })
     }
@@ -234,7 +236,7 @@ object MorningBrief {
     }
 
     private fun notifyNote(c: Context, n: CoachNote) =
-        post(c, ID_NOTE, CH_NOTE, "Your coach note is ready", listOf(n.title, n.today).filter { it.isNotBlank() }.joinToString("\n"), openCoach(c, ID_NOTE, false))
+        post(c, ID_NOTE, CH_NOTE, c.getString(R.string.morning_ready), listOf(n.title, n.today).filter { it.isNotBlank() }.joinToString("\n"), openCoach(c, ID_NOTE, false))
 
     private fun tapToGet(c: Context, title: String, text: String) = post(c, ID_NOTE, CH_NOTE, title, text, openCoach(c, ID_NOTE, true))
 
@@ -286,15 +288,14 @@ fun MorningInvite() {
     // Nothing to offer without WHOOP: it is WHOOP that says when last night's sleep is in.
     if (closed || !MorningBrief.on(context) || a.notifications || !Whoop.signedIn(context)) return
     Box14 {
-        Text("Get your note when you wake up", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.morning_invite_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Text("Between 7 and 10, as soon as WHOOP has last night's sleep, the coach can write today's note and let you know. " +
-            "Android will ask you to allow notifications from Polso.",
+        Text(stringResource(R.string.morning_invite_text),
             style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp, color = Muted)
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = ask) { Text("Turn it on") }
-            TextButton(onClick = { MorningBrief.closeInvite(context); closed = true }) { Text("Not now") }
+            Button(onClick = ask) { Text(stringResource(R.string.morning_turn_on)) }
+            TextButton(onClick = { MorningBrief.closeInvite(context); closed = true }) { Text(stringResource(R.string.morning_not_now)) }
         }
     }
 }
@@ -309,12 +310,12 @@ fun MorningSettings() {
     val ask = rememberMorningAsk { recheck(); on = MorningBrief.on(context); tell = MorningBrief.notifyOn(context) && MorningBrief.canNotify(context) }
     val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> tell = ok; MorningBrief.setNotifyOn(context, ok) }
     ListGroup {
-        ToggleRow("Write it by itself", "Between 7 and 10, once last night's sleep is in", on) { v ->
+        ToggleRow(stringResource(R.string.morning_by_itself), stringResource(R.string.morning_by_itself_sub), on) { v ->
             on = v; MorningBrief.setOn(context, v)
         }
         if (on) {
             RowDivider()
-            ToggleRow("Notify me", "When the note is ready, and when the coach plans your coming days", tell) { v ->
+            ToggleRow(stringResource(R.string.morning_notify), stringResource(R.string.morning_notify_sub), tell) { v ->
                 tell = v; MorningBrief.setNotifyOn(context, v)
                 if (v && !MorningBrief.canNotify(context)) notif.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
@@ -332,8 +333,8 @@ fun MorningToggle() {
     val coachOn = ClaudeSettings.coachOn(context)
     var on by remember { mutableStateOf(MorningBrief.on(context)) }
     val ask = rememberMorningAsk { on = MorningBrief.on(context) }
-    val sub = if (coachOn) "A short note from the coach when your night's sleep arrives from WHOOP." else "Needs the coach. Turn it on above."
-    ListRow("Morning note", sub, onClick = if (coachOn) ({ if (on) { on = false; MorningBrief.setOn(context, false) } else { on = true; ask() } }) else null) {
+    val sub = stringResource(if (coachOn) R.string.morning_toggle_sub else R.string.morning_needs_coach)
+    ListRow(stringResource(R.string.channel_note), sub, onClick = if (coachOn) ({ if (on) { on = false; MorningBrief.setOn(context, false) } else { on = true; ask() } }) else null) {
         androidx.compose.material3.Switch(
             checked = on && coachOn, enabled = coachOn,
             onCheckedChange = { v -> if (v) { on = true; ask() } else { on = false; MorningBrief.setOn(context, false) } },
@@ -347,9 +348,9 @@ fun MorningToggle() {
 
 /** "On", "Off" or "Some": the Notifications row on Settings. */
 fun notificationsValue(c: Context): String {
-    if (!MorningBrief.canNotify(c)) return "Off"
+    if (!MorningBrief.canNotify(c)) return c.getString(R.string.common_off)
     val on = listOf(MorningBrief.noteNotifyOn(c), MorningBrief.planNotifyOn(c), MorningBrief.answerNotifyOn(c)).count { it }
-    return when (on) { 3 -> "On"; 0 -> "Off"; else -> "Some" }
+    return c.getString(when (on) { 3 -> R.string.common_on; 0 -> R.string.common_off; else -> R.string.common_some })
 }
 
 /** Settings › Notifications: a switch for each kind, and what to do when Android blocks them all. */
@@ -365,13 +366,13 @@ fun NotificationsScreen(onBack: () -> Unit) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> allowed = ok }
     fun askOnce() { if (!MorningBrief.canNotify(context)) ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
     val morningOn = MorningBrief.on(context) && ClaudeSettings.coachOn(context)
-    SubPage("Notifications", onBack) {
-        item { Hint("Polso only notifies you about the coach: its morning note, your plan and its answers. Nothing else.") }
+    SubPage(stringResource(R.string.settings_notifications), onBack) {
+        item { Hint(stringResource(R.string.notif_hint)) }
         if (!allowed) item {
             ListGroup {
-                ListRow("Android has blocked Polso's notifications", "Turn them on for Polso in Android's settings, then come back.")
+                ListRow(stringResource(R.string.notif_blocked), stringResource(R.string.notif_blocked_sub))
                 RowDivider()
-                ListRow("Open Android settings", onClick = {
+                ListRow(stringResource(R.string.notif_open_settings), onClick = {
                     runCatching {
                         context.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -381,20 +382,20 @@ fun NotificationsScreen(onBack: () -> Unit) {
         }
         item {
             ListGroup {
-                ToggleRow("Morning note ready", "When the coach has written today's note, or couldn't write it.", note && allowed) { v ->
+                ToggleRow(stringResource(R.string.notif_note_ready), stringResource(R.string.notif_note_ready_sub), note && allowed) { v ->
                     note = v; MorningBrief.setNoteNotifyOn(context, v); if (v) askOnce()
                 }
                 RowDivider()
-                ToggleRow("Plan changes", "When the coach plans or wants to change your coming days.", plan && allowed) { v ->
+                ToggleRow(stringResource(R.string.channel_plan), stringResource(R.string.notif_plan_sub), plan && allowed) { v ->
                     plan = v; MorningBrief.setPlanNotifyOn(context, v); if (v) askOnce()
                 }
                 RowDivider()
-                ToggleRow("Coach answers", "When the coach finishes an answer while you're in another app.", answer && allowed) { v ->
+                ToggleRow(stringResource(R.string.notif_answers), stringResource(R.string.notif_answers_sub), answer && allowed) { v ->
                     answer = v; MorningBrief.setAnswerNotifyOn(context, v); if (v) askOnce()
                 }
             }
         }
-        if (!morningOn) item { Hint("The morning note is off, so the coach writes no note or plan by itself. Turn it on in Settings.") }
+        if (!morningOn) item { Hint(stringResource(R.string.notif_morning_off)) }
     }
 }
 
@@ -403,13 +404,13 @@ fun NotificationsScreen(onBack: () -> Unit) {
 fun MorningScreen(onBack: () -> Unit, onCoach: () -> Unit) {
     val context = LocalContext.current
     val coachOn = ClaudeSettings.coachOn(context)
-    SubPage("Morning note", onBack) {
+    SubPage(stringResource(R.string.channel_note), onBack) {
         if (!coachOn) {
-            item { Hint("The coach writes the morning note, and the coach is off.") }
-            item { ListGroup { ListRow("Turn on the coach", onClick = onCoach) } }
+            item { Hint(stringResource(R.string.morning_coach_off)) }
+            item { ListGroup { ListRow(stringResource(R.string.morning_turn_on_coach), onClick = onCoach) } }
         } else {
             item { MorningSettings() }
-            item { Hint("At 10 the coach writes it anyway and says last night's sleep is missing.") }
+            item { Hint(stringResource(R.string.morning_at_ten)) }
         }
     }
 }

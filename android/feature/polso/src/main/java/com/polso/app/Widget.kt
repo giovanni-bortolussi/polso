@@ -99,7 +99,7 @@ object WidgetData {
             chip(Series.SLEEP, night, days, nights, "sleep") { v -> v.roundToInt().let { "${it / 60}h${"%02d".format(it % 60)}" } },
             chip(Series.HRV, night, days, nights, "hrv") { v -> "${v.roundToInt()}" },
             chip(Series.RESTING_HR, night, days, nights, "heart") { v -> "${v.roundToInt()}" },
-            chip(Series.BREATHING, night, days, nights, "breath") { v -> "%.1f".format(Locale.ENGLISH, v) },
+            chip(Series.BREATHING, night, days, nights, "breath") { v -> "%.1f".format(Locale.getDefault(), v) },
         )
         return WidgetSnapshot(
             week.map { byDate[it]?.recovery }, week.map { it.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, Locale.ENGLISH) }, chips,
@@ -286,7 +286,7 @@ class PolsoWidget : GlanceAppWidget() {
             Spacer(GlanceModifier.width(10.dp))
             Bars(s, GlanceModifier.width(70.dp), maxBar = if (tall) 34f else 22f, initials = false)
             Spacer(GlanceModifier.width(14.dp))
-            if (s == null) Text("Open Polso once", maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+            if (s == null) Text(androidx.glance.LocalContext.current.getString(R.string.widget_open_once), maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Medium))
             else Column(GlanceModifier.defaultWeight()) {
                 chips.chunked(cols).forEachIndexed { i, line ->
                     if (i > 0) Spacer(GlanceModifier.height(4.dp))
@@ -311,7 +311,7 @@ class PolsoWidget : GlanceAppWidget() {
             Spacer(GlanceModifier.defaultWeight())
             Bars(s, GlanceModifier.fillMaxWidth(), maxBar = barMax, initials = true)
             Spacer(GlanceModifier.height(8.dp))
-            if (s == null) Text("Open Polso once", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+            if (s == null) Text(androidx.glance.LocalContext.current.getString(R.string.widget_open_once), maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Medium))
             else Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 s.chips.filter { it.kind == "sleep" || it.kind == "hrv" }.forEach { Mini(it, GlanceModifier.defaultWeight()) }
             }
@@ -366,7 +366,7 @@ class PolsoWidget : GlanceAppWidget() {
             }
             Spacer(GlanceModifier.width(gapW.dp))
             Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
-                if (s == null) Text("Open Polso once", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                if (s == null) Text(androidx.glance.LocalContext.current.getString(R.string.widget_open_once), maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Medium))
                 shown.chunked(cols).forEachIndexed { i, line ->
                     if (i > 0) Spacer(GlanceModifier.height(6.dp))
                     Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
@@ -388,7 +388,7 @@ class PolsoWidget : GlanceAppWidget() {
     private fun Tile(ch: WidgetChip, valueSp: Float, spark: Boolean, modifier: GlanceModifier) {
         val c = GlanceTheme.colors
         val ink = toneInk(ch.tone, c.onSecondaryContainer)
-        val name = when (ch.kind) { "heart" -> "RHR"; "breath" -> if (spark) "Breath" else "Breathing"; "hrv" -> "HRV"; else -> "Sleep" }
+        val name = androidx.glance.LocalContext.current.getString(when (ch.kind) { "heart" -> R.string.widget_rhr; "breath" -> if (spark) R.string.widget_breath else R.string.widget_breathing; "hrv" -> R.string.widget_hrv; else -> R.string.widget_sleep })
         val line = if (spark) sparkline(ch.week, ch.low, ch.high) else null
         Box(modifier.background(when (ch.tone) { "good" -> WChipGood; "bad" -> WChipBad; else -> c.secondaryContainer })
             .cornerRadius(14.dp).padding(start = 10.dp, end = 8.dp, top = 3.dp, bottom = 3.dp), contentAlignment = Alignment.CenterStart) {

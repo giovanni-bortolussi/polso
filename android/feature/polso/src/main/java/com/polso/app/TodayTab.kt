@@ -43,7 +43,7 @@ val SunIcon = lineIcon("Sun", "M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8z",
     "M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5")
 val RefreshIcon = lineIcon("Refresh", "M20 12a8 8 0 1 1-2.3-5.6", "M20 4v5h-5", width = 2f)
 
-private val todayLong = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
+private val todayLong = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())
 
 /**
  * Today's brief, apart from the chat: chatting never changes it, and "New chat" in Coach doesn't either.
@@ -61,7 +61,7 @@ fun TodayTab(
     val noteBusy by CoachJobs.noteBusy.collectAsState()
     val noteError by CoachJobs.noteError.collectAsState()
     val day = remember(version, today) { CoachStore.day(context, today) }
-    val chips = remember(days, today) { bodyChips(days, today) }
+    val chips = remember(days, today) { bodyChips(context, days, today) }
     val plans = remember(version, today) { PlanStore.on(context, today).filter { it.status != PlanStatus.SKIPPED } }
     val noSources = remember(version, days) { days.isEmpty() && !Whoop.signedIn(context) && !Garmin.hasKey(context) }
     // Read again each time Today is back on top (after Settings › Agenda). Null while the agenda is off.
@@ -78,24 +78,24 @@ fun TodayTab(
     LaunchedEffect(version) { runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { WidgetData.refresh(context, days, today) } } }
 
     Column(Modifier.fillMaxSize()) {
-        TabHeader("Today", today.format(todayLong)) { AvatarButton(onSettings) }
+        TabHeader(stringResource(R.string.tab_today), today.format(todayLong)) { AvatarButton(onSettings) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (agendaFirst) agendaItem()
             if (noSources) item(key = "sources") {
-                InfoCard("Connect your watches", "Polso reads your nights from WHOOP and your runs from Garmin. Connect them in Settings and the coach can see your history.", "Open Settings", onSettings)
+                InfoCard(stringResource(R.string.today_connect), stringResource(R.string.today_connect_text), stringResource(R.string.today_open_settings), onSettings)
             }
             item(key = "brief") {
                 val n = day.note
                 when {
-                    !claudeOn -> InfoCard("Turn on your coach", "Add your own Claude key in Coach AI settings. The coach writes a brief each morning, answers your questions and draws charts.", "Open Coach AI", onClaude)
+                    !claudeOn -> InfoCard(stringResource(R.string.today_turn_on), stringResource(R.string.today_turn_on_text), stringResource(R.string.today_open_coach_ai), onClaude)
                     n == null -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(CardColor).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (ClaudeSettings.noCredit(context)) NoCreditBanner()
                         ClaudePill()
-                        Text(if (noteBusy) "Reading your nights and runs…" else "No brief yet today", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(if (noteBusy) R.string.today_reading else R.string.today_no_brief), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                         if (chips.isNotEmpty()) BodyChips(chips)
                         if (noteBusy) androidx.compose.material3.LoadingIndicator(Modifier.size(32.dp))
-                        else PolsoButton("Write today's brief", { CoachJobs.note(context, days, today) })
+                        else PolsoButton(stringResource(R.string.today_write), { CoachJobs.note(context, days, today) })
                         noteError?.let { Text(it, color = WarnText, style = MaterialTheme.typography.bodySmall) }
                     }
                     else -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(stateBrush(n.state)).padding(20.dp),
@@ -128,12 +128,12 @@ fun TodayTab(
                                 border = BorderStroke(1.dp, cs.outline), colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = cs.onSurface)) {
                                 if (noteBusy) androidx.compose.material3.LoadingIndicator(Modifier.size(18.dp))
                                 else Icon(RefreshIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text(if (noteBusy) "  Writing…" else "  Regenerate", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text("  " + stringResource(if (noteBusy) R.string.today_writing else R.string.today_regenerate), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             }
                             androidx.compose.material3.Button(onClick = onAsk, modifier = Modifier.heightIn(min = 44.dp), shapes = androidx.compose.material3.ButtonDefaults.shapes(),
                                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = cs.primary, contentColor = cs.onPrimary)) {
                                 Icon(ChatIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text("  Ask about it", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text("  " + stringResource(R.string.today_ask), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                         noteError?.let { Text(it, color = WarnText, style = MaterialTheme.typography.bodySmall) }
@@ -141,7 +141,7 @@ fun TodayTab(
                 }
             }
             if (claudeOn && day.note != null) item(key = "footnote") {
-                Text("Written from your WHOOP and Garmin data. Chatting with the coach never changes it. Only Regenerate does.",
+                Text(stringResource(R.string.today_footnote),
                     fontSize = 12.sp, lineHeight = 18.sp, color = Muted, modifier = Modifier.padding(horizontal = 8.dp))
             }
             if (!agendaFirst) agendaItem()

@@ -1,5 +1,9 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
+import androidx.compose.ui.res.stringResource
+
 import com.polso.ui.*
 
 import androidx.core.content.edit
@@ -89,29 +93,34 @@ private sealed class ChatRow {
     data class Message(val date: LocalDate, val index: Int, val msg: ChatMsg) : ChatRow()
 }
 
+@androidx.compose.runtime.Composable
 private fun dayLine(d: LocalDate, today: LocalDate) = when (d) {
-    today -> "Today"
-    today.minusDays(1) -> "Yesterday"
+    today -> stringResource(R.string.day_today)
+    today.minusDays(1) -> stringResource(R.string.day_yesterday)
     else -> d.format(longDay)
 }
 
-private val longDay = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
+private val longDay = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())
 private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
 
 /** Last night against your normal, in words: "HRV up" (green), "Sleep normal" (grey), "Resting HR up" (red). */
-fun bodyChips(days: List<Day>, today: LocalDate): List<Pair<String, Tone>> {
+fun bodyChips(c: Context, days: List<Day>, today: LocalDate): List<Pair<String, Tone>> {
     val night = days.lastOrNull { it.date == today && (it.hrv != null || it.sleepMin != null) } ?: days.lastOrNull { it.hrv != null || it.sleepMin != null } ?: return emptyList()
-    fun one(s: Series, name: String, upWord: String, downWord: String): Pair<String, Tone>? {
+    fun one(s: Series, up: Int, down: Int, normal: Int): Pair<String, Tone>? {
         val v = s.of(night) ?: return null
         return when (spot(s, v, s.normal(days, night.date))) {
-            Spot.BETTER -> "$name ${if (s.lowerIsBetter) downWord else upWord}" to Tone.GOOD
-            Spot.WORSE -> "$name ${if (s.lowerIsBetter) upWord else downWord}" to Tone.BAD
-            Spot.LOOK -> "$name ${if (s.lowerIsBetter) downWord else upWord}" to Tone.FLAT
-            Spot.NORMAL -> "$name normal" to Tone.FLAT
+            Spot.BETTER -> c.getString(if (s.lowerIsBetter) down else up) to Tone.GOOD
+            Spot.WORSE -> c.getString(if (s.lowerIsBetter) up else down) to Tone.BAD
+            Spot.LOOK -> c.getString(if (s.lowerIsBetter) down else up) to Tone.FLAT
+            Spot.NORMAL -> c.getString(normal) to Tone.FLAT
             Spot.UNKNOWN -> null
         }
     }
-    return listOfNotNull(one(Series.HRV, "HRV", "up", "down"), one(Series.RESTING_HR, "Resting HR", "up", "down"), one(Series.SLEEP, "Sleep", "long", "short"))
+    return listOfNotNull(
+        one(Series.HRV, R.string.chip_hrv_up, R.string.chip_hrv_down, R.string.chip_hrv_normal),
+        one(Series.RESTING_HR, R.string.chip_rhr_up, R.string.chip_rhr_down, R.string.chip_rhr_normal),
+        one(Series.SLEEP, R.string.chip_sleep_long, R.string.chip_sleep_short, R.string.chip_sleep_normal),
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -216,32 +225,32 @@ fun CoachTab(
     fun send() { if (CoachJobs.send(context, days, today, field.text.toString())) { follow.value = true; field.clearText(); closeKeyboard() } }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        TabHeader("Coach", today.format(longDay)) {
-            RoundIconButton(NewChatIcon, "New chat: start the chat again (the brief stays)", { closeKeyboard(); NewChat.start(context) },
-                enabled = !sending, tooltip = "New chat")
+        TabHeader(stringResource(R.string.tab_coach), today.format(longDay)) {
+            RoundIconButton(NewChatIcon, stringResource(R.string.coach_new_chat_cd), { closeKeyboard(); NewChat.start(context) },
+                enabled = !sending, tooltip = stringResource(R.string.coach_new_chat))
             AvatarButton { closeKeyboard(); onSettings() }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (noSources) item(key = "sources") {
-                InfoCard("Connect your watches", "Polso reads your nights from WHOOP and your runs from Garmin. Connect them in Settings and the coach can see everything since January 2025.", "Open Settings", onSettings)
+                InfoCard(stringResource(R.string.today_connect), stringResource(R.string.coach_connect_text), stringResource(R.string.today_open_settings), onSettings)
             }
             if (cleared != null) item(key = "cleared") {
-                Text("Chat cleared at ${cleared.format(hhmm)}", fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 6.dp))
+                Text(stringResource(R.string.coach_cleared, cleared.format(hhmm)), fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 6.dp))
             }
             item(key = "brief") {
                 // The brief itself lives in the Today tab. Here, one line says the coach has read it, and opens it.
-                if (!claudeOn) InfoCard("Turn on your coach", "Add your own Claude key in Coach AI settings. The coach writes a brief each morning, answers your questions and draws charts.", "Open Coach AI", onClaude)
+                if (!claudeOn) InfoCard(stringResource(R.string.today_turn_on), stringResource(R.string.today_turn_on_text), stringResource(R.string.today_open_coach_ai), onClaude)
                 else {
                     val n = day.note
                     val text = when {
-                        n != null -> "Coach has read today's brief · open it"
-                        noteBusy -> "Writing today's brief…"
-                        else -> "No brief yet today · open Today"
+                        n != null -> stringResource(R.string.coach_brief_read)
+                        noteBusy -> stringResource(R.string.coach_brief_writing)
+                        else -> stringResource(R.string.coach_brief_none)
                     }
                     Row(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(ClaudeOrange.copy(alpha = if (isDark()) 0.22f else 0.12f))
-                        .clickable(onClickLabel = "Open Today") { closeKeyboard(); onToday() }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        .clickable(onClickLabel = stringResource(R.string.coach_open_today)) { closeKeyboard(); onToday() }.padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.size(8.dp).clip(CircleShape).background(ClaudeOrange))
                         Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
@@ -261,7 +270,7 @@ fun CoachTab(
             if (sending) item(key = "typing") { Box(Modifier.fillMaxWidth()) { Typing() } }
             sendError?.let { item(key = "err") { Text(it, color = WarnText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth()) } }
             if (thread.lastOrNull()?.let { it.date == today && it.msg.fromMe } == true && !sending && claudeOn) item(key = "retry") {
-                Box(Modifier.fillMaxWidth()) { PolsoOutlinedButton("No answer yet. Ask again", { CoachJobs.retry(context, days, today) }, cs.outlineVariant) }
+                Box(Modifier.fillMaxWidth()) { PolsoOutlinedButton(stringResource(R.string.coach_ask_again), { CoachJobs.retry(context, days, today) }, cs.outlineVariant) }
             }
         }
         // Back to the latest message: shown only when the chat is scrolled up away from it.
@@ -270,7 +279,7 @@ fun CoachTab(
             enter = androidx.compose.animation.scaleIn(), exit = androidx.compose.animation.scaleOut()) {
             androidx.compose.material3.SmallFloatingActionButton(onClick = { scope.launch { list.toBottom(animated = true) } },
                 containerColor = cs.secondaryContainer, contentColor = cs.onSecondaryContainer) {
-                Icon(ArrowDownIcon, contentDescription = "Jump to the latest message", modifier = Modifier.size(20.dp))
+                Icon(ArrowDownIcon, contentDescription = stringResource(R.string.coach_jump_latest), modifier = Modifier.size(20.dp))
             }
         }
         }
@@ -356,13 +365,13 @@ private fun ChatBubble(m: ChatMsg, state: String?, onFact: (Boolean) -> Unit) {
             .padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(m.text, fontSize = 14.sp, lineHeight = 21.sp, color = cs.onSurface)
             m.charts.forEach { chart -> Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(cs.surfaceContainer).padding(12.dp)) { ChartView(chart) } }
-            if (m.looked.isNotEmpty()) Text("Looked at: " + m.looked.joinToString(" · "), fontSize = 12.sp, lineHeight = 16.sp, color = Muted)
+            if (m.looked.isNotEmpty()) Text(stringResource(R.string.coach_looked_at, m.looked.joinToString(" · ")), fontSize = 12.sp, lineHeight = 16.sp, color = Muted)
             m.suggest?.let { fact -> RememberCard(fact, onFact) }
             m.noted?.let {
                 Row(Modifier.clip(RoundedCornerShape(14.dp)).background(cs.tertiaryContainer).padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(CheckIcon, contentDescription = null, tint = cs.onTertiaryContainer, modifier = Modifier.size(14.dp))
-                    Text("Saved to memory", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = cs.onTertiaryContainer)
+                    Text(stringResource(R.string.coach_saved_memory), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = cs.onTertiaryContainer)
                 }
             }
             m.proposal?.let { ProposalCard(it) }
@@ -379,17 +388,17 @@ private fun RememberCard(fact: String, onFact: (Boolean) -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(cs.surfaceContainer).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(BookmarkIcon, contentDescription = null, tint = you, modifier = Modifier.size(14.dp))
-            Text("Remember this?", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = you)
+            Text(stringResource(R.string.coach_remember_q), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = you)
         }
         Text("“$fact.”".replace("..", "."), fontSize = 13.sp, lineHeight = 18.sp, color = cs.onSurface)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             androidx.compose.material3.OutlinedButton(onClick = { onFact(false) }, modifier = Modifier.heightIn(min = 40.dp), shapes = androidx.compose.material3.ButtonDefaults.shapes(),
                 border = BorderStroke(1.dp, cs.outline), colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = cs.onSurface)) {
-                Text("Not now", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.morning_not_now), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             androidx.compose.material3.Button(onClick = { onFact(true) }, modifier = Modifier.heightIn(min = 40.dp), shapes = androidx.compose.material3.ButtonDefaults.shapes(),
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = you, contentColor = if (isDark()) Color(0xFF1A1452) else Color.White)) {
-                Text("Remember", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.coach_remember), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -420,7 +429,7 @@ private fun AskBar(field: androidx.compose.foundation.text.input.TextFieldState,
         color = if (isDark()) cs.surfaceContainerHighest else cs.surfaceContainerLowest, shadowElevation = 3.dp) {
         Row(Modifier.heightIn(min = 56.dp).padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (field.text.isEmpty()) Text("Ask your coach", fontSize = 15.sp, color = Muted)
+                if (field.text.isEmpty()) Text(stringResource(R.string.coach_ask_hint), fontSize = 15.sp, color = Muted)
                 androidx.compose.foundation.text.BasicTextField(
                     state = field, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
                         imeAction = androidx.compose.ui.text.input.ImeAction.Send),
@@ -435,7 +444,7 @@ private fun AskBar(field: androidx.compose.foundation.text.input.TextFieldState,
                 onClick = onSend, enabled = canSend, modifier = Modifier.size(44.dp), shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
                 colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = ClaudeOrange, contentColor = Color.White,
                     disabledContainerColor = ClaudeOrange.copy(alpha = 0.35f), disabledContentColor = Color.White),
-            ) { Icon(SendUpIcon, contentDescription = "Send", modifier = Modifier.size(20.dp)) }
+            ) { Icon(SendUpIcon, contentDescription = stringResource(R.string.coach_send), modifier = Modifier.size(20.dp)) }
         }
     }
 }

@@ -1,5 +1,11 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
+import androidx.compose.ui.res.pluralStringResource
+
+import androidx.compose.ui.res.stringResource
+
 import com.polso.ui.*
 
 import androidx.compose.foundation.text.input.clearText
@@ -130,7 +136,8 @@ fun stateBrush(state: String?): androidx.compose.ui.graphics.Brush {
     return androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(a), Color(b)))
 }
 
-private fun stateWord(state: String) = when (state) { "fresh" -> "Rested"; "tired" -> "Tired"; else -> "Steady" }
+@Composable
+private fun stateWord(state: String) = stringResource(when (state) { "fresh" -> R.string.state_rested; "tired" -> R.string.state_tired; else -> R.string.state_steady })
 
 /** The sky behind the Coach title follows the time of day, like Tide Guide. It reaches up behind the clock. */
 @Composable
@@ -195,10 +202,10 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
     fun getNote() = CoachJobs.note(context, days, today)
     fun send() {
         // On a day ahead, the question goes to today's chat about that day.
-        val text = if (shown.isAfter(today) && input.isNotBlank()) "About ${dayFull(shown)}: $input" else input
+        val text = if (shown.isAfter(today) && input.isNotBlank()) context.getString(R.string.coach_about_day, dayFull(shown), input) else input
         if (CoachJobs.send(context, days, today, text)) { inputField.clearText(); if (shown != today) go(today) }
     }
-    fun planDay(d: LocalDate) { if (CoachJobs.send(context, days, today, "Plan ${dayFull(d)} for me.")) go(today) }
+    fun planDay(d: LocalDate) { if (CoachJobs.send(context, days, today, context.getString(R.string.coach_plan_day, dayFull(d)))) go(today) }
     /** The last message is yours and no answer is on its way: offer to ask again. */
     val unanswered = day.chat.lastOrNull()?.fromMe == true && !sending
 
@@ -217,7 +224,7 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
     // On a tablet or an open foldable the sky fills the screen, and the day sits in a column in the middle.
     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to sky, 0.42f to bg, 1f to bg)), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.widthIn(max = MaxContentWidth).fillMaxSize().statusBarsPadding()) {
-        val title = when { shown == today -> "Coach"; shown.isBefore(today) -> "Diary"; else -> "Plan" }
+        val title = stringResource(when { shown == today -> R.string.tab_coach; shown.isBefore(today) -> R.string.title_diary; else -> R.string.title_plan })
         // No model name up here: it sits in small grey under each note and answer, and in Settings > Coach AI.
         BigTitle(title, shown.format(dayLong), onSettings, overColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f))
         WeekStrip(shown, today, first, last, ::hasChat, { d -> plans.any { it.date == d } }, pending, ::go)
@@ -242,12 +249,12 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
             // Nothing connected yet: say where the data comes from, before anything else.
             if (noSources) item(key = "sources") {
                 Box14 {
-                    Text("Connect your watches", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.today_connect), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
-                    Text("Polso reads your nights from WHOOP and your runs from Garmin. Connect them in Settings and the coach can see everything since January 2025.",
+                    Text(stringResource(R.string.coach_connect_text),
                         style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp, color = Muted)
                     Spacer(Modifier.height(14.dp))
-                    Button(onClick = onSources) { Text("Open Settings") }
+                    Button(onClick = onSources) { Text(stringResource(R.string.today_open_settings)) }
                 }
             }
             // Today's own plan, at the top.
@@ -257,23 +264,22 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
             item(key = "note") {
                 when {
                     !claudeOn -> Box14 {
-                        Text("Turn on your coach", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.today_turn_on), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(6.dp))
-                        Text("Add your own Claude key in Coach AI settings. " +
-                            "The coach writes a note for today, answers your questions and draws charts, from your data and your goal.", style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp, color = Muted)
+                        Text(stringResource(R.string.coach_turn_on_text), style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp, color = Muted)
                         Spacer(Modifier.height(14.dp))
-                        Button(onClick = onClaude) { Text("Open Coach AI") }
+                        Button(onClick = onClaude) { Text(stringResource(R.string.today_open_coach_ai)) }
                     }
                     day.note == null -> Box14 {
                         if (ClaudeSettings.noCredit(context)) NoCreditBanner()
-                        Text("No note yet today", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.coach_no_note), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(6.dp))
-                        Text("The coach reads your last nights, your runs and your goal, then tells you what to do today and this week.",
+                        Text(stringResource(R.string.coach_no_note_text),
                             style = MaterialTheme.typography.bodyLarge, lineHeight = 22.sp, color = Muted)
                         Spacer(Modifier.height(14.dp))
                         if (noteBusy) Row(verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.material3.LoadingIndicator(Modifier.size(28.dp)); Text("  Reading your data…")
-                        } else Button(onClick = ::getNote) { Text("Get today's note") }
+                            androidx.compose.material3.LoadingIndicator(Modifier.size(28.dp)); Text("  " + stringResource(R.string.coach_reading_data))
+                        } else Button(onClick = ::getNote) { Text(stringResource(R.string.coach_get_note)) }
                         noteError?.let { Text(it, color = WarnText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
                     }
                     else -> NoteCard(day.note, busy = noteBusy, error = noteError, onAgain = ::getNote, today = today)
@@ -282,10 +288,10 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
             // Offer the morning note under today's note, until it's set up or closed.
             if (claudeOn) item(key = "morning") { MorningInvite() }
             items(day.chat.size) { i -> Bubble(day.chat[i], days, today, day.note?.state ?: "steady", onFact = { ok -> CoachJobs.fact(context, today, i, ok) }) }
-            if (sending) item { Column { TypingBubble(day.note?.state ?: "steady"); Text("Reading your data…", style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.padding(start = 4.dp, top = 6.dp)) } }
+            if (sending) item { Column { TypingBubble(day.note?.state ?: "steady"); Text(stringResource(R.string.coach_reading_data), style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.padding(start = 4.dp, top = 6.dp)) } }
             sendError?.let { item { Text(it, color = WarnText, style = MaterialTheme.typography.bodySmall) } }
             if (unanswered && claudeOn) item {
-                OutlinedButton(onClick = { CoachJobs.retry(context, days, today) }) { Text("No answer yet. Ask again") }
+                OutlinedButton(onClick = { CoachJobs.retry(context, days, today) }) { Text(stringResource(R.string.coach_ask_again)) }
             }
         }
             }
@@ -297,7 +303,7 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
         if (todayAlpha > 0f) Box(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(bottom).padding(bottom = 82.dp).graphicsLayer {
             alpha = todayAlpha; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
         }) {
-            TodayPill("Today") { if (shown != today) go(today) }
+            TodayPill(stringResource(R.string.day_today)) { if (shown != today) go(today) }
         }
         // A soft fade of the page colour behind the bar, so the content scrolling under it doesn't fight with it.
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(barRoom + 8.dp)
@@ -308,10 +314,10 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
             // A past day is read-only: a bar of exactly the Ask field's size and place, so nothing around it moves.
             if (shown.isBefore(today)) androidx.compose.material3.Surface(Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(28.dp),
                 color = barColor(), shadowElevation = 10.dp, border = barBorder()) {
-                Box(contentAlignment = Alignment.Center) { Text("A past day · read only", style = MaterialTheme.typography.bodyMedium, color = Muted) }
+                Box(contentAlignment = Alignment.Center) { Text(stringResource(R.string.coach_past_day), style = MaterialTheme.typography.bodyMedium, color = Muted) }
             }
             else if (claudeOn) AskField(inputField, !sending, focus, ::send, Modifier.weight(1f),
-                placeholder = if (shown == today) "Ask your coach" else "Ask about ${dayWord(shown)}") else Spacer(Modifier.weight(1f))
+                placeholder = if (shown == today) stringResource(R.string.coach_ask_hint) else stringResource(R.string.coach_ask_about, dayWord(shown))) else Spacer(Modifier.weight(1f))
             androidx.compose.animation.AnimatedVisibility(
                 shown == today && list.canScrollForward,
                 // Grow and shrink without fading or clipping: a fade or a clip draws the button in a box cut to its size,
@@ -326,7 +332,7 @@ fun CoachScreen(days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: 
                     shape = CircleShape, color = barColor(), shadowElevation = 10.dp, border = barBorder(),
                     modifier = Modifier.padding(start = 8.dp).size(52.dp)) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(ArrowUpIcon, contentDescription = "Go to the latest message", tint = cs.onSurface, modifier = Modifier.size(20.dp).graphicsLayer(rotationZ = 180f))
+                        Icon(ArrowUpIcon, contentDescription = stringResource(R.string.coach_go_latest), tint = cs.onSurface, modifier = Modifier.size(20.dp).graphicsLayer(rotationZ = 180f))
                     }
                 }
             }
@@ -351,7 +357,7 @@ private fun barBorder() = androidx.compose.foundation.BorderStroke(1.dp, if (isD
 
 /** The floating "Ask your coach" field: a soft pill with the send button inside. */
 @Composable
-private fun AskField(field: androidx.compose.foundation.text.input.TextFieldState, enabled: Boolean, focus: FocusRequester, onSend: () -> Unit, modifier: Modifier, placeholder: String = "Ask your coach") {
+private fun AskField(field: androidx.compose.foundation.text.input.TextFieldState, enabled: Boolean, focus: FocusRequester, onSend: () -> Unit, modifier: Modifier, placeholder: String = stringResource(R.string.coach_ask_hint)) {
     val cs = MaterialTheme.colorScheme
     val input = field.text
     val canSend = input.isNotBlank() && enabled
@@ -377,7 +383,7 @@ private fun AskField(field: androidx.compose.foundation.text.input.TextFieldStat
                     containerColor = cs.primary, contentColor = cs.onPrimary, disabledContainerColor = cs.surfaceContainerHigh, disabledContentColor = cs.outline,
                 ),
             ) {
-                Icon(ArrowUpIcon, contentDescription = "Send", modifier = Modifier.size(20.dp))
+                Icon(ArrowUpIcon, contentDescription = stringResource(R.string.coach_send), modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -398,14 +404,14 @@ private fun NoteCard(n: CoachNote, busy: Boolean, error: String?, onAgain: (() -
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stateWord(n.state), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.background(chip, CircleShape).padding(horizontal = 10.dp, vertical = 5.dp))
-                Text("  " + (if (n.at.toLocalDate() == today) "Today" else n.at.format(dayShort)) + ", ${n.at.format(hm)}", style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.65f))
+                Text("  " + stringResource(R.string.note_when, if (n.at.toLocalDate() == today) stringResource(R.string.day_today) else n.at.format(dayShort), n.at.format(hm)), style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.65f))
             }
             Spacer(Modifier.height(12.dp))
             Text(n.title, style = MaterialTheme.typography.titleLarge, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
             if (n.today.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(n.today, style = MaterialTheme.typography.bodyLarge, lineHeight = 22.sp) }
             if (n.week.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
-                Text("This week", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = ink.copy(alpha = 0.65f))
+                Text(stringResource(R.string.coach_this_week), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = ink.copy(alpha = 0.65f))
                 Spacer(Modifier.height(2.dp))
                 Text(n.week, style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
             }
@@ -423,7 +429,7 @@ private fun NoteCard(n: CoachNote, busy: Boolean, error: String?, onAgain: (() -
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.weight(1f))
                     if (busy) androidx.compose.material3.LoadingIndicator(Modifier.size(26.dp), color = ink)
-                    else onAgain?.let { TextButton(onClick = it) { Text("Write it again", color = ink, fontWeight = FontWeight.SemiBold) } }
+                    else onAgain?.let { TextButton(onClick = it) { Text(stringResource(R.string.coach_write_again), color = ink, fontWeight = FontWeight.SemiBold) } }
                 }
             }
             error?.let { Text(it, color = WarnText, style = MaterialTheme.typography.bodySmall) }
@@ -458,20 +464,20 @@ private fun Bubble(m: ChatMsg, days: List<Day>, today: LocalDate, state: String,
                 Column(Modifier.fillMaxWidth().background(CardColor.copy(alpha = 0.7f), MaterialTheme.shapes.medium).padding(10.dp)) { MiniChart(key, days, today) }
             }
             // Inside the coach's bubble, at the bottom: what it looked at, and anything it remembered.
-            if (!me && m.looked.isNotEmpty()) Text("Looked at: " + m.looked.joinToString(" · "), style = MaterialTheme.typography.labelMedium, lineHeight = 16.sp,
+            if (!me && m.looked.isNotEmpty()) Text(stringResource(R.string.coach_looked_at, m.looked.joinToString(" · ")), style = MaterialTheme.typography.labelMedium, lineHeight = 16.sp,
                 color = cs.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(top = 8.dp))
-            if (!me) m.noted?.let { Text("Saved to what the coach knows: $it", style = MaterialTheme.typography.labelMedium, lineHeight = 16.sp, color = cs.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(top = 8.dp)) }
+            if (!me) m.noted?.let { Text(stringResource(R.string.coach_saved_knows, it), style = MaterialTheme.typography.labelMedium, lineHeight = 16.sp, color = cs.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(top = 8.dp)) }
         }
         // Just under the bubble, in small grey: the time, and for the coach which AI wrote it.
         ModelBy(if (me) null else m.model, at = m.at, end = me)
         // Something the coach would like to remember: nothing is saved until you say OK.
         if (!me && onFact != null) m.suggest?.let { fact ->
             Column(Modifier.padding(top = 6.dp).widthIn(max = 320.dp).clip(MaterialTheme.shapes.large).background(CardColor).padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
-                Text("Remember this?", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Muted)
+                Text(stringResource(R.string.coach_remember_q), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Muted)
                 Text(fact, style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { onFact(false) }) { Text("No") }
-                    TextButton(onClick = { onFact(true) }) { Text("OK, remember") }
+                    TextButton(onClick = { onFact(true) }) { Text(stringResource(R.string.coach_ok_remember)) }
                 }
             }
         }
@@ -551,5 +557,5 @@ private fun KmBars(km: List<Double>, goal: Double?) {
     val base = keyColor()
     val dim = MaterialTheme.colorScheme.outlineVariant
     GoalBars(km, goal, km.mapIndexed { i, v -> if (i == km.lastIndex) base else if (goal == null || v >= goal) base else dim },
-        MaterialTheme.colorScheme.outline, km.mapIndexed { i, v -> (if (i == km.lastIndex) "This week" else if (i == km.lastIndex - 1) "Last week" else "${km.size - 1 - i} weeks ago") + " · " + kmText(v) })
+        MaterialTheme.colorScheme.outline, km.mapIndexed { i, v -> (if (i == km.lastIndex) stringResource(R.string.coach_this_week) else if (i == km.lastIndex - 1) stringResource(R.string.coach_last_week) else pluralStringResource(R.plurals.weeks_ago, km.size - 1 - i, km.size - 1 - i)) + " · " + kmText(v) })
 }

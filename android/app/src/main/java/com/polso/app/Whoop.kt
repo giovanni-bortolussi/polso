@@ -1,5 +1,7 @@
 package com.polso.app
 
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +49,7 @@ object Whoop {
     /** WHOOP Client IDs look like 57b50bf7-0b76-43c7-8609-b1ec1757d15e. Catches a half-pasted or doubled ID before WHOOP says "client does not exist". */
     fun looksLikeId(id: String) = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}").matches(cleanId(id))
     fun setApp(c: Context, id: String, secret: String?) {
-        p(c).edit().putString("client_id", cleanId(id)).apply()
+        p(c).edit { putString("client_id", cleanId(id)) }
         if (!secret.isNullOrBlank()) Vault.put(c, "whoop_secret", secret.trim())
     }
     fun hasApp(c: Context) = clientId(c).isNotEmpty() && hasSecret(c)
@@ -56,11 +58,11 @@ object Whoop {
     /** Forgets the sign-in, and with [app] also the app's ID and secret. */
     fun signOut(c: Context, app: Boolean = false) {
         Vault.put(c, "whoop_access", null); Vault.put(c, "whoop_refresh", null)
-        p(c).edit().remove("expires").remove("state").apply()
+        p(c).edit { remove("expires").remove("state") }
         if (app) {
-            Vault.put(c, "whoop_secret", null); p(c).edit().remove("client_id").apply(); WhoopStore.clear(c)
+            Vault.put(c, "whoop_secret", null); p(c).edit { remove("client_id") }; WhoopStore.clear(c)
             // The next sign-in fetches everything since 1 January 2025 again.
-            c.getSharedPreferences("polso_whoop", Context.MODE_PRIVATE).edit().remove(WhoopSync.FULL).remove("synced").apply()
+            c.getSharedPreferences("polso_whoop", Context.MODE_PRIVATE).edit { remove(WhoopSync.FULL).remove("synced") }
         }
     }
 
@@ -69,8 +71,8 @@ object Whoop {
     /** The WHOOP page to open in the browser. Remembers a random "state" so only our own sign-in is accepted on the way back. */
     fun signInUrl(c: Context): Uri {
         val state = ByteArray(12).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
-        p(c).edit().putString("state", state).apply()
-        return Uri.parse(AUTH).buildUpon()
+        p(c).edit { putString("state", state) }
+        return AUTH.toUri().buildUpon()
             .appendQueryParameter("response_type", "code")
             .appendQueryParameter("client_id", clientId(c))
             .appendQueryParameter("redirect_uri", REDIRECT)
@@ -87,7 +89,7 @@ object Whoop {
         // in the link is used or shown before its "state" matches the one Polso made for this sign-in.
         val expected = p(c).getString("state", null)
         if (expected == null || expected != uri.getQueryParameter("state")) return "That sign-in didn't come from this phone. Try again."
-        p(c).edit().remove("state").apply()
+        p(c).edit { remove("state") }
         uri.getQueryParameter("error")?.let { return "WHOOP said: " + (uri.getQueryParameter("error_description") ?: it).take(200) }
         val code = uri.getQueryParameter("code") ?: return "WHOOP didn't send a sign-in code back."
         return lock.withLock {
@@ -105,7 +107,7 @@ object Whoop {
         Vault.put(c, "whoop_access", j.getString("access_token"))
         j.optString("refresh_token").takeIf { it.isNotEmpty() }?.let { Vault.put(c, "whoop_refresh", it) }
         // Renew a minute early so a key never runs out halfway through a request.
-        p(c).edit().putLong("expires", System.currentTimeMillis() + (j.optLong("expires_in", 3600) - 60) * 1000).apply()
+        p(c).edit { putLong("expires", System.currentTimeMillis() + (j.optLong("expires_in", 3600) - 60) * 1000) }
     }
 
     /** A valid access key, swapping the refresh key for a new pair when the old one ran out. One swap at a time. */
@@ -147,7 +149,7 @@ object Whoop {
         return try { once() } catch (e: WhoopError) {
             if (e.code != 401) throw e
             // Mark the access key as run out, so the next call swaps the refresh key for a new pair.
-            p(c).edit().putLong("expires", 0).apply()
+            p(c).edit { putLong("expires", 0) }
             once()
         }
     }

@@ -85,7 +85,8 @@ object CoachAnswers {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(open(c, m.at)).setAutoCancel(true)
             .build()
-        runCatching { NotificationManagerCompat.from(c).notify(ID, n) }
+        // Android 13+ may have the notification permission turned off: then nothing is shown.
+        try { NotificationManagerCompat.from(c).notify(ID, n) } catch (_: SecurityException) { }
     }
 
     /** Back in Polso: the answer is on screen, so its notification can go. */

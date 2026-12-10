@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.core.content.edit
 import android.content.Context
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -163,7 +164,7 @@ object Demo {
         val prefs = c.getSharedPreferences("demo", Context.MODE_PRIVATE)
         val mark = "$today/5"
         if (prefs.getString("seeded", null) == mark) return
-        prefs.edit().putString("seeded", mark).apply()
+        prefs.edit { putString("seeded", mark) }
         // A few days of plan from the coach, from today on, so Schedule and the widget show the plan.
         val now = LocalDateTime.now()
         PlanStore.all(c).filter { it.source == PlanSource.COACH }.forEach { PlanStore.remove(c, it.id) }

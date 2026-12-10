@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.core.content.edit
 import android.content.Context
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -121,13 +122,13 @@ object WhoopSync {
                 workouts = WhoopStore.merge(d.workouts, workouts) { it.optString("id") },
                 body = (d.body.filter { it.optString("date") != body?.optString("date") } + listOfNotNull(body)).sortedBy { it.optString("date") }.takeLast(800),
             ))
-            p(c).edit().putLong("synced", System.currentTimeMillis()).putBoolean(FULL, true).remove("sync_error").apply()
+            p(c).edit { putLong("synced", System.currentTimeMillis()).putBoolean(FULL, true).remove("sync_error") }
             null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             val why = e.message ?: "Couldn't reach WHOOP."
-            p(c).edit().putString("sync_error", why).apply()
+            p(c).edit { putString("sync_error", why) }
             why
         }
     }

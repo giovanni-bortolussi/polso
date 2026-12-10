@@ -77,44 +77,44 @@ fun CoachAiScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onChang
         }
         if (!on) return@SubPage
 
-            item { GroupLabel("Claude") }
-            item {
-                ListGroup {
-                    if (ClaudeSettings.noCredit(context)) Box(Modifier.padding(12.dp)) { NoCreditBanner() }
-                    if (hasKey) {
-                        ListRow("Your key", "Saved, encrypted on this phone") {
-                            TextButton(onClick = { ClaudeSettings.setKey(context, null); hasKey = false; onChanged() }) { Text("Remove", color = BadColor) }
-                        }
-                    } else Column(Modifier.padding(16.dp)) {
-                        Text("Your key", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                        Text("Create one in the Claude Console (console.anthropic.com → API keys) and paste it here. Set a monthly spend limit there too.",
-                            style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted)
-                        Spacer(Modifier.height(10.dp))
-                        androidx.compose.material3.OutlinedSecureTextField(keyField, placeholder = { Text("sk-ant-…") }, modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.medium)
-                        Spacer(Modifier.height(10.dp))
-                        Button(onClick = { ClaudeSettings.setKey(context, keyText); keyField.clearText(); hasKey = ClaudeSettings.hasKey(context); onChanged() },
-                            enabled = keyText.trim().length > 20) { Text("Save key") }
+        item { GroupLabel("Claude") }
+        item {
+            ListGroup {
+                if (ClaudeSettings.noCredit(context)) Box(Modifier.padding(12.dp)) { NoCreditBanner() }
+                if (hasKey) {
+                    ListRow("Your key", "Saved, encrypted on this phone") {
+                        TextButton(onClick = { ClaudeSettings.setKey(context, null); hasKey = false; onChanged() }) { Text("Remove", color = BadColor) }
                     }
-                    RowDivider()
-                    Box {
-                        ListRow("Model", value = model.title, onClick = { menu = true }) {
-                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Choose a model", tint = MaterialTheme.colorScheme.outline)
-                        }
-                        DropdownMenu(menu, { menu = false }, shape = MaterialTheme.shapes.medium, containerColor = CardColor) {
-                            Model.entries.reversed().forEach { m ->
-                                DropdownMenuItem(
-                                    text = { Column { Text("Claude ${m.title}", fontWeight = FontWeight.Medium); Text(m.cost.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium, color = Muted) } },
-                                    trailingIcon = { if (model == m) Icon(Icons.Filled.Check, contentDescription = "Chosen") },
-                                    onClick = { model = m; ClaudeSettings.setModel(context, m); menu = false; onChanged() },
-                                )
-                            }
-                        }
-                    }
-                    RowDivider()
-                    ListRow("Spent this month", value = "about $" + "%.2f".format(Locale.ENGLISH, ClaudeSettings.spentThisMonth(context)))
+                } else Column(Modifier.padding(16.dp)) {
+                    Text("Your key", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text("Create one in the Claude Console (console.anthropic.com → API keys) and paste it here. Set a monthly spend limit there too.",
+                        style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = Muted)
+                    Spacer(Modifier.height(10.dp))
+                    androidx.compose.material3.OutlinedSecureTextField(keyField, placeholder = { Text("sk-ant-…") }, modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium)
+                    Spacer(Modifier.height(10.dp))
+                    Button(onClick = { ClaudeSettings.setKey(context, keyText); keyField.clearText(); hasKey = ClaudeSettings.hasKey(context); onChanged() },
+                        enabled = keyText.trim().length > 20) { Text("Save key") }
                 }
+                RowDivider()
+                Box {
+                    ListRow("Model", value = model.title, onClick = { menu = true }) {
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Choose a model", tint = MaterialTheme.colorScheme.outline)
+                    }
+                    DropdownMenu(menu, { menu = false }, shape = MaterialTheme.shapes.medium, containerColor = CardColor) {
+                        Model.entries.reversed().forEach { m ->
+                            DropdownMenuItem(
+                                text = { Column { Text("Claude ${m.title}", fontWeight = FontWeight.Medium); Text(m.cost.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium, color = Muted) } },
+                                trailingIcon = { if (model == m) Icon(Icons.Filled.Check, contentDescription = "Chosen") },
+                                onClick = { model = m; ClaudeSettings.setModel(context, m); menu = false; onChanged() },
+                            )
+                        }
+                    }
+                }
+                RowDivider()
+                ListRow("Spent this month", value = "about $" + "%.2f".format(Locale.ENGLISH, ClaudeSettings.spentThisMonth(context)))
             }
+        }
         item { Hint("The coach starts from a summary of your data and looks up more on this phone when it needs to, so an answer with lookups or charts costs a little more than a plain one.") }
         item { Spacer(Modifier.height(8.dp)) }
         item { ListGroup { ListRow("Advanced", "Effort and workspace ID", onClick = onAdvanced) } }

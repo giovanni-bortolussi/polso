@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.core.net.toUri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -136,7 +137,7 @@ internal fun NoCreditBanner() {
             modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(6.dp)).clickable {
                 runCatching {
                     ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
-                        android.net.Uri.parse("https://console.anthropic.com/settings/billing")))
+                        "https://console.anthropic.com/settings/billing".toUri()))
                 }
             })
     }

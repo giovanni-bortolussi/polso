@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.core.content.edit
 import android.content.Context
 import com.polso.core.Weather
 import kotlinx.coroutines.Dispatchers
@@ -27,17 +28,17 @@ object WeatherSettings {
     data class Home(val name: String, val lat: Double, val lon: Double)
 
     fun on(c: Context) = p(c).getBoolean("on", true)
-    fun setOn(c: Context, on: Boolean) = p(c).edit().putBoolean("on", on).apply()
+    fun setOn(c: Context, on: Boolean) = p(c).edit { putBoolean("on", on) }
 
     fun home(c: Context): Home? = p(c).getString("home_name", null)?.let { Home(it, p(c).getFloat("home_lat", 0f).toDouble(), p(c).getFloat("home_lon", 0f).toDouble()) }
 
     /** Saved rounded to about 10 km, like everything else that leaves the phone. A new city means new nights and a new forecast. */
     fun setHome(c: Context, name: String, lat: Double, lon: Double) {
-        p(c).edit().putString("home_name", name).putFloat("home_lat", Weather.round(lat).toFloat()).putFloat("home_lon", Weather.round(lon).toFloat()).apply()
+        p(c).edit { putString("home_name", name).putFloat("home_lat", Weather.round(lat).toFloat()).putFloat("home_lon", Weather.round(lon).toFloat()) }
         WeatherStore.update(c) { it.put("nights", JSONObject()).remove("forecast") }
     }
 
-    fun forget(c: Context) { p(c).edit().clear().apply(); WeatherStore.clear(c) }
+    fun forget(c: Context) { p(c).edit { clear() }; WeatherStore.clear(c) }
 }
 
 /**

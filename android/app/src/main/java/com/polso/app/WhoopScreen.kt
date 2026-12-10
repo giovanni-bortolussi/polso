@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.core.net.toUri
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -61,7 +62,7 @@ fun WhoopScreen(signInNote: String?, onBack: () -> Unit) {
                             copied = true
                         }) { Text(if (copied) "Copied" else "Copy") }
                     }
-                    TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Whoop.DEV_SITE))) } },
+                    TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Whoop.DEV_SITE.toUri())) } },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Open the WHOOP developer site") }
                     val idOk = id.isBlank() || Whoop.looksLikeId(id)
                     OutlinedTextField(id, { id = it }, label = { Text("Client ID") }, singleLine = true, isError = !idOk,

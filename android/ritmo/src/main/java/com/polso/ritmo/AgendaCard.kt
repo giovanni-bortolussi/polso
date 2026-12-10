@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -51,7 +52,7 @@ fun AgendaCard(a: Agenda, container: Color, onOpen: () -> Unit, modifier: Modifi
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.ritmo_card_title).uppercase(ctx.resources.configuration.locales[0]),
+            Text(stringResource(R.string.ritmo_card_title).uppercase(LocalConfiguration.current.locales[0]),
                 fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
             if (a.tomorrow) Text(stringResource(R.string.ritmo_tomorrow),
                 Modifier.background(cs.primary, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 1.dp),

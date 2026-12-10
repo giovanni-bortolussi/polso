@@ -343,11 +343,12 @@ private fun PolsoApp(launch: Intent?) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-    ) { _ ->
+    ) { pad ->
         val ready = days != null
-        if (!ready) Box(Modifier.fillMaxSize().systemBarsPadding()) {
+        // pad is zero (no insets given to the Scaffold): every page handles the system bars itself.
+        if (!ready) Box(Modifier.fillMaxSize().padding(pad).systemBarsPadding()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.LoadingIndicator() }
-        } else Box(Modifier.fillMaxSize()) {
+        } else Box(Modifier.fillMaxSize().padding(pad)) {
             val layers = stack.takeLast(2)
             layers.forEachIndexed { i, key ->
                 val isTop = i == layers.lastIndex

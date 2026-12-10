@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.core.content.edit
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -55,9 +56,9 @@ object Vault {
     }
 
     fun put(context: Context, name: String, value: String?) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        if (value == null) { prefs.remove(name).apply(); present[name] = false; return }
-        prefs.putString(name, Base64.encodeToString(seal(value), Base64.NO_WRAP)).apply()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (value == null) { prefs.edit { remove(name) }; present[name] = false; return }
+        prefs.edit { putString(name, Base64.encodeToString(seal(value), Base64.NO_WRAP)) }
         present[name] = true
     }
 
@@ -131,14 +132,14 @@ object ClaudeSettings {
 
     /** Optional: the Console workspace to use, for keys made outside a workspace. */
     fun workspace(c: Context) = cleanWorkspace(p(c).getString("workspace", "")!!)
-    fun setWorkspace(c: Context, w: String) = p(c).edit().putString("workspace", cleanWorkspace(w)).apply()
+    fun setWorkspace(c: Context, w: String) = p(c).edit { putString("workspace", cleanWorkspace(w)) }
     /** Keeps only the characters a Workspace ID can have. A copy from a phone browser can carry hidden characters
      *  (zero-width spaces, line breaks) that make the request fail before it ever reaches Claude. */
     fun cleanWorkspace(w: String) = w.filter { it.isLetterOrDigit() && it.code < 128 || it == '_' || it == '-' }
     fun looksLikeWorkspace(w: String) = cleanWorkspace(w).let { it.isEmpty() || it.startsWith("wrkspc_") }
 
     fun level(c: Context) = runCatching { Level.valueOf(p(c).getString("level", null)!!) }.getOrDefault(Level.OFF)
-    fun setLevel(c: Context, l: Level) = p(c).edit().putString("level", l.name).apply()
+    fun setLevel(c: Context, l: Level) = p(c).edit { putString("level", l.name) }
 
     /** The coach is on: switched on, and a Claude key saved. */
     fun coachOn(c: Context) = level(c) != Level.OFF && hasKey(c)
@@ -147,7 +148,7 @@ object ClaudeSettings {
     fun brainTitle(c: Context) = model(c).title
 
     fun model(c: Context) = runCatching { Model.valueOf(p(c).getString("model", null)!!) }.getOrDefault(Model.OPUS)
-    fun setModel(c: Context, m: Model) = p(c).edit().putString("model", m.name).apply()
+    fun setModel(c: Context, m: Model) = p(c).edit { putString("model", m.name) }
 
     /** The last sends, newest first. Only when, what level, which model and how much: never the data itself. */
     fun log(c: Context): List<Sent> = p(c).getString("log", "")!!.lines().filter { it.isNotBlank() }.mapNotNull {
@@ -157,7 +158,7 @@ object ClaudeSettings {
     fun addLog(c: Context, s: Sent) {
         fun line(x: Sent) = "${x.at}|${x.level}|${x.model}|${x.chars}|${x.usd}"
         val lines = listOf(line(s)) + log(c).map { line(it) }
-        p(c).edit().putString("log", lines.take(200).joinToString("\n")).apply()
+        p(c).edit { putString("log", lines.take(200).joinToString("\n")) }
     }
 
     /** Estimated spend this calendar month, in dollars, from the tokens Claude reported. */
@@ -168,14 +169,14 @@ object ClaudeSettings {
     }
     fun addSpend(c: Context, usd: Double) {
         val total = spentThisMonth(c) + usd
-        p(c).edit().putString("month", LocalDate.now().toString().take(7)).putFloat("spent", total.toFloat()).apply()
+        p(c).edit { putString("month", LocalDate.now().toString().take(7)).putFloat("spent", total.toFloat()) }
     }
 
     /** Set when Claude said the account has no credit left; cleared by the next answer that works. */
     fun noCredit(c: Context) = p(c).getBoolean("no_credit", false)
-    fun setNoCredit(c: Context, v: Boolean) = p(c).edit().putBoolean("no_credit", v).apply()
+    fun setNoCredit(c: Context, v: Boolean) = p(c).edit { putBoolean("no_credit", v) }
     fun clearAll(c: Context) {
-        setKey(c, null); p(c).edit().clear().apply()
+        setKey(c, null); p(c).edit { clear() }
     }
 }
 

@@ -65,7 +65,7 @@ private fun names(c: Context, cals: List<Cal>, ids: Set<Long>): String {
     return when {
         n.isEmpty() -> c.getString(R.string.ritmo_none)
         n.size <= 2 -> n.joinToString(", ")
-        else -> c.getString(R.string.ritmo_names_more, n.take(2).joinToString(", "), n.size - 2)
+        else -> c.resources.getQuantityString(R.plurals.ritmo_names_more, n.size - 2, n.take(2).joinToString(", "), n.size - 2)
     }
 }
 

@@ -1,5 +1,7 @@
 package com.polso.app
 
+import androidx.core.content.edit
+import androidx.core.database.sqlite.transaction
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteCursor
@@ -84,8 +86,7 @@ class AndroidSql(private val db: SQLiteDatabase) : Sql {
     }
 
     override fun <T> tx(block: () -> T): T {
-        db.beginTransaction()
-        try { val r = block(); db.setTransactionSuccessful(); return r } finally { db.endTransaction() }
+        return db.transaction { block() }
     }
 
     /**
@@ -289,7 +290,7 @@ object GarminDetailSync {
 
     /** What happened last time, in words, for the "Your data" page. */
     fun lastNote(c: Context): String? = p(c).getString("note", null)
-    fun forget(c: Context) { p(c).edit().clear().apply(); GarminDetailStore.clear(c) }
+    fun forget(c: Context) { p(c).edit { clear() }; GarminDetailStore.clear(c) }
 
     private fun splitsPath(id: String) = "/activity-service/activity/$id/splits"
     private fun detailsPath(id: String) = "/activity-service/activity/$id/details?maxChartSize=2000&maxPolylineSize=0"
@@ -302,12 +303,12 @@ object GarminDetailSync {
         val prefs = p(c)
         prefs.getStringSet("old_v${GarminDetail.PACK_VERSION}", null)?.let { return it }
         val all = GarminDetailStore.stamps(c).keys
-        prefs.edit().putStringSet("old_v${GarminDetail.PACK_VERSION}", all).apply()
+        prefs.edit { putStringSet("old_v${GarminDetail.PACK_VERSION}", all) }
         return all
     }
     private fun renewed(c: Context, id: String) {
         val left = old(c) - id
-        p(c).edit().putStringSet("old_v${GarminDetail.PACK_VERSION}", left).apply()
+        p(c).edit { putStringSet("old_v${GarminDetail.PACK_VERSION}", left) }
     }
 
     /** Runs that still have no detail on the phone, or an old one without the clock, newest first. */
@@ -335,28 +336,28 @@ object GarminDetailSync {
         for (id in todo) {
             try {
                 val packed = fetch(c, id)
-                if (GarminDetail.isEmpty(packed)) { renewed(c, id); prefs.edit().putLong("try_$id", now).putString("note", "Garmin answered, but with nothing Polso could read for the last run it asked about.").apply(); continue }
+                if (GarminDetail.isEmpty(packed)) { renewed(c, id); prefs.edit { putLong("try_$id", now).putString("note", "Garmin answered, but with nothing Polso could read for the last run it asked about.") }; continue }
                 withContext(Dispatchers.IO) { GarminDetailStore.put(c, id, packed) }
                 renewed(c, id)
                 saved++
-                prefs.edit().putString("note", "Downloading: ${todo.size - todo.indexOf(id) - 1} runs to go.").apply()
+                prefs.edit { putString("note", "Downloading: ${todo.size - todo.indexOf(id) - 1} runs to go.") }
                 kotlinx.coroutines.delay(400)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Garmin.GarminError) {
-                if (e.code == 429) { prefs.edit().putString("note", "Garmin asked Polso to slow down. It continues next time you open the app.").apply(); break }
+                if (e.code == 429) { prefs.edit { putString("note", "Garmin asked Polso to slow down. It continues next time you open the app.") }; break }
                 if (e.code in listOf(400, 403, 404, 405)) {
-                    prefs.edit().putLong("refused_all", now).putString("note", "Garmin did not give run detail for this key (answer ${e.code}). Polso asks again tomorrow.").apply()
+                    prefs.edit { putLong("refused_all", now).putString("note", "Garmin did not give run detail for this key (answer ${e.code}). Polso asks again tomorrow.") }
                     break
                 }
-                prefs.edit().putLong("try_$id", now).putString("note", e.message ?: "Garmin could not be reached.").apply()
+                prefs.edit { putLong("try_$id", now).putString("note", e.message ?: "Garmin could not be reached.") }
                 break
             } catch (e: Exception) {
-                prefs.edit().putString("note", e.message ?: "Garmin could not be reached.").apply()
+                prefs.edit { putString("note", e.message ?: "Garmin could not be reached.") }
                 break
             }
         }
-        if (saved > 0) prefs.edit().putString("note", "Saved the detail of $saved more ${if (saved == 1) "run" else "runs"}.").apply()
+        if (saved > 0) prefs.edit { putString("note", "Saved the detail of $saved more ${if (saved == 1) "run" else "runs"}.") }
         saved
     }
 
@@ -370,7 +371,7 @@ object GarminDetailSync {
         var refused: Garmin.GarminError? = null
         val splits = if (prefs.getBoolean("no_laps", false)) null else try { parse(Garmin.get(c, splitsPath(id))) } catch (e: Garmin.GarminError) {
             if (e.code == 429) throw e
-            if (e.code in listOf(400, 403, 404, 405)) prefs.edit().putBoolean("no_laps", true).apply()
+            if (e.code in listOf(400, 403, 404, 405)) prefs.edit { putBoolean("no_laps", true) }
             refused = e; null
         }
         val details = try { parse(Garmin.get(c, detailsPath(id))) } catch (e: Garmin.GarminError) { if (e.code == 429) throw e; refused?.let { throw e }; null }
@@ -405,14 +406,14 @@ object GarminDetailSync {
         val prefs = p(c)
         /** Not this time: remembered for a day, with the reason in the phone's log. */
         fun no(why: String): JSONObject? {
-            prefs.edit().putLong("fit_try_$id", System.currentTimeMillis()).apply()
+            prefs.edit { putLong("fit_try_$id", System.currentTimeMillis()) }
             android.util.Log.i("PolsoFit", "no recording for run $id: $why")
             return null
         }
         if (System.currentTimeMillis() - prefs.getLong("no_fit", 0) < RETRY_MS) return no("Garmin said no to recordings less than a day ago")
         val a = try { Garmin.file(c, fitPath(id)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return no(e.javaClass.simpleName + " " + (e.message ?: "")) }
         if (a.code == 429) throw Garmin.GarminError("Too many requests to Garmin right now. Try again in a minute.", 429)
-        if (a.code in listOf(400, 401, 403, 405)) { prefs.edit().putLong("no_fit", System.currentTimeMillis()).apply(); return no("answer ${a.code}") }
+        if (a.code in listOf(400, 401, 403, 405)) { prefs.edit { putLong("no_fit", System.currentTimeMillis()) }; return no("answer ${a.code}") }
         if (a.code !in 200..299) return no("answer ${a.code}")
         return withContext(Dispatchers.Default) {
             val fit = unzipFit(a.bytes) ?: return@withContext no("${a.bytes.size} bytes with no FIT file inside")
@@ -464,7 +465,7 @@ object GarminDetailSync {
         if (packed != null && !GarminDetail.isEmpty(packed)) {
             // Kept only when this run has no detail yet: what is there may be the fuller one from the watch's recording.
             if (!GarminDetailStore.has(c, id)) withContext(Dispatchers.IO) { GarminDetailStore.put(c, id, packed) }
-            p(c).edit().remove("refused_all").remove("note").apply()
+            p(c).edit { remove("refused_all").remove("note") }
         }
         return lines
     }
@@ -491,8 +492,8 @@ object LookupLog {
         fun clean(s: String) = s.replace('\t', ' ').replace('\n', ' ')
         val lines = lookups.reversed().map { "$at\t${clean(it.why)}\t${it.rows}\t${if (it.error == null) 1 else 0}" } +
             all(c).map { "${it.at}\t${it.why}\t${it.rows}\t${if (it.ok) 1 else 0}" }
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("log", lines.take(KEEP).joinToString("\n")).apply()
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("log", lines.take(KEEP).joinToString("\n")) }
     }
 
-    fun clear(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    fun clear(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { clear() }
 }

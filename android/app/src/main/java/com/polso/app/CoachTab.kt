@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.core.content.edit
 import android.content.Context
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.BorderStroke
@@ -47,7 +48,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -76,7 +76,7 @@ object NewChat {
     fun clearedAt(c: Context, today: LocalDate): LocalDateTime? = since(c)?.takeIf { it.toLocalDate() == today }
 
     fun start(c: Context) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("at", LocalDateTime.now().toString()).apply()
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("at", LocalDateTime.now().toString()) }
         CoachJobs.version.value++
     }
 }
@@ -146,10 +146,11 @@ fun CoachTab(
     // Messages up to about a screen ahead are made ready before they scroll into view, so a tall chart doesn't cost a frame as it appears.
     // It opens already at the last message: the first frame draws only the end of the chat, never its top first (that jump,
     // and drawing the whole top on the way, was a visible lag when opening Coach). The rows above it: sources, cleared, brief line.
+    val showAnswerAtStart = CoachJobs.showAnswer.collectAsState().value != null
     val lastRow = remember { (if (noSources) 1 else 0) + (if (cleared != null) 1 else 0) + 1 + rows.size - 1 }
     @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
     val list = rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 900.dp, behind = 0.dp),
-        initialFirstVisibleItemIndex = if (CoachJobs.showAnswer.value != null) 0 else lastRow.coerceAtLeast(0), initialFirstVisibleItemScrollOffset = 100_000)
+        initialFirstVisibleItemIndex = if (showAnswerAtStart) 0 else lastRow.coerceAtLeast(0), initialFirstVisibleItemScrollOffset = 100_000)
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -342,7 +343,7 @@ internal fun BodyChips(chips: List<Pair<String, Tone>>) {
 @Composable
 private fun ChatBubble(m: ChatMsg, state: String?, onFact: (Boolean) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val width = LocalConfiguration.current.screenWidthDp.dp - 32.dp
+    val width = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() } - 32.dp
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.fromMe) Alignment.End else Alignment.Start) {
         if (m.fromMe) {
             Text(m.text, fontSize = 14.sp, lineHeight = 20.sp, color = cs.onPrimary,

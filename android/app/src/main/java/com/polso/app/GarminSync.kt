@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.core.content.edit
 import android.content.Context
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -100,7 +101,7 @@ object GarminSync {
     fun lastOk(c: Context) = p(c).getLong("synced", 0)
     /** What went wrong last time, or null when the last sync worked. */
     fun lastError(c: Context): String? = p(c).getString("sync_error", null)
-    fun forget(c: Context) = p(c).edit().clear().apply()
+    fun forget(c: Context) = p(c).edit { clear() }
 
     /** Syncs unless one finished well in the last 15 minutes (or [force]). Returns null when it worked or wasn't needed, or the problem. */
     suspend fun maybe(c: Context, force: Boolean = false): String? {
@@ -123,13 +124,13 @@ object GarminSync {
                 start += PAGE
             }
             GarminStore.save(c, GarminStore.merge(GarminStore.load(c), got))
-            p(c).edit().putLong("synced", System.currentTimeMillis()).putBoolean(FULL, true).remove("sync_error").apply()
+            p(c).edit { putLong("synced", System.currentTimeMillis()).putBoolean(FULL, true).remove("sync_error") }
             null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             val why = e.message ?: "Couldn't reach Garmin."
-            p(c).edit().putString("sync_error", why).apply()
+            p(c).edit { putString("sync_error", why) }
             why
         }
     }

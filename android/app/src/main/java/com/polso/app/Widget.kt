@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.core.content.edit
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -113,7 +114,7 @@ object WidgetData {
         val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val json = o.toString()
         if (prefs.getString(KEY, null) == json) return false
-        prefs.edit().putString(KEY, json).apply()
+        prefs.edit { putString(KEY, json) }
         return true
     }
 
@@ -162,7 +163,7 @@ object WidgetData {
         val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getLong("previewFor", -1L) == version) return
         runCatching { androidx.glance.appwidget.GlanceAppWidgetManager(c).setWidgetPreviews(PolsoWidgetReceiver::class) }
-            .onSuccess { if (it == androidx.glance.appwidget.GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS) prefs.edit().putLong("previewFor", version).apply() }
+            .onSuccess { if (it == androidx.glance.appwidget.GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS) prefs.edit { putLong("previewFor", version) } }
     }
 }
 
@@ -204,7 +205,7 @@ internal fun sparkline(week: List<Double?>, low: Double?, high: Double?, wPx: In
     fun y(v: Double) = (hPx - pad - (v - mn) / (mx - mn) * (hPx - 2 * pad)).toFloat()
     val dot = hPx * 0.09f
     fun x(i: Int) = dot + i * (wPx - 2 * dot) / (week.size - 1).coerceAtLeast(1)
-    val bmp = android.graphics.Bitmap.createBitmap(wPx, hPx, android.graphics.Bitmap.Config.ARGB_8888)
+    val bmp = androidx.core.graphics.createBitmap(wPx, hPx)
     val cv = android.graphics.Canvas(bmp)
     if (low != null && high != null) {
         val band = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0x2EFFFFFF }

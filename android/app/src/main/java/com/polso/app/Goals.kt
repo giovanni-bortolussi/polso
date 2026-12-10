@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.core.content.edit
 import android.content.Context
 import org.json.JSONObject
 import java.time.DayOfWeek
@@ -42,11 +43,11 @@ object Goals {
     }
 
     fun save(c: Context, g: Goal?) {
-        val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        if (g == null) { p.remove("goal").apply(); return }
+        val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (g == null) { p.edit { remove("goal") }; return }
         val o = JSONObject().put("type", g.type.name).put("note", g.note)
         g.km?.let { o.put("km", it) }; g.seconds?.let { o.put("seconds", it) }; g.date?.let { o.put("date", it.toString()) }
-        p.putString("goal", o.toString()).apply()
+        p.edit { putString("goal", o.toString()) }
     }
 
     /**

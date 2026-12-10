@@ -36,7 +36,11 @@
     <string name="ritmo_events_pick">Calendari degli eventi</string>
     <string name="ritmo_events_about">Gli appuntamenti con un orario, in ordine e con il colore del loro calendario. Quelli che non entrano nel widget diventano «+n altri eventi».</string>
     <string name="ritmo_none">Nessuno</string>
-    <string name="ritmo_names_more">%1$s e altri %2$d</string>
+    <plurals name="ritmo_names_more">
+        <item quantity="one">%1$s e %2$d altro</item>
+        <item quantity="many">%1$s e altri %2$d</item>
+        <item quantity="other">%1$s e altri %2$d</item>
+    </plurals>
     <string name="ritmo_google_contacts">Contatti Google</string>
     <string name="ritmo_google_contacts_sub">I compleanni salvati nei contatti, come in Google Calendar</string>
 

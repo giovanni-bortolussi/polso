@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.core.content.edit
 import android.content.Context
 import java.time.LocalDate
 import java.time.Period
@@ -35,10 +36,11 @@ object Profiles {
     )
 
     fun save(c: Context, pr: Profile) {
-        p(c).edit().clear()
-            .apply { pr.birthDate?.let { putString("birth_date", it.toString()) } }
-            .apply { pr.birthMonth?.let { putString("birth_month", it.toString()) } }
-            .apply { pr.heightCm?.let { putInt("height_cm", it) } }
-            .apply()
+        p(c).edit {
+            clear()
+            pr.birthDate?.let { putString("birth_date", it.toString()) }
+            pr.birthMonth?.let { putString("birth_month", it.toString()) }
+            pr.heightCm?.let { putInt("height_cm", it) }
+        }
     }
 }

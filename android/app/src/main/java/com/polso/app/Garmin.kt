@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.core.content.edit
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -38,8 +39,8 @@ object Garmin {
         Vault.put(c, "garmin_key", key.filterNot { it.isWhitespace() })
         dropPass(c)
     }
-    fun remove(c: Context) { Vault.put(c, "garmin_key", null); dropPass(c); p(c).edit().clear().apply(); GarminStore.clear(c); GarminSync.forget(c); GarminDetailSync.forget(c) }
-    private fun dropPass(c: Context) { Vault.put(c, "garmin_token", null); p(c).edit().remove("expires").apply() }
+    fun remove(c: Context) { Vault.put(c, "garmin_key", null); dropPass(c); p(c).edit { clear() }; GarminStore.clear(c); GarminSync.forget(c); GarminDetailSync.forget(c) }
+    private fun dropPass(c: Context) { Vault.put(c, "garmin_token", null); p(c).edit { remove("expires") } }
 
     /* ---------- the 24 hour pass ---------- */
 
@@ -58,7 +59,7 @@ object Garmin {
         val (token, seconds) = parsePass(text)
         Vault.put(c, "garmin_token", token)
         // Renew 10 minutes early so a pass never runs out halfway through a request.
-        p(c).edit().putLong("expires", now + (seconds - 600).coerceAtLeast(60) * 1000).apply()
+        p(c).edit { putLong("expires", now + (seconds - 600).coerceAtLeast(60) * 1000) }
         token
     }
 

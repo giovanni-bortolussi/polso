@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.core.net.toUri
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Column
@@ -51,7 +52,7 @@ fun GarminScreen(onBack: () -> Unit) {
                 Column(Modifier.padding(16.dp)) {
                     Text("On Garmin Connect in a browser, open your account settings, find Personal API, create a key and copy it. Pick the longest life it offers.",
                         style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
-                    TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Garmin.KEY_PAGE))) } },
+                    TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Garmin.KEY_PAGE.toUri())) } },
                         contentPadding = PaddingValues(0.dp)) { Text("Open Garmin Connect settings") }
                     OutlinedTextField(key, { key = it }, label = { Text(if (hasKey) "API key (saved, paste to change)" else "API key") },
                         singleLine = true, visualTransformation = PasswordVisualTransformation(),

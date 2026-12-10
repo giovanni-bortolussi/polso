@@ -1,5 +1,6 @@
 package com.polso.app
 
+import androidx.core.content.edit
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -74,7 +75,7 @@ object MorningBrief {
 
     /** The morning note on or off (on by default once the coach is on). */
     fun on(c: Context) = p(c).getBoolean("on", true)
-    fun setOn(c: Context, v: Boolean) { p(c).edit().putBoolean("on", v).apply(); schedule(c) }
+    fun setOn(c: Context, v: Boolean) { p(c).edit { putBoolean("on", v) }; schedule(c) }
 
     /**
      * Notifications, on by default (Android still asks once), with a switch each on Settings › Notifications:
@@ -83,22 +84,22 @@ object MorningBrief {
      */
     fun noteNotifyOn(c: Context) = p(c).getBoolean("notify_note", p(c).getBoolean("notify", true))
     fun planNotifyOn(c: Context) = p(c).getBoolean("notify_plan", p(c).getBoolean("notify", true))
-    fun setNoteNotifyOn(c: Context, v: Boolean) = p(c).edit().putBoolean("notify_note", v).apply()
-    fun setPlanNotifyOn(c: Context, v: Boolean) = p(c).edit().putBoolean("notify_plan", v).apply()
+    fun setNoteNotifyOn(c: Context, v: Boolean) = p(c).edit { putBoolean("notify_note", v) }
+    fun setPlanNotifyOn(c: Context, v: Boolean) = p(c).edit { putBoolean("notify_plan", v) }
     /** "Your coach answered", when an answer finishes while you're in another app. On by default. */
     fun answerNotifyOn(c: Context) = p(c).getBoolean("notify_answer", true)
-    fun setAnswerNotifyOn(c: Context, v: Boolean) = p(c).edit().putBoolean("notify_answer", v).apply()
+    fun setAnswerNotifyOn(c: Context, v: Boolean) = p(c).edit { putBoolean("notify_answer", v) }
     /** Either kind is on. */
     fun notifyOn(c: Context) = noteNotifyOn(c) || planNotifyOn(c)
     /** Both kinds at once, as the Morning note switch and the Coach invite do. */
-    fun setNotifyOn(c: Context, v: Boolean) = p(c).edit().putBoolean("notify_note", v).putBoolean("notify_plan", v).apply()
+    fun setNotifyOn(c: Context, v: Boolean) = p(c).edit { putBoolean("notify_note", v).putBoolean("notify_plan", v) }
 
     /** You closed the "get your note when you wake up" card on Coach. */
     fun inviteClosed(c: Context) = p(c).getBoolean("invite_closed", false)
-    fun closeInvite(c: Context) = p(c).edit().putBoolean("invite_closed", true).apply()
+    fun closeInvite(c: Context) = p(c).edit { putBoolean("invite_closed", true) }
 
     private fun doneOn(c: Context) = p(c).getString("done", null)
-    private fun setDone(c: Context, d: LocalDate) = p(c).edit().putString("done", d.toString()).remove("fails").apply()
+    private fun setDone(c: Context, d: LocalDate) = p(c).edit { putString("done", d.toString()).remove("fails") }
 
     fun canNotify(c: Context) = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -169,7 +170,7 @@ object MorningBrief {
             run {
                 // Claude failed (no internet, no credit…). Try again in 15 minutes; after three tries, say so and stop.
                 val fails = p(c).getInt("fails", 0) + 1
-                p(c).edit().putInt("fails", fails).apply()
+                p(c).edit { putInt("fails", fails) }
                 if (fails >= 3 || !now.plusMinutes(15).isBefore(END)) {
                     tapToGet(c, "Today's note couldn't be written", "${error ?: ""} Tap to try again.".trim())
                     setDone(c, today)
@@ -226,7 +227,8 @@ object MorningBrief {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(open).setAutoCancel(true)
             .build()
-        runCatching { NotificationManagerCompat.from(c).notify(id, n) }
+        // Android 13+ may have the notification permission turned off: then nothing is shown.
+        try { NotificationManagerCompat.from(c).notify(id, n) } catch (_: SecurityException) { }
     }
 
     private fun notifyNote(c: Context, n: CoachNote) =

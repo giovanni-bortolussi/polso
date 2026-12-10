@@ -39,7 +39,10 @@
     <string name="ritmo_events_pick">Event calendars</string>
     <string name="ritmo_events_about">Appointments with a time, in order and in their calendar\'s colour. The ones that don\'t fit on the widget become “+n more events”.</string>
     <string name="ritmo_none">None</string>
-    <string name="ritmo_names_more">%1$s and %2$d more</string>
+    <plurals name="ritmo_names_more">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
+    </plurals>
     <string name="ritmo_google_contacts">Google Contacts</string>
     <string name="ritmo_google_contacts_sub">Birthdays saved in your contacts, as in Google Calendar</string>
 

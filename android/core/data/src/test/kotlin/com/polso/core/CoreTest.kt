@@ -420,22 +420,61 @@ class ChartTest {
 }
 
 class SummaryTest {
-    @Test fun `the summary shows coverage, normal, recent days, weeks and runs`() {
+    @Test fun `the summary shows coverage, the body's response, recent days, weeks and runs`() {
         val s = Summary.build(Fixtures.db(), Fixtures.today)
-        println(s.lines().take(60).joinToString("\n"))
+        println(s)
         assertTrue(s.startsWith("Today is Thursday 3 December 2026 (2026-12-03)."))
         assertTrue("- WHOOP nights (sleep, HRV, recovery): 270, from 2026-03-09 to 2026-12-03" in s)
-        assertTrue("- hrv_ms: " in s); assertTrue("- sleep_min: 6:47 to 7:04 (28 days)" in s)
-        assertEquals(14, s.substringAfter("LAST 14 DAYS").substringBefore("WEEK BY WEEK").lines().count { it.startsWith("2026-") })
+        // The body's response: every night number against the 30- and 90-day usual, load, sleep against need, mornings after, efficiency.
+        val body = s.substringAfter("HOW THE BODY IS RESPONDING").substringBefore("LAST 14 DAYS")
+        listOf("hrv_ms", "resting_hr_bpm", "breathing_rpm", "skin_temp_c", "sleep_min", "deep_min", "rem_min", "recovery_pct").forEach { m ->
+            val line = body.lines().first { it.startsWith("$m | ") }.split(" | ")
+            assertEquals(7, line.size, m); assertTrue(" to " in line[3] && " to " in line[4], m)
+            assertTrue(line[5] in setOf("below", "inside", "above") && line[6] in setOf("below", "inside", "above"), m)
+        }
+        assertTrue(Regex("sleep_min \\| \\d:\\d\\d \\| \\d:\\d\\d \\| \\d:\\d\\d to \\d:\\d\\d").containsMatchIn(body))
+        assertTrue(Regex("Sleep against need, last 7 measured nights: slept \\d+:\\d\\d of \\d+:\\d\\d needed").containsMatchIn(body))
+        assertTrue(Regex("Training load .*: \\d+ in the last 7 days against \\d+ per week over the last 28 days, ratio \\d\\.\\d\\d").containsMatchIn(body))
+        assertTrue(Regex("Running: \\d+\\.\\d km in the last 7 days against \\d+\\.\\d km per week").containsMatchIn(body))
+        assertTrue("WHOOP day strain: " in body)
+        // The Sunday long run (18 km against an average of about 11) and the Thursday tempo count; the mornings after are compared with the usual.
+        val after = body.substringAfter("The mornings after").lines().filter { it.startsWith("- 2026-") }
+        assertEquals(3, after.size)
+        assertTrue(after.any { "2026-11-29 Sun run 18.0 km" in it && Regex("next morning: hrv \\d+(\\.\\d)? \\([+-]\\d+(\\.\\d)?\\), resting hr").containsMatchIn(it) && "morning after that: hrv" in it }, after.joinToString("\n"))
+        assertTrue(after.none { "2026-12-03" in it }) // today's session has no morning after yet
+        assertTrue(Regex("Easy-run efficiency .*: \\d\\.\\d\\d over the last 4 weeks \\(\\d+ runs\\) against \\d\\.\\d\\d").containsMatchIn(body))
+        assertEquals(14, s.substringAfter("LAST 14 DAYS").substringBefore("LAST 12 WEEKS").lines().count { it.startsWith("2026-") })
         assertTrue("2026-11-22 | " in s && "run 18.0 km" in s && "strain 12.6" in s)
-        assertEquals(39, s.substringAfter("WEEK BY WEEK").substringBefore("EVERY RUN").lines().count { it.startsWith("2026-") })
+        assertEquals(12, s.substringAfter("LAST 12 WEEKS").substringBefore("RUNS OF THE LAST 6 WEEKS").lines().count { it.startsWith("2026-") })
+        val runs = s.substringAfter("RUNS OF THE LAST 6 WEEKS").lines().filter { it.matches(Regex("^\\d+ \\|.*")) }
+        assertEquals(18, runs.size); assertTrue("98 older runs are in view run" in s)
         assertTrue(Regex("\\d+ \\| 2026-12-03 \\| Thu \\| 8 \\| \\d:\\d\\d \\| \\d+ \\| Tempo \\| 82 \\| yes").containsMatchIn(s))
-        assertTrue(s.length < 30_000, "summary is ${s.length} characters")
+        assertTrue(s.length < 9_000, "summary is ${s.length} characters")
+    }
+
+    @Test fun `a week that jumps is called a jump, and a bad night is called below`() {
+        val raw = Fixtures.nineMonths()
+        // A much longer run today, and a night with very low HRV.
+        val runs = raw.garminActivities + Fixtures.run(9999, Fixtures.today.atTime(7, 0), km = 30.0, movingSec = 30 * 330.0).put("hrTimeInZone_4", 7200.0)
+        val recs = raw.whoopRecoveries.map { r -> if (r.getString("sleep_id") == "s${Fixtures.today.toEpochDay().toInt()}") Fixtures.recovery(r.getString("sleep_id"), hrv = 30.0, rhr = 60, score = 20) else r }
+        val s = Summary.build(Fixtures.db(Raw(raw.whoopSleeps, recs, raw.whoopCycles, raw.whoopWorkouts, runs, raw.garminDetails)), Fixtures.today)
+        val body = s.substringAfter("HOW THE BODY IS RESPONDING").substringBefore("LAST 14 DAYS")
+        val hrv = body.lines().first { it.startsWith("hrv_ms | ") }.split(" | "); val rhr = body.lines().first { it.startsWith("resting_hr_bpm | ") }.split(" | ")
+        assertEquals("30", hrv[1]); assertEquals("below", hrv[5]); assertEquals("above", rhr[5])
+        val ratio = Regex("ratio (\\d\\.\\d\\d)").find(body)!!.groupValues[1].toDouble()
+        assertTrue(ratio > 1.5, "ratio $ratio")
+    }
+
+    @Test fun `a few days of data give no body response rather than a wrong one`() {
+        val few = (0..2L).map { Fixtures.today.minusDays(it) }
+        val raw = Raw(whoopSleeps = few.map { Fixtures.sleep("s$it", it) }, whoopRecoveries = few.map { Fixtures.recovery("s$it") })
+        val s = Summary.build(Fixtures.db(raw), Fixtures.today)
+        assertFalse("HOW THE BODY IS RESPONDING" in s); assertTrue("LAST 14 DAYS" in s)
     }
 
     @Test fun `an empty database says so and does not fail`() {
         val s = Summary.build(Fixtures.db(Raw()), Fixtures.today)
-        assertTrue("Nothing yet" in s); assertTrue("(no data in these days)" in s); assertFalse("EVERY RUN" in s)
+        assertTrue("Nothing yet" in s); assertTrue("(no data in these days)" in s); assertFalse("RUNS OF THE LAST" in s); assertFalse("HOW THE BODY" in s)
     }
 
     @Test fun `times are written the way people read them`() {

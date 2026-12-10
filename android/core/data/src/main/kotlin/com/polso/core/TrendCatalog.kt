@@ -60,12 +60,12 @@ object TrendCatalog {
     /** Minutes after noon, so a bedtime of 23:30 and one of 00:30 sit next to each other. */
     private fun clock(col: String) = "SELECT date, (CAST(substr($col, 1, 2) AS INTEGER) * 60 + CAST(substr($col, 4, 2) AS INTEGER) + 720) % 1440 FROM day WHERE $col IS NOT NULL AND date $RANGE ORDER BY date"
     /** A hard session: 10+ minutes in zones 4-5, a high Garmin training effect, or a session Garmin called tempo, threshold, VO2max or anaerobic. */
-    private const val HARD = "(coalesce(w.hr_zone4_min, 0) + coalesce(w.hr_zone5_min, 0) >= 10 OR w.effect_aerobic >= 4 OR w.effect_anaerobic >= 2 " +
+    internal const val HARD = "(coalesce(w.hr_zone4_min, 0) + coalesce(w.hr_zone5_min, 0) >= 10 OR w.effect_aerobic >= 4 OR w.effect_anaerobic >= 2 " +
         "OR lower(w.effect_label) LIKE '%tempo%' OR lower(w.effect_label) LIKE '%threshold%' OR lower(w.effect_label) LIKE '%vo2%' OR lower(w.effect_label) LIKE '%anaerobic%')"
     private fun afterHard(col: String) =
         "SELECT d.date, d.$col FROM day d WHERE d.$col IS NOT NULL AND d.date $RANGE AND EXISTS (SELECT 1 FROM workout w WHERE w.date = date(d.date, '-1 day') AND $HARD) ORDER BY d.date"
     /** Training load from heart rate zones: a minute in zone N counts N. Works for Garmin and WHOOP sessions alike. */
-    private const val ZONE_LOAD = "coalesce(hr_zone1_min, 0) + 2 * coalesce(hr_zone2_min, 0) + 3 * coalesce(hr_zone3_min, 0) + 4 * coalesce(hr_zone4_min, 0) + 5 * coalesce(hr_zone5_min, 0)"
+    internal const val ZONE_LOAD = "coalesce(hr_zone1_min, 0) + 2 * coalesce(hr_zone2_min, 0) + 3 * coalesce(hr_zone3_min, 0) + 4 * coalesce(hr_zone4_min, 0) + 5 * coalesce(hr_zone5_min, 0)"
 
     private fun inWindow(rows: List<Row>, start: LocalDate, end: LocalDate) = rows.filter { !it.date.isBefore(start) && !it.date.isAfter(end) }
     private fun sum(i: Int = 0) = { rows: List<Row>, s: LocalDate, e: LocalDate -> inWindow(rows, s, e).sumOf { it.v[i] } }

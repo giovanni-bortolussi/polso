@@ -332,5 +332,11 @@ object PlanStore {
         }
         val pend = proposals(c).filter { it.status == "pending" }
         if (pend.isNotEmpty()) appendLine("Proposals still waiting for the person's answer: " + pend.joinToString("; ") { it.question })
+        // Why the plan looks the way it does: the changes the person accepted lately, with the coach's own reason (e.g. travelling until Saturday).
+        val used = proposals(c).filter { it.status == "used" && it.created.toLocalDate().isAfter(today.minusDays(14)) }.takeLast(3)
+        if (used.isNotEmpty()) {
+            appendLine("Plan changes the person accepted lately (the reasons still hold unless they say otherwise):")
+            used.forEach { appendLine("- ${it.created.toLocalDate().format(dayFmt)}: ${it.question.replace('\n', ' ')}" + if (it.why.isNotBlank()) " Why: ${it.why.replace('\n', ' ')}" else "") }
+        }
     }.trim()
 }

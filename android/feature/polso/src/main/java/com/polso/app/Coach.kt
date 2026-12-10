@@ -242,13 +242,14 @@ The person decides; nothing changes until they accept. Never plan or change a da
         appendLine()
         appendLine("What you know about this person from earlier chats:")
         if (notes.isEmpty()) appendLine("- nothing yet") else notes.forEach { appendLine("- $it") }
-        val recent = CoachStore.days(c).filter { it.date.isBefore(today) && it.date.isAfter(today.minusDays(4)) }
+        // Today counts too: what the person said in the chat this morning (travelling, a sore calf) must reach a brief written later in the day.
+        val recent = CoachStore.days(c).filter { !it.date.isAfter(today) && it.date.isAfter(today.minusDays(4)) }
         if (recent.isNotEmpty()) {
             appendLine()
             appendLine("Your notes and chats from the last days:")
             recent.forEach { d ->
                 val n = d.note?.let { "\"${it.title}\" ${it.today}" } ?: "no note"
-                val said = d.chat.filter { it.fromMe }.joinToString(" / ") { it.text.take(120) }
+                val said = d.chat.filter { it.fromMe }.joinToString(" / ") { it.text.take(200) }
                 appendLine("- ${d.date.format(dayFmt)}: $n" + if (said.isNotEmpty()) " The person said: $said" else "")
             }
         }

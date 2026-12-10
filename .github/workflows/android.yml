@@ -26,8 +26,10 @@ jobs:
     name: Versions check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The job never pushes, so the token is not left in the checked-out folder for later steps to find.
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: '${{ env.JAVA_VERSION }}' }
       - name: Compare with the newest stable versions
         env: { GH_TOKEN: '${{ github.token }}' }
@@ -37,12 +39,14 @@ jobs:
     name: Data layer tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The job never pushes, so the token is not left in the checked-out folder for later steps to find.
+        with: { persist-credentials: false }
       # The Gradle wrapper in the repository must be the genuine one (its checksum is checked against Gradle's list).
-      - uses: gradle/actions/wrapper-validation@v6
-      - uses: actions/setup-java@v6
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: '${{ env.JAVA_VERSION }}' }
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: Test the data layer
         working-directory: android
         run: ./gradlew :core:data:test --console=plain
@@ -51,10 +55,12 @@ jobs:
     name: Lint (warnings are errors)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The job never pushes, so the token is not left in the checked-out folder for later steps to find.
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: '${{ env.JAVA_VERSION }}' }
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: Lint the app and every module it uses
         working-directory: android
         run: ./gradlew :app:lintDebug --console=plain
@@ -66,30 +72,33 @@ jobs:
     name: Build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The job never pushes, so the token is not left in the checked-out folder for later steps to find.
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: '${{ env.JAVA_VERSION }}' }
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: Build debug, preview and release (R8)
         working-directory: android
         run: ./gradlew :app:assembleDebug :app:assemblePreview :app:assembleRelease --stacktrace --console=plain
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: polso-apk, path: android/app/build/outputs/apk/release/app-release.apk }
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: polso-debug-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: polso-preview-apk, path: android/app/build/outputs/apk/preview/app-preview.apk }
 
   preview:
     name: Publish the preview APK
     # Pull requests from this repository only (a fork gets no write access).
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    # Not Dependabot's either: GitHub gives its pull requests a read-only token, so publishing would fail and turn the check red.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     needs: apk
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: polso-preview-apk }
       - name: Pre-release preview-pr-N with Polso-Preview.apk (not "latest", so Obtainium and the friend link ignore it)
         env:
@@ -112,21 +121,22 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: '${{ env.JAVA_VERSION }}' }
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: Draw the screens and widgets (Robolectric + Roborazzi)
         working-directory: android
         run: ./gradlew :app:recordRoborazziDebug --console=plain
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: screenshots, path: android/app/build/outputs/roborazzi }
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with: { name: screenshot-test-report, path: android/app/build/reports/tests }
       - name: Post them on the pull request
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        # Skipped for forks and for Dependabot, whose token cannot write.
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
         env:
           GH_TOKEN: ${{ github.token }}
           N: ${{ github.event.pull_request.number }}
@@ -162,8 +172,10 @@ jobs:
       matrix:
         apk: [debug, release]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The job never pushes, so the token is not left in the checked-out folder for later steps to find.
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: apks }
       - name: Let the emulator use hardware acceleration
         run: |
@@ -173,15 +185,16 @@ jobs:
       - name: Tool to shrink the screenshots
         run: pip install --quiet --break-system-packages pillow || true
       - name: Start Polso with sample data and use it
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 34
+          # Polso needs Android 15 (minSdk 35): on an older emulator the APK would not install.
+          api-level: 35
           arch: x86_64
           target: google_apis
           profile: pixel_6
           disable-animations: true
           script: bash android/smoke/run.sh ${{ matrix.apk }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: smoke-${{ matrix.apk }}

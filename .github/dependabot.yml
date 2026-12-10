@@ -5,6 +5,9 @@ updates:
   - package-ecosystem: gradle
     directory: /android
     schedule: { interval: weekly, day: monday }
+    # A new version is proposed only after it has been out for a week: a release that turns out to be broken or tampered with
+    # is usually pulled before then. Security fixes are not delayed.
+    cooldown: { default-days: 7 }
     groups:
       androidx: { patterns: ['androidx.*'] }
       kotlin: { patterns: ['org.jetbrains.kotlin*', 'org.jetbrains.kotlinx*'] }
@@ -13,5 +16,8 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }
+    # A new version is proposed only after it has been out for a week: a release that turns out to be broken or tampered with
+    # is usually pulled before then. Security fixes are not delayed.
+    cooldown: { default-days: 7 }
     groups:
       actions: { patterns: ['*'] }

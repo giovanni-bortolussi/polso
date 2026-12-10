@@ -89,7 +89,8 @@ fi
 } >> "$out"
 for a in $(grep -rhoE 'uses: *[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[^ ]+' .github/workflows | sed 's/uses: *//; s/@.*//' | sort -u); do
   repo=$(echo "$a" | cut -d/ -f1-2)
-  used=$(grep -rhoE "uses: *$a@[^ ]+" .github/workflows | sed 's/.*@//' | sort -u | paste -sd' ' -)
+  # Actions are pinned to a commit, with the version in a comment after it ("@<commit> # v7.0.1"): that version is compared.
+  used=$(grep -rhoE "uses: *$a@[^ ]+( *# *v[0-9][^ ]*)?" .github/workflows | sed -E 's/.*# *//; s/.*@//' | sort -u | paste -sd' ' -)
   new=$(gh api "repos/$repo/releases/latest" --jq .tag_name 2>/dev/null)
   mark="✅"; case "$new" in "$used"*) ;; *) mark="⬆️";; esac; [ -z "$new" ] && mark="❓"
   echo "| $a | $used | ${new:-not found} | $mark |" >> "$out"

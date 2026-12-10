@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The agenda only reads the calendars on this phone, and only after you turn it on (Settings › Agenda). -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- Birthdays: Google keeps them in Contacts, and does not sync its Birthdays calendar to the phone. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+</manifest>

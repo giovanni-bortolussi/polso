@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Polso</string>
-    <string name="widget_description">Your WHOOP recovery for the last 7 days, and last night\'s sleep, HRV, resting heart rate and breathing with their week.</string>
+    <string name="app_name" translatable="false">Polso</string>
 </resources>

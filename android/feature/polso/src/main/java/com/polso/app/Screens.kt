@@ -1,0 +1,182 @@
+package com.polso.app
+
+import com.polso.feature.polso.R
+
+import androidx.compose.ui.res.stringResource
+
+import com.polso.ui.*
+
+import androidx.core.net.toUri
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/* ---------------- small shared pieces ---------------- */
+
+val Warn = Color(0xFFD99A1E)
+val WarnText @Composable get() = if (MaterialTheme.colorScheme.background.red < 0.5f) Color(0xFFF0C56B) else Color(0xFF845600)
+val GoodText @Composable get() = if (MaterialTheme.colorScheme.background.red < 0.5f) Color(0xFF7FD59D) else Color(0xFF1F7A45)
+val shortFmt: DateTimeFormatter get() = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+
+fun pace(sec: Int) = "${sec / 60}:${"%02d".format(sec % 60)} /km"
+@Composable
+fun Section(text: String, right: String? = null) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 10.dp)) {
+        Text(text, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.weight(1f))
+        right?.let { Text(it, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, color = Muted) }
+    }
+}
+
+@Composable
+fun Box14(modifier: Modifier = Modifier, color: Color = CardColor, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(color)
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(20.dp),
+        content = content,
+    )
+}
+
+/** Where one day sits against your normal, for the detail chart's colours and the words under the big number. */
+enum class Spot { NORMAL, BETTER, WORSE, LOOK, UNKNOWN }
+
+/** Sleep and breathing far past the "good" edge (more than one normal-width) can also mean something is off. */
+val farGoodIsOdd = setOf(Series.SLEEP, Series.BREATHING)
+
+fun spot(m: Series, v: Double?, n: Normal?): Spot {
+    if (v == null || n == null) return Spot.UNKNOWN
+    if (v in n.low..n.high) return Spot.NORMAL
+    val better = if (m.lowerIsBetter) v < n.low else v > n.high
+    if (!better) return Spot.WORSE
+    val width = (n.high - n.low).coerceAtLeast(1e-6)
+    val past = if (v < n.low) n.low - v else v - n.high
+    return if (m in farGoodIsOdd && past > width) Spot.LOOK else Spot.BETTER
+}
+
+/** Soft green for "in your normal", the full green for "better than usual". */
+val SoftGood @Composable get() = androidx.compose.ui.graphics.lerp(GoodColor, CardColor, 0.55f)
+
+@Composable
+fun spotColor(s: Spot): Color = when (s) {
+    Spot.NORMAL -> SoftGood; Spot.BETTER -> GoodColor; Spot.WORSE -> BadColor; Spot.LOOK -> Warn; Spot.UNKNOWN -> MaterialTheme.colorScheme.outline
+}
+
+@Composable
+fun spotText(s: Spot, n: Normal?): Pair<String, Color> = when {
+    n == null -> stringResource(R.string.spot_learning) to Muted
+    s == Spot.NORMAL -> stringResource(R.string.spot_normal) to GoodText
+    s == Spot.BETTER -> stringResource(R.string.spot_better) to GoodText
+    s == Spot.WORSE -> stringResource(R.string.spot_worse) to BadColor
+    s == Spot.LOOK -> stringResource(R.string.spot_look) to WarnText
+    else -> stringResource(R.string.spot_none) to Muted
+}
+
+/** Shown when Claude said the account has no credit left. */
+@Composable
+fun NoCreditBanner() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).background(Warn.copy(alpha = 0.18f), RoundedCornerShape(10.dp)).padding(10.dp),
+    ) {
+        Text(stringResource(R.string.credit_title), fontWeight = FontWeight.Bold, color = WarnText)
+        Text(stringResource(R.string.credit_text), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.credit_open), color = WarnText, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(6.dp)).clickable {
+                quietly {
+                    ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                        "https://console.anthropic.com/settings/billing".toUri()))
+                }
+            })
+    }
+}
+
+/* ---------------- Claude settings ---------------- */
+
+/** Bars with an optional dashed goal line. Tap a bar to see its value; the last bar is drawn solid. */
+@Composable
+fun GoalBars(values: List<Double>, goal: Double?, colors: List<Color>, lineColor: Color, labels: List<String>) {
+    val labelColor = Muted
+    var sel by remember(values) { mutableStateOf<Int?>(null) }
+    Canvas(Modifier.fillMaxWidth().height(110.dp).padding(vertical = 8.dp).pointerInput(values) {
+        detectTapGestures { o -> val i = (o.x / (size.width.toFloat() / values.size.coerceAtLeast(1))).toInt().coerceIn(0, values.size - 1); sel = if (sel == i) null else i }
+    }) {
+        val maxV = (listOfNotNull(values.maxOrNull(), goal).maxOrNull() ?: 1.0).coerceAtLeast(0.001) * 1.15
+        val minV = if (goal != null && values.all { it > 0 }) (listOfNotNull(values.minOrNull(), goal).min() * 0.85) else 0.0
+        fun y(v: Double) = (size.height * (1 - (v - minV) / (maxV - minV))).toFloat()
+        val n = values.size.coerceAtLeast(1); val slot = size.width / n; val w = slot * 0.6f
+        values.forEachIndexed { i, v ->
+            val top = y(v).coerceAtMost(size.height - 2f)
+            val alpha = when { sel == i -> 1f; sel != null -> 0.3f; i == values.size - 1 -> 1f; else -> 0.5f }
+            drawRoundRect(colors[i].copy(alpha = alpha), Offset(i * slot + (slot - w) / 2, top), Size(w, size.height - top), CornerRadius(4.dp.toPx()))
+        }
+        goal?.let {
+            val gy = y(it)
+            drawLine(lineColor, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1.5.dp.toPx(),
+                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 9f)))
+        }
+        drawLine(labelColor.copy(alpha = 0.3f), Offset(0f, size.height), Offset(size.width, size.height), 1f)
+    }
+    Text(sel?.let { labels.getOrNull(it) } ?: stringResource(R.string.bars_tap), style = MaterialTheme.typography.bodySmall,
+        fontWeight = if (sel != null) FontWeight.Bold else FontWeight.Normal, color = if (sel != null) MaterialTheme.colorScheme.onSurface else Muted)
+}
+
+/** A Material 3 filter chip; [dot] shows the source's colour. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun Chip(text: String, on: Boolean, dot: Color? = null, onClick: () -> Unit) {
+    androidx.compose.material3.FilterChip(
+        selected = on, onClick = onClick, label = { Text(text, fontWeight = FontWeight.SemiBold) },
+        leadingIcon = dot?.let { c -> { Box(Modifier.size(8.dp).background(c, CircleShape)) } },
+        shape = RoundedCornerShape(50),
+    )
+}

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ritmo_widget_description">Fase della giornata, compleanni ed eventi di oggi</string>
+    <string name="ritmo_tomorrow">Domani</string>
+    <string name="ritmo_no_access">Tocca per consentire a Polso di leggere i calendari</string>
+    <string name="ritmo_now">ora</string>
+    <string name="ritmo_left">ancora %1$s</string>
+    <string name="ritmo_next_phase_in">Prossima fase · tra %1$s</string>
+    <string name="ritmo_first_phase_tomorrow">Prima fase di domani</string>
+    <string name="ritmo_no_phase_tomorrow">Nessuna fase domani</string>
+    <string name="ritmo_day_over">Giornata conclusa</string>
+    <string name="ritmo_no_events">Nessun evento oggi</string>
+    <string name="ritmo_no_more_events">Nessun altro evento oggi</string>
+    <plurals name="ritmo_more_events">
+        <item quantity="one">+%d altro evento</item>
+        <item quantity="many">+%d altri eventi</item>
+        <item quantity="other">+%d altri eventi</item>
+    </plurals>
+    <string name="ritmo_untitled">(senza titolo)</string>
+    <string name="ritmo_min">%d min</string>
+    <string name="ritmo_hours">%d h</string>
+    <string name="ritmo_hours_min">%1$d h %2$02d</string>
+
+    <string name="ritmo_card_title">Agenda</string>
+
+    <string name="ritmo_phases">Fasi della giornata</string>
+    <string name="ritmo_phases_pick">Calendario delle fasi</string>
+    <string name="ritmo_phases_about">Un calendario in cui dividi la giornata in blocchi, come sveglia, lavoro, pranzo o sport. Il widget mostra il blocco in corso, con una barra e quanto manca, oppure il prossimo. Se non usi un calendario così, lascia «Nessuno» e questa tessera non compare.</string>
+    <string name="ritmo_birthdays_title">Compleanni</string>
+    <string name="ritmo_birthdays_pick">Da dove prendere i compleanni</string>
+    <string name="ritmo_birthdays_about">Quante persone compiono gli anni oggi, in una piccola tessera con la torta, solo nei giorni in cui ce ne sono. Di solito i compleanni sono salvati nei Contatti Google.</string>
+    <string name="ritmo_all_day_title">Tutto il giorno</string>
+    <string name="ritmo_all_day_pick">Calendari di tutto il giorno</string>
+    <string name="ritmo_all_day_about">Gli eventi senza orario, come ferie, ricorrenze o festività. Il widget ne mostra il numero in una piccola tessera, solo nei giorni in cui ce ne sono.</string>
+    <string name="ritmo_events">Eventi</string>
+    <string name="ritmo_events_pick">Calendari degli eventi</string>
+    <string name="ritmo_events_about">Gli appuntamenti con un orario, in ordine e con il colore del loro calendario. Quelli che non entrano nel widget diventano «+n altri eventi».</string>
+    <string name="ritmo_none">Nessuno</string>
+    <plurals name="ritmo_names_more">
+        <item quantity="one">%1$s e %2$d altro</item>
+        <item quantity="many">%1$s e altri %2$d</item>
+        <item quantity="other">%1$s e altri %2$d</item>
+    </plurals>
+    <string name="ritmo_google_contacts">Contatti Google</string>
+    <string name="ritmo_google_contacts_sub">I compleanni salvati nei contatti, come in Google Calendar</string>
+
+    <string-array name="ritmo_sample_events">
+        <item>Palestra</item>
+        <item>Call con Luca</item>
+        <item>Dentista</item>
+        <item>Corsa</item>
+        <item>Cena da Giulia</item>
+    </string-array>
+    <string-array name="ritmo_sample_all_day">
+        <item>Ferie Marco</item>
+        <item>Mercatino di Natale</item>
+    </string-array>
+    <string name="ritmo_sample_phase">Pranzo e stacco</string>
+    <string-array name="ritmo_sample_calendars">
+        <item>Personale</item>
+        <item>Lavoro</item>
+        <item>Fasi della giornata</item>
+        <item>Famiglia</item>
+        <item>Festività in Italia</item>
+    </string-array>
+
+    <!-- Settings › Agenda -->
+    <string name="agenda_widget_placed">Il widget Ritmo è sulla schermata Home. Le modifiche si vedono subito.</string>
+    <string name="agenda_add_widget">Aggiungi il widget Ritmo alla schermata Home</string>
+    <string name="agenda_prototype_note">Versione di prova: i calendari e la giornata sono inventati. Per ora non viene letto nulla dal telefono.</string>
+    <string name="agenda_group_agenda">Agenda</string>
+    <string name="agenda_show_day">Mostra la mia giornata</string>
+    <string name="agenda_show_day_sub">Una scheda in Oggi e il widget Ritmo. Quando la accendi, Polso chiede di leggere i calendari.</string>
+    <string name="agenda_group_sections">Sezioni</string>
+    <string name="agenda_sections_hint">Tocca una sezione per sapere cosa mostra e sceglierne i calendari. Una sezione senza calendari non compare.</string>
+    <string name="agenda_group_look">Aspetto</string>
+    <string name="agenda_show_past">Mostra eventi già finiti</string>
+    <string name="agenda_show_past_sub">Altrimenti spariscono quando finiscono</string>
+    <string name="agenda_tap">Tocco sul widget o sulla scheda</string>
+    <string name="agenda_tap_sub">Apre Google Calendar su oggi</string>
+    <string name="agenda_group_coach">Coach</string>
+    <string name="agenda_coach_reads">Il coach può leggere la mia agenda</string>
+    <string name="agenda_coach_reads_sub">Spento: Claude non vede mai calendari e compleanni. Acceso: il coach legge fasi ed eventi di oggi quando gli chiedi qualcosa.</string>
+    <string name="agenda_privacy">Calendari e contatti vengono letti solo su questo telefono, ogni volta che l\'agenda viene disegnata. Gli eventi non vengono mai copiati né salvati, ed escono dal telefono solo se lasci che il coach li legga.</string>
+    <string name="agenda_turn_on_first">Attiva \"Mostra la mia giornata\" per scegliere i calendari e le altre opzioni qui sotto.</string>
+</resources>

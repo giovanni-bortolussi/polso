@@ -1,54 +1,166 @@
 name: Android build
-# Builds the Polso APK on every push to main, to check that it compiles, and runs the data layer's tests.
-# Started by hand (Actions > Android build > Run workflow), it also starts the app on an emulator with sample data and checks that it works.
-# It also runs on every pull request, so a change is built and tested before it is merged.
+# On every pull request and every push to main: the data layer's tests, lint (every warning is an error), the debug, preview
+# and release (R8) builds, and screenshots of the screens and both widgets (light and dark).
+# On a pull request from this repository it also publishes the "Polso Preview" APK as a pre-release with a direct download link,
+# and posts the screenshots in a comment. Started by hand (Actions › Android build › Run workflow), it also tries the app on
+# an emulator with sample data.
 on:
   push:
     branches: [main]
-    paths: [android/**, .github/workflows/android.yml]
+    paths: [android/**, .github/**]
   pull_request:
-    paths: [android/**, .github/workflows/android.yml]
+    paths: [android/**, .github/**]
   workflow_dispatch:
-# This workflow only reads the code: it gets no permission to change the repository.
+# Read only, unless a job below asks for more.
 permissions:
   contents: read
 # A newer push to the same branch replaces the run that is still going.
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
+env:
+  # The newest LTS JDK. The app's bytecode is Java 21.
+  JAVA_VERSION: '25'
 jobs:
+  versions:
+    name: Versions check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The job never pushes, so the token is not left in the checked-out folder for later steps to find.
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: '${{ env.JAVA_VERSION }}' }
+      - name: Compare with the newest stable versions
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: bash .github/scripts/versions.sh
+
   core:
     name: Data layer tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '21' }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '9.9.3' }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The job never pushes, so the token is not left in the checked-out folder for later steps to find.
+        with: { persist-credentials: false }
+      # The Gradle wrapper in the repository must be the genuine one (its checksum is checked against Gradle's list).
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: '${{ env.JAVA_VERSION }}' }
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: Test the data layer
-        run: gradle -p android/core test --console=plain
-  apk:
+        working-directory: android
+        run: ../.github/scripts/gradle.sh :core:data:test --console=plain
+
+  lint:
+    name: Lint (warnings are errors)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '9.9.3' }
-      - name: Build the test APK
-        run: gradle -p android :app:assembleDebug --console=plain
-      - name: Build APK
-        env: { VERSION_CODE: '${{ github.run_number }}' }
-        run: gradle -p android :app:assembleRelease --stacktrace --console=plain
-      - uses: actions/upload-artifact@v4
-        with:
-          name: polso-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: polso-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The job never pushes, so the token is not left in the checked-out folder for later steps to find.
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: '${{ env.JAVA_VERSION }}' }
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Lint the app and every module it uses
+        working-directory: android
+        run: ../.github/scripts/gradle.sh :app:lintDebug --console=plain
+      - name: Every lint finding
+        if: failure()
+        run: find android -path '*/build/reports/lint-results-*.txt' -exec cat {} + 2>/dev/null || true
+
+  apk:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The job never pushes, so the token is not left in the checked-out folder for later steps to find.
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: '${{ env.JAVA_VERSION }}' }
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Build debug, preview and release (R8)
+        working-directory: android
+        run: ../.github/scripts/gradle.sh :app:assembleDebug :app:assemblePreview :app:assembleRelease --stacktrace --console=plain
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: polso-apk, path: android/app/build/outputs/apk/release/app-release.apk }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: polso-debug-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: polso-preview-apk, path: android/app/build/outputs/apk/preview/app-preview.apk }
+
+  preview:
+    name: Publish the preview APK
+    # Pull requests from this repository only (a fork gets no write access).
+    # Not Dependabot's either: GitHub gives its pull requests a read-only token, so publishing would fail and turn the check red.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: polso-preview-apk }
+      - name: Pre-release preview-pr-N with Polso-Preview.apk (not "latest", so Obtainium and the friend link ignore it)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          N: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mv app-preview.apk Polso-Preview.apk
+          gh release delete "preview-pr-$N" --cleanup-tag -y >/dev/null 2>&1 || true
+          gh release create "preview-pr-$N" Polso-Preview.apk --prerelease --latest=false --target "$SHA" \
+            --title "Polso Preview (PR #$N)" \
+            --notes "Test build of pull request #$N, commit ${SHA:0:7}. Installs next to Polso as \"Polso Preview\" (com.polso.app.preview) and does not touch Polso's or Ritmo's data. Download: https://github.com/$GH_REPO/releases/download/preview-pr-$N/Polso-Preview.apk"
+          echo "Direct link: https://github.com/$GH_REPO/releases/download/preview-pr-$N/Polso-Preview.apk" >> "$GITHUB_STEP_SUMMARY"
+
+  screenshots:
+    name: Screenshots
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: '${{ env.JAVA_VERSION }}' }
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Draw the screens and widgets (Robolectric + Roborazzi)
+        working-directory: android
+        run: ../.github/scripts/gradle.sh :app:recordRoborazziDebug --console=plain
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: screenshots, path: android/app/build/outputs/roborazzi }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with: { name: screenshot-test-report, path: android/app/build/reports/tests }
+      - name: Post them on the pull request
+        # Skipped for forks and for Dependabot, whose token cannot write.
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # The pictures go to the ci-screenshots branch (never merged), one folder per run, and a comment shows them.
+          dir="pr-$N/${{ github.run_number }}"
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin ci-screenshots || true
+          if git rev-parse -q --verify origin/ci-screenshots >/dev/null; then git worktree add shots origin/ci-screenshots; git -C shots checkout -B ci-screenshots
+          else git worktree add --orphan -b ci-screenshots shots; fi
+          mkdir -p "shots/$dir"; cp android/app/build/outputs/roborazzi/*.png "shots/$dir/"
+          git -C shots add -A; git -C shots commit -qm "Screenshots for PR #$N (${SHA:0:7})"; git -C shots push -q origin ci-screenshots
+          base="https://raw.githubusercontent.com/${{ github.repository }}/ci-screenshots/$dir"
+          {
+            echo "<!-- polso-screenshots -->"
+            echo "### Screenshots (commit ${SHA:0:7})"
+            echo "Drawn by Robolectric with sample data, in the default wallpaper colours. On the phone the colours follow your wallpaper."
+            for f in $(ls shots/$dir | sort); do echo; echo "**${f%.png}**"; echo; echo "<img src=\"$base/$f\" width=\"360\">"; done
+          } > body.md
+          id=$(gh api "repos/${{ github.repository }}/issues/$N/comments?per_page=100" --jq '[.[] | select(.body | startswith("<!-- polso-screenshots -->"))][0].id // empty')
+          if [ -n "$id" ]; then gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$id" -F body=@body.md >/dev/null
+          else gh api "repos/${{ github.repository }}/issues/$N/comments" -F body=@body.md >/dev/null; fi
+
   smoke:
     name: Try the app on an emulator
     # Only when started by hand: it takes a few minutes.
@@ -60,8 +172,10 @@ jobs:
       matrix:
         apk: [debug, release]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The job never pushes, so the token is not left in the checked-out folder for later steps to find.
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: apks }
       - name: Let the emulator use hardware acceleration
         run: |
@@ -71,15 +185,16 @@ jobs:
       - name: Tool to shrink the screenshots
         run: pip install --quiet --break-system-packages pillow || true
       - name: Start Polso with sample data and use it
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 34
+          # Polso needs Android 15 (minSdk 35): on an older emulator the APK would not install.
+          api-level: 35
           arch: x86_64
           target: google_apis
           profile: pixel_6
           disable-animations: true
           script: bash android/smoke/run.sh ${{ matrix.apk }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: smoke-${{ matrix.apk }}

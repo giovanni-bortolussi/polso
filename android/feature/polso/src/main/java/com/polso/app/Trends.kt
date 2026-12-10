@@ -1,5 +1,7 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
 import com.polso.ui.*
 
 import java.time.LocalDate
@@ -7,6 +9,14 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+
+/** A series' name in the phone's language ([Series.title] stays English, for the coach). */
+@androidx.compose.runtime.Composable
+fun seriesTitle(s: Series): String = androidx.compose.ui.res.stringResource(when (s) {
+    Series.SLEEP -> R.string.series_sleep; Series.RESTING_HR -> R.string.series_rhr; Series.BREATHING -> R.string.series_breathing
+    Series.OXYGEN -> R.string.series_oxygen; Series.DEEP_SLEEP -> R.string.series_deep; Series.HRV -> R.string.series_hrv
+    Series.PACE -> R.string.series_pace; Series.EFFICIENCY -> R.string.series_efficiency; Series.VO2MAX -> R.string.series_vo2max
+})
 
 /* ---------------- the small numbers behind the widget and older chat charts, worked out on this phone ---------------- */
 

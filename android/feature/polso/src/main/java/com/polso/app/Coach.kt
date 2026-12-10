@@ -1,5 +1,7 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
 import com.polso.ui.*
 
 import android.content.Context
@@ -262,7 +264,7 @@ The person decides; nothing changes until they accept. Never plan or change a da
         val ask = (hint?.let { "$it\n\n" } ?: "") + if (plans) "$NOTE_ASK\nAfter the JSON you may add plan lines as described here:${planRules(today)}" else NOTE_ASK
         // The note is written from the summary alone: no lookups, so it stays quick and cheap.
         val text = Claude.run(c, SYSTEM, listOf(Msg(true, listOf(Part.Text("$ctx\n\n$ask")))), tools = false).text
-        if (plans) PlanStore.applyPlanTags(c, text, "Suggested in ${today.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }}'s note", today,
+        if (plans) PlanStore.applyPlanTags(c, text, c.getString(R.string.origin_note, today.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())), today,
             PlanStore.doneDates(c, days, today))?.let { id ->
             // A change to days already planned: say so in today's chat, with the proposal card.
             CoachStore.update(c, today) { d -> d.copy(chat = d.chat + ChatMsg(false, "I'd like to change your plan.", model = brain, proposal = id)) }
@@ -279,7 +281,7 @@ The person decides; nothing changes until they accept. Never plan or change a da
         val a = Claude.run(c, system, turns.map { (me, text) -> Msg(me, listOf(Part.Text(text))) }, tools = true)
         // Plan lines and proposals: only with a goal note. The tags never show in the text.
         val doneDays = PlanStore.doneDates(c, days, today)
-        val prop = if (plansOn(c)) PlanStore.applyProposeTag(c, a.text, today, doneDays) ?: PlanStore.applyPlanTags(c, a.text, "Suggested in today's chat", today, doneDays) else null
+        val prop = if (plansOn(c)) PlanStore.applyProposeTag(c, a.text, today, doneDays) ?: PlanStore.applyPlanTags(c, a.text, c.getString(R.string.origin_chat), today, doneDays) else null
         val (text, fact) = parseReply(PlanStore.strip(a.text))
         val known = CoachStore.notes(c)
         return ChatMsg(false, text.ifEmpty { "Here it is." }, model = ClaudeSettings.brainTitle(c), proposal = prop,

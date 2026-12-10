@@ -1,5 +1,9 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
+import androidx.compose.ui.res.stringResource
+
 import com.polso.ui.*
 
 import androidx.compose.ui.semantics.semantics
@@ -70,7 +74,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val longDate = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
+private val longDate = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.getDefault())
 
 /* ---------------- shared pieces for the editor pages ---------------- */
 
@@ -96,10 +100,10 @@ private fun EditorPage(title: String, onBack: () -> Unit, save: String, canSave:
 private fun Wheel(label: String, value: String, onUp: () -> Unit, onDown: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = Muted)
-        IconButton(onClick = onUp) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "More $label") }
+        IconButton(onClick = onUp) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.wheel_more, label)) }
         Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             modifier = Modifier.clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 6.dp))
-        IconButton(onClick = onDown) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Less $label") }
+        IconButton(onClick = onDown) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.wheel_less, label)) }
     }
 }
 
@@ -113,13 +117,13 @@ private fun TimeDialog(title: String, seconds: Int, hours: Boolean, onDone: (Int
         onDismissRequest = onDismiss, title = { Text(title) },
         text = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                if (hours) Wheel("hours", "$h", { h = (h + 1) % 10 }, { h = (h + 9) % 10 })
-                Wheel("min", "%02d".format(m), { m = (m + 1) % 60 }, { m = (m + 59) % 60 })
-                Wheel("sec", "%02d".format(s), { s = (s + 5) % 60 }, { s = (s + 55) % 60 })
+                if (hours) Wheel(stringResource(R.string.wheel_hours), "$h", { h = (h + 1) % 10 }, { h = (h + 9) % 10 })
+                Wheel(stringResource(R.string.wheel_min), "%02d".format(m), { m = (m + 1) % 60 }, { m = (m + 59) % 60 })
+                Wheel(stringResource(R.string.wheel_sec), "%02d".format(s), { s = (s + 5) % 60 }, { s = (s + 55) % 60 })
             }
         },
-        confirmButton = { TextButton(onClick = { onDone(h * 3600 * (if (hours) 1 else 0) + m * 60 + s) }) { Text("Done") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onDone(h * 3600 * (if (hours) 1 else 0) + m * 60 + s) }) { Text(stringResource(R.string.common_done)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
@@ -138,8 +142,8 @@ private fun NumberDialog(title: String, value: Int, min: Int, max: Int, unit: St
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onDone(v) }) { Text("Done") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onDone(v) }) { Text(stringResource(R.string.common_done)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
@@ -163,10 +167,12 @@ private fun WordsCard(field: androidx.compose.foundation.text.input.TextFieldSta
 private fun GoalType.icon(): ImageVector = when (this) {
     GoalType.RACE -> Icons.Filled.Star; GoalType.WEEKLY_KM -> Icons.Filled.DateRange; GoalType.PACE -> TrendIcon; GoalType.OTHER -> Icons.Filled.Edit
 }
-private fun GoalType.label() = when (this) { GoalType.RACE -> "Race"; GoalType.WEEKLY_KM -> "Weekly distance"; GoalType.PACE -> "Pace"; GoalType.OTHER -> "Something else" }
-private fun GoalType.line() = when (this) {
-    GoalType.RACE -> "A time on race day"; GoalType.WEEKLY_KM -> "Km every week"; GoalType.PACE -> "A pace per km"; GoalType.OTHER -> "In your own words"
-}
+@Composable
+private fun GoalType.label() = stringResource(when (this) { GoalType.RACE -> R.string.goal_race; GoalType.WEEKLY_KM -> R.string.goal_weekly; GoalType.PACE -> R.string.goal_pace; GoalType.OTHER -> R.string.goal_other })
+@Composable
+private fun GoalType.line() = stringResource(when (this) {
+    GoalType.RACE -> R.string.goal_race_line; GoalType.WEEKLY_KM -> R.string.goal_weekly_line; GoalType.PACE -> R.string.goal_pace_line; GoalType.OTHER -> R.string.goal_other_line
+})
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -192,7 +198,7 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
     }
     val status = remember(old) { old?.let { GoalMath.status(it, days, today) } }
 
-    EditorPage("Your goal", onBack, if (old == null) "Save goal" else "Save changes", goal != null, { Goals.save(context, goal); onSaved() }) {
+    EditorPage(stringResource(R.string.goal_title), onBack, stringResource(if (old == null) R.string.goal_save else R.string.goal_save_changes), goal != null, { Goals.save(context, goal); onSaved() }) {
         // Where you stand on the goal you have now.
         if (status != null) item {
             Box14 {
@@ -208,7 +214,7 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
                 }
             }
         }
-        item { GroupLabel("Kind of goal") }
+        item { GroupLabel(stringResource(R.string.goal_kind)) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GoalType.entries.chunked(2).forEach { pair ->
@@ -231,60 +237,60 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
             }
         }
         if (type != GoalType.OTHER) {
-            item { GroupLabel("Details") }
+            item { GroupLabel(stringResource(R.string.goal_details)) }
             item {
                 ListGroup {
                     when (type) {
                         GoalType.RACE -> {
                             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp)) {
-                                Text("Distance", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                                Text(stringResource(R.string.goal_distance), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
-                                    listOf(5.0 to "5K", 10.0 to "10K", 21.0975 to "Half", 42.195 to "Marathon").forEach { (d, t) -> Chip(t, dist == d) { dist = d } }
+                                    listOf(5.0 to "5K", 10.0 to "10K", 21.0975 to stringResource(R.string.goal_half), 42.195 to stringResource(R.string.goal_marathon)).forEach { (d, t) -> Chip(t, dist == d) { dist = d } }
                                 }
                             }
                             RowDivider()
-                            ListRow("Target time", "Your finish time on race day", value = raceSec?.let { hms(it) } ?: "Choose", onClick = { dialog = "race" })
+                            ListRow(stringResource(R.string.goal_target_time), stringResource(R.string.goal_target_time_sub), value = raceSec?.let { hms(it) } ?: stringResource(R.string.goal_choose), onClick = { dialog = "race" })
                             RowDivider()
-                            ListRow("Race date", if (date == null) "Optional. The coach counts the weeks left." else null,
-                                value = date?.format(longDate) ?: "Choose", onClick = { dialog = "date" })
+                            ListRow(stringResource(R.string.goal_race_date), if (date == null) stringResource(R.string.goal_race_date_sub) else null,
+                                value = date?.format(longDate) ?: stringResource(R.string.goal_choose), onClick = { dialog = "date" })
                         }
-                        GoalType.WEEKLY_KM -> ListRow("Weekly distance", "Monday to Sunday, all your runs together") {
+                        GoalType.WEEKLY_KM -> ListRow(stringResource(R.string.goal_weekly), stringResource(R.string.goal_weekly_sub)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 StepButton("−") { weekly = (weekly - 1).coerceAtLeast(1) }
                                 Text("$weekly km", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.width(64.dp))
                                 StepButton("+") { weekly = (weekly + 1).coerceAtMost(200) }
                             }
                         }
-                        GoalType.PACE -> ListRow("Pace target", "The average pace you want on your runs", value = paceText(paceSec), onClick = { dialog = "pace" })
+                        GoalType.PACE -> ListRow(stringResource(R.string.goal_pace_target), stringResource(R.string.goal_pace_target_sub), value = paceText(paceSec), onClick = { dialog = "pace" })
                         GoalType.OTHER -> {}
                     }
                 }
             }
         }
-        item { GroupLabel(if (type == GoalType.OTHER) "Your goal, in your own words" else "In your own words (optional)") }
-        item { WordsCard(noteField, "For example: first half marathon, I want to finish strong and not injured.") }
+        item { GroupLabel(stringResource(if (type == GoalType.OTHER) R.string.goal_words_other else R.string.goal_words)) }
+        item { WordsCard(noteField, stringResource(R.string.goal_words_hint)) }
         goal?.takeIf { it.type == GoalType.RACE }?.let { g ->
             item {
                 val pace = ((g.seconds ?: 0) / (g.km ?: 1.0)).toInt()
                 val wk = ((g.km ?: 0.0) * 1.2).coerceIn(15.0, 60.0).let { (it / 5).toInt() * 5 }
                 Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.tertiaryContainer).padding(14.dp)) {
                     Icon(SparkleIcon, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(16.dp).padding(top = 2.dp))
-                    Text("  Target pace ${paceText(pace)} · about $wk km a week", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                    Text("  " + stringResource(R.string.goal_target_pace, paceText(pace), wk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
                 }
             }
         }
         if (old != null) item {
             Spacer(Modifier.height(8.dp))
             ListGroup {
-                Text("Remove goal", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = BadColor,
+                Text(stringResource(R.string.goal_remove), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = BadColor,
                     modifier = Modifier.fillMaxWidth().clip(RowTileShape).clickable { confirmRemove = true }.padding(horizontal = 16.dp, vertical = 14.dp))
             }
         }
     }
 
     when (dialog) {
-        "race" -> TimeDialog("Target time", raceSec ?: 7200, true, { raceSec = it.takeIf { s -> s > 0 }; dialog = null }, { dialog = null })
-        "pace" -> TimeDialog("Pace per km", paceSec, false, { paceSec = it.coerceIn(120, 900); dialog = null }, { dialog = null })
+        "race" -> TimeDialog(stringResource(R.string.goal_target_time), raceSec ?: 7200, true, { raceSec = it.takeIf { s -> s > 0 }; dialog = null }, { dialog = null })
+        "pace" -> TimeDialog(stringResource(R.string.goal_pace_per_km), paceSec, false, { paceSec = it.coerceIn(120, 900); dialog = null }, { dialog = null })
         "date" -> {
             val start = (date ?: today.plusWeeks(12)).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
             val state = rememberDatePickerState(initialSelectedDateMillis = start)
@@ -292,27 +298,29 @@ fun GoalScreen(days: List<Day>, today: LocalDate, onBack: () -> Unit, onSaved: (
                 onDismissRequest = { dialog = null },
                 confirmButton = { TextButton(onClick = {
                     date = state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }; dialog = null
-                }) { Text("Done") } },
-                dismissButton = { TextButton(onClick = { date = null; dialog = null }) { Text("No date") } },
+                }) { Text(stringResource(R.string.common_done)) } },
+                dismissButton = { TextButton(onClick = { date = null; dialog = null }) { Text(stringResource(R.string.goal_no_date)) } },
             ) { DatePicker(state) }
         }
     }
     if (confirmRemove) AlertDialog(
         onDismissRequest = { confirmRemove = false },
-        title = { Text("Remove your goal?") },
-        text = { Text("The coach will stop planning around it. You can set a new one any time.") },
-        confirmButton = { TextButton(onClick = { Goals.save(context, null); confirmRemove = false; onSaved() }) { Text("Remove", color = BadColor) } },
-        dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
+        title = { Text(stringResource(R.string.goal_remove_q)) },
+        text = { Text(stringResource(R.string.goal_remove_text)) },
+        confirmButton = { TextButton(onClick = { Goals.save(context, null); confirmRemove = false; onSaved() }) { Text(stringResource(R.string.goal_remove_btn), color = BadColor) } },
+        dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
 @Composable
 private fun StepButton(text: String, onClick: () -> Unit) {
+    val increase = stringResource(R.string.a11y_increase)
+    val decrease = stringResource(R.string.a11y_decrease)
     // A Material tonal icon button: 48 dp to tap, and it reads "Increase" or "Decrease" to TalkBack.
     androidx.compose.material3.FilledTonalIconButton(
         onClick = onClick, shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
         colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface),
-        modifier = Modifier.semantics { contentDescription = if (text == "+") "Increase" else "Decrease" },
+        modifier = Modifier.semantics { contentDescription = if (text == "+") increase else decrease },
     ) {
         Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium, modifier = Modifier.clearAndSetSemantics {})
     }
@@ -330,20 +338,20 @@ fun ProfileScreen(days: List<Day>, onBack: () -> Unit, onSaved: () -> Unit) {
     var dialog by remember { mutableStateOf<String?>(null) }
     val profile = Profile(birthDate, if (birthDate == null) birthMonth else null, height)
 
-    EditorPage("About you", onBack, "Save", true, { Profiles.save(context, profile); onSaved() }) {
-        item { Hint("Your age and height help the coach judge heart rate and pace. The coach only gets your age, never the date.") }
+    EditorPage(stringResource(R.string.settings_about_you), onBack, stringResource(R.string.f_save), true, { Profiles.save(context, profile); onSaved() }) {
+        item { Hint(stringResource(R.string.about_hint)) }
         item {
             ListGroup {
-                ListRow("Birthday", if (birthDate == null && birthMonth != null) "Month and year only, the more private choice" else null,
-                    value = profile.birthText() ?: "Add", onClick = { dialog = "birth" })
+                ListRow(stringResource(R.string.about_birthday), if (birthDate == null && birthMonth != null) stringResource(R.string.about_birthday_sub) else null,
+                    value = profile.birthText() ?: stringResource(R.string.about_add), onClick = { dialog = "birth" })
                 RowDivider()
-                ListRow("Height", value = height?.let { "$it cm" } ?: "Add", onClick = { dialog = "height" })
+                ListRow(stringResource(R.string.about_height), value = height?.let { "$it cm" } ?: stringResource(R.string.about_add), onClick = { dialog = "height" })
             }
         }
     }
 
     when (dialog) {
-        "height" -> NumberDialog("Height", height ?: 175, 100, 250, "cm", { height = it; dialog = null }, { dialog = null })
+        "height" -> NumberDialog(stringResource(R.string.about_height), height ?: 175, 100, 250, "cm", { height = it; dialog = null }, { dialog = null })
         "birth" -> BirthDialog(birthDate, birthMonth, { d, m -> birthDate = d; birthMonth = m; dialog = null }, { dialog = null })
     }
 }
@@ -358,22 +366,22 @@ private fun BirthDialog(date: LocalDate?, month: YearMonth?, onDone: (LocalDate?
     var d by remember { mutableIntStateOf(date?.dayOfMonth ?: 1) }
     val maxDay = YearMonth.of(y, m).lengthOfMonth()
     AlertDialog(
-        onDismissRequest = onDismiss, title = { Text("Birthday") },
+        onDismissRequest = onDismiss, title = { Text(stringResource(R.string.about_birthday)) },
         text = {
             Column {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    if (withDay) Wheel("day", "${d.coerceAtMost(maxDay)}", { d = d % maxDay + 1 }, { d = if (d <= 1) maxDay else d - 1 })
-                    Wheel("month", Month.of(m).getDisplayName(TextStyle.SHORT, Locale.ENGLISH), { m = m % 12 + 1 }, { m = if (m == 1) 12 else m - 1 })
-                    Wheel("year", "$y", { y = (y + 1).coerceAtMost(LocalDate.now().year - 10) }, { y = (y - 1).coerceAtLeast(1920) })
+                    if (withDay) Wheel(stringResource(R.string.wheel_day), "${d.coerceAtMost(maxDay)}", { d = d % maxDay + 1 }, { d = if (d <= 1) maxDay else d - 1 })
+                    Wheel(stringResource(R.string.wheel_month), Month.of(m).getDisplayName(TextStyle.SHORT, Locale.getDefault()), { m = m % 12 + 1 }, { m = if (m == 1) 12 else m - 1 })
+                    Wheel(stringResource(R.string.wheel_year), "$y", { y = (y + 1).coerceAtMost(LocalDate.now().year - 10) }, { y = (y - 1).coerceAtLeast(1920) })
                 }
                 Box(Modifier.padding(top = 8.dp).clip(MaterialTheme.shapes.medium)) {
-                    ToggleRow("Add the day too", "Month and year are enough, and more private.", withDay) { withDay = it }
+                    ToggleRow(stringResource(R.string.about_add_day), stringResource(R.string.about_add_day_sub), withDay) { withDay = it }
                 }
             }
         },
         confirmButton = { TextButton(onClick = {
             if (withDay) onDone(LocalDate.of(y, m, d.coerceAtMost(maxDay)), null) else onDone(null, YearMonth.of(y, m))
-        }) { Text("Done") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        }) { Text(stringResource(R.string.common_done)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }

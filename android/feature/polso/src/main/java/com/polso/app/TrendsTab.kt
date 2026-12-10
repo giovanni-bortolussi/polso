@@ -1,5 +1,10 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+
 import com.polso.ui.*
 
 import androidx.compose.foundation.Canvas
@@ -74,15 +79,16 @@ data class TrendRange(val from: LocalDate? = null, val to: LocalDate? = null) : 
     fun days(today: LocalDate): Long = java.time.temporal.ChronoUnit.DAYS.between(start(today), end(today)) + 1
 
     /** "Last 14 days, average, vs the 14 before" or "3 Dec – 9 Dec, average, vs the 7 days before". */
-    fun caption(today: LocalDate): String =
-        if (!custom) "Last $LAST days, average, vs the $LAST before" else "${label(today)}, average, vs the ${days(today)} days before"
+    fun caption(c: android.content.Context, today: LocalDate): String =
+        if (!custom) c.getString(R.string.trend_caption_last, LAST.toInt()) else c.getString(R.string.trend_caption_range, label(today), days(today).toInt())
 
     /** "3 Dec – 9 Dec" (one date when both ends are the same day). */
     fun label(today: LocalDate): String =
         if (start(today) == end(today)) start(today).format(startFmt) else "${start(today).format(startFmt)} – ${end(today).format(startFmt)}"
 
     /** For the coach: "last 14 days" or "days from 3 Dec to 9 Dec". */
-    fun words(today: LocalDate): String = if (!custom) "last $LAST days" else "days from ${start(today).format(startFmt)} to ${end(today).format(startFmt)}"
+    fun words(c: android.content.Context, today: LocalDate): String =
+        if (!custom) c.getString(R.string.trend_words_last, LAST.toInt()) else c.getString(R.string.trend_words_range, start(today).format(startFmt), end(today).format(startFmt))
 
     companion object {
         /** The default: the last 14 days, today included. */
@@ -154,8 +160,12 @@ object TrendMath {
     }
 }
 
+/** "same" and "–" in words; an arrow and a size as they are. */
+@Composable
+fun deltaText(delta: String): String = if (delta == "same") stringResource(R.string.trend_same) else delta
+
 /** The four parts of a night, in the order they are stacked (deep at the bottom). */
-val StageNames = listOf("Deep", "REM", "Light", "Awake")
+val StageNames @Composable get() = listOf(R.string.stage_deep, R.string.stage_rem, R.string.stage_light, R.string.stage_awake).map { stringResource(it) }
 val StageColors @Composable get() = if (isDark())
     listOf(Color(0xFF8C9EFF), Color(0xFFCE93D8), Color(0xFF80CBC4), Color(0xFFFFCC80))
     else listOf(Color(0xFF3949AB), Color(0xFF8E24AA), Color(0xFF26A69A), Color(0xFFFFA726))
@@ -176,11 +186,11 @@ fun RangeSwitch(range: TrendRange, onRange: (TrendRange) -> Unit, modifier: Modi
         ToggleButton(
             checked = !range.custom, onCheckedChange = { onRange(TrendRange.LAST_14) }, modifier = Modifier.weight(1f).height(44.dp).semantics { role = Role.RadioButton },
             shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(), colors = colors,
-        ) { Text("Last ${TrendRange.LAST} days", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        ) { Text(stringResource(R.string.trend_last_days, TrendRange.LAST.toInt()), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
         ToggleButton(
             checked = range.custom, onCheckedChange = { picking = true }, modifier = Modifier.weight(1f).height(44.dp).semantics { role = Role.RadioButton },
             shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(), colors = colors,
-        ) { Text(if (range.custom) range.label(today) else "Choose dates", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        ) { Text(if (range.custom) range.label(today) else stringResource(R.string.trend_choose), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
     }
     if (picking) DatesDialog(range, today, onDismiss = { picking = false }) { onRange(it); picking = false }
 }
@@ -205,13 +215,13 @@ private fun DatesDialog(range: TrendRange, today: LocalDate, onDismiss: () -> Un
     androidx.compose.material3.DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            androidx.compose.material3.TextButton(onClick = { if (start != null && end != null) onPick(TrendRange(start, end)) }, enabled = start != null) { Text("Show") }
+            androidx.compose.material3.TextButton(onClick = { if (start != null && end != null) onPick(TrendRange(start, end)) }, enabled = start != null) { Text(stringResource(R.string.trend_show)) }
         },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     ) {
         androidx.compose.material3.DateRangePicker(
             state, modifier = Modifier.weight(1f),
-            title = { Text("Choose dates", Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
+            title = { Text(stringResource(R.string.trend_choose), Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
         )
     }
 }
@@ -230,15 +240,15 @@ private fun rememberTrends(days: List<Day>, today: LocalDate, range: TrendRange)
 fun TrendsTab(days: List<Day>, today: LocalDate, range: TrendRange, onRange: (TrendRange) -> Unit, onSettings: () -> Unit, onOpen: (String) -> Unit) {
     val views = rememberTrends(days, today, range)
     Column(Modifier.fillMaxSize()) {
-        TabHeader("Trends", range.caption(today)) { AvatarButton(onSettings) }
+        TabHeader(stringResource(R.string.tab_trends), range.caption(LocalContext.current, today)) { AvatarButton(onSettings) }
         RangeSwitch(range, onRange, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp))
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (views == null) item(key = "loading") { Text("Reading your data…", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp)) }
-            else if (views.isEmpty()) item(key = "empty") { Text("No data yet. Connect WHOOP or Garmin in Settings.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp)) }
+            if (views == null) item(key = "loading") { Text(stringResource(R.string.trend_loading), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp)) }
+            else if (views.isEmpty()) item(key = "empty") { Text(stringResource(R.string.trend_empty), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp)) }
             views?.groupBy { it.def.group }?.toSortedMap()?.forEach { (g, list) ->
                 item(key = g.name) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(g.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Muted, modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() })
+                        Text(TrendText.group(LocalContext.current, g), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Muted, modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() })
                         Column(Modifier.clip(RoundedCornerShape(24.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             list.forEach { v -> TrendRow(v) { onOpen(v.def.id) } }
                         }
@@ -246,7 +256,7 @@ fun TrendsTab(days: List<Day>, today: LocalDate, range: TrendRange, onRange: (Tr
                 }
             }
             if (!views.isNullOrEmpty()) item(key = "key") {
-                Text("Grey band = your normal range. Green = better, red = worse, grey = about the same or neither good nor bad.", fontSize = 12.sp, lineHeight = 17.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp))
+                Text(stringResource(R.string.trend_key), fontSize = 12.sp, lineHeight = 17.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp))
             }
         }
     }
@@ -255,18 +265,22 @@ fun TrendsTab(days: List<Day>, today: LocalDate, range: TrendRange, onRange: (Tr
 @Composable
 private fun TrendRow(v: TrendView, onClick: () -> Unit) {
     val m = v.def
+    val ctx = LocalContext.current
+    val title = TrendText.title(ctx, m); val unit = TrendText.unit(ctx, m)
+    val delta = deltaText(v.delta)
+    val cd = stringResource(R.string.trend_row_cd, title, v.avg?.let { m.format(it) } ?: stringResource(R.string.trend_no_data), unit, v.points.size, delta)
     Row(Modifier.fillMaxWidth().background(CardColor).clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
-        .semantics(mergeDescendants = true) { contentDescription = "${m.title}, average ${v.avg?.let { m.format(it) } ?: "no data"} ${m.unit}, ${v.points.size} data points, ${v.delta} versus before" },
+        .semantics(mergeDescendants = true) { contentDescription = cd },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.width(112.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(m.title, fontSize = 13.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f), maxLines = 2)
+            Text(title, fontSize = 13.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f), maxLines = 2)
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(v.avg?.let { m.format(it) } ?: "–", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, maxLines = 1)
-                if (m.unit.isNotEmpty()) Text(" ${m.unit}", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Muted, maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
+                if (unit.isNotEmpty()) Text(" $unit", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Muted, maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
             }
         }
         if (v.stages) StageBars(v, Modifier.width(104.dp).height(44.dp), small = true) else Sparkline(v, Modifier.width(104.dp).height(44.dp))
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { ToneChip(v.delta, v.tone) }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { ToneChip(delta, v.tone) }
     }
 }
 
@@ -297,6 +311,7 @@ private fun Sparkline(v: TrendView, modifier: Modifier) {
  */
 @Composable
 private fun StageBars(v: TrendView, modifier: Modifier, small: Boolean, today: LocalDate = LocalDate.now()) {
+    val todayWord = stringResource(R.string.day_today)
     val colors = StageColors
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val label = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -332,7 +347,7 @@ private fun StageBars(v: TrendView, modifier: Modifier, small: Boolean, today: L
         }
         if (!small) {
             drawText(measurer, first.format(startFmt), Offset(gutter, size.height - 15.dp.toPx()), label)
-            val t = measurer.measure(if (v.to == today) "Today" else v.to.format(startFmt), label)
+            val t = measurer.measure(if (v.to == today) todayWord else v.to.format(startFmt), label)
             drawText(t, topLeft = Offset(size.width - t.size.width, size.height - 15.dp.toPx()))
         }
     }
@@ -340,48 +355,50 @@ private fun StageBars(v: TrendView, modifier: Modifier, small: Boolean, today: L
 
 /* ---------------- one trend, big ---------------- */
 
-private val startFmt = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+private val startFmt = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
 
 @Composable
 fun TrendDetailPage(id: String, days: List<Day>, today: LocalDate, range: TrendRange, onRange: (TrendRange) -> Unit, onBack: () -> Unit, onAsk: (String) -> Unit) {
     val metric = TrendCatalog.byId(id) ?: return
     val c = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val ctx = LocalContext.current
+    val long = TrendText.long(ctx, metric); val unitWord = TrendText.unit(ctx, metric)
     val v = androidx.compose.runtime.produceState<TrendView?>(null, id, days, today, range) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { TrendMath.one(c, id, range, today) }.getOrNull() }
     }.value
     val vals = v?.points?.map { it.value }.orEmpty()
     val inNormal = if (v?.low != null && v.high != null) vals.count { it in v.low..v.high } else null
-    val unit = if (metric.unit.isEmpty() || metric.unit.startsWith("/")) metric.unit else " ${metric.unit}"
+    val unit = if (unitWord.isEmpty() || unitWord.startsWith("/")) unitWord else " $unitWord"
     fun f(x: Double?) = x?.let { metric.format(it) + unit } ?: "–"
     val pace = metric.invert
     val stages = metric.kind == TrendCatalog.Kind.STAGES
     // The same back-arrow bar as every other page opened from a tab.
-    CollapsingPage(metric.long, onBack) { m ->
+    CollapsingPage(long, onBack) { m ->
         LazyColumn(m, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = endPadding(16.dp)), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item(key = "head") {
                 Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(v?.avg?.let { metric.format(it) } ?: "–", fontSize = 40.sp, lineHeight = 46.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
-                        Text("  ${metric.unit} average".replace("   ", "  "), fontSize = 15.sp, color = Muted, modifier = Modifier.weight(1f))
-                        if (v != null) ToneChip(if (v.delta == "same" || v.delta == "–") v.delta else "${v.delta} vs before", v.tone, big = true)
+                        Text("  " + (if (unitWord.isEmpty()) stringResource(R.string.trend_average) else stringResource(R.string.trend_average_unit, unitWord)), fontSize = 15.sp, color = Muted, modifier = Modifier.weight(1f))
+                        if (v != null) ToneChip(if (v.delta == "same" || v.delta == "–") deltaText(v.delta) else stringResource(R.string.trend_vs_before, v.delta), v.tone, big = true)
                     }
-                    Text(metric.means, fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
+                    Text(TrendText.means(ctx, metric), fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
                 }
             }
             item(key = "range") { RangeSwitch(range, onRange) }
             item(key = "chart") {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(CardColor).padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val desc = "${metric.long}, ${vals.size} points, average ${f(v?.avg)}, ${v?.delta ?: ""} versus before"
+                    val desc = stringResource(R.string.trend_chart_cd, long, vals.size, f(v?.avg), v?.delta?.let { deltaText(it) } ?: "")
                     if (v == null) Box(Modifier.fillMaxWidth().height(210.dp))
                     else if (stages) StageBars(v, Modifier.fillMaxWidth().height(210.dp).semantics { contentDescription = desc }, small = false, today = today)
                     else BigChart(v, Modifier.fillMaxWidth().height(210.dp).semantics { contentDescription = desc })
                     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (stages) StageNames.forEachIndexed { k, n -> Row(verticalAlignment = Alignment.CenterVertically) { Dot(StageColors[k]); Text("  $n", fontSize = 12.sp, color = Muted) } }
                         else {
-                            Row(verticalAlignment = Alignment.CenterVertically) { Dot(toneLine(v?.tone ?: Tone.FLAT)); Text("  ${metric.kind.point}", fontSize = 12.sp, color = Muted) }
-                            Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(14.dp, 8.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))); Text("  Your normal", fontSize = 12.sp, color = Muted) }
-                            Row(verticalAlignment = Alignment.CenterVertically) { DashLegend(); Text("  Average", fontSize = 12.sp, color = Muted) }
+                            Row(verticalAlignment = Alignment.CenterVertically) { Dot(toneLine(v?.tone ?: Tone.FLAT)); Text("  " + TrendText.point(ctx, metric.kind), fontSize = 12.sp, color = Muted) }
+                            Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(14.dp, 8.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))); Text("  " + stringResource(R.string.trend_your_normal), fontSize = 12.sp, color = Muted) }
+                            Row(verticalAlignment = Alignment.CenterVertically) { DashLegend(); Text("  " + stringResource(R.string.trend_avg_legend), fontSize = 12.sp, color = Muted) }
                         }
                     }
                 }
@@ -391,14 +408,14 @@ fun TrendDetailPage(id: String, days: List<Day>, today: LocalDate, range: TrendR
                 val hi = vals.maxOrNull(); val lo = vals.minOrNull()
                 val tiles = if (stages && v != null) {
                     val parts = v.points.mapNotNull { it.parts }
-                    StageNames.mapIndexed { k, n -> "$n, average" to (parts.map { it[k] }.takeIf { it.isNotEmpty() }?.average()?.let { a ->
+                    StageNames.mapIndexed { k, n -> stringResource(R.string.trend_stage_avg, n) to (parts.map { it[k] }.takeIf { it.isNotEmpty() }?.average()?.let { a ->
                         val share = parts.sumOf { it[k] } / parts.sumOf { it[0] + it[1] + it[2] }.coerceAtLeast(1.0) * 100
                         if (k == 3) "${a.roundToInt()} min" else "${metric.format(a)} h · ${share.roundToInt()}%" } ?: "–") }
                 } else listOf(
-                    (if (latest?.date == today) "Today" else "Latest") to f(latest?.value),
-                    "${metric.kind.points} in your normal" to (inNormal?.let { "$it of ${vals.size}" } ?: "–"),
-                    (if (pace) "Slowest" else "Highest") to f(hi),
-                    (if (pace) "Fastest" else "Lowest") to f(lo),
+                    stringResource(if (latest?.date == today) R.string.day_today else R.string.trend_latest) to f(latest?.value),
+                    stringResource(R.string.trend_in_normal, TrendText.points(ctx, metric.kind)) to (inNormal?.let { stringResource(R.string.trend_of, it, vals.size) } ?: "–"),
+                    stringResource(if (pace) R.string.trend_slowest else R.string.trend_highest) to f(hi),
+                    stringResource(if (pace) R.string.trend_fastest else R.string.trend_lowest) to f(lo),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     tiles.chunked(2).forEach { row ->
@@ -415,10 +432,10 @@ fun TrendDetailPage(id: String, days: List<Day>, today: LocalDate, range: TrendR
             }
             item(key = "ask") {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardColor)
-                    .clickable(role = Role.Button) { onAsk("What does my ${metric.long.lowercase()} over the ${range.words(today)} mean? Average ${f(v?.avg)}, ${v?.delta ?: "–"} versus the period before.") }
+                    .clickable(role = Role.Button) { onAsk(ctx.getString(R.string.trend_ask_q, long.lowercase(), range.words(ctx, today), f(v?.avg), v?.delta?.let { if (it == "same") ctx.getString(R.string.trend_same) else it } ?: "–")) }
                     .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ClaudePill()
-                    Text("Ask the coach what this means", fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.trend_ask), fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                     Icon(ChevronRightIcon, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
             }
@@ -437,6 +454,8 @@ private fun DashLegend() {
 /** Every point, the normal band with its edges written on the left, the dashed average, and the latest point ringed. */
 @Composable
 private fun BigChart(v: TrendView, modifier: Modifier) {
+    val todayWord = stringResource(R.string.day_today)
+    val noPeriod = stringResource(R.string.trend_no_period)
     val cs = MaterialTheme.colorScheme
     val color = toneLine(v.tone)
     val band = cs.onSurface.copy(alpha = 0.06f)
@@ -453,7 +472,7 @@ private fun BigChart(v: TrendView, modifier: Modifier) {
         val gutter = 34.dp.toPx(); val bottom = 20.dp.toPx(); val top = 8.dp.toPx(); val right = 6.dp.toPx()
         val chartH = size.height - bottom - top
         if (vals.isEmpty()) {
-            drawText(measurer, "No data in this period", Offset(gutter, chartH / 2), label)
+            drawText(measurer, noPeriod, Offset(gutter, chartH / 2), label)
             return@Canvas
         }
         val span = ((vals + listOfNotNull(v.low, v.high)).max() - (vals + listOfNotNull(v.low, v.high)).min()).coerceAtLeast(1e-6)
@@ -482,7 +501,7 @@ private fun BigChart(v: TrendView, modifier: Modifier) {
         pts.forEach { drawCircle(color, r, it) }
         pts.last().let { drawCircle(ring, 6.dp.toPx(), it); drawCircle(color, 6.dp.toPx(), it, style = Stroke(3.dp.toPx())) }
         drawText(measurer, startLabel, Offset(gutter, size.height - 15.dp.toPx()), label)
-        val t = measurer.measure(if (v.to == today) "Today" else v.to.format(startFmt), label)
+        val t = measurer.measure(if (v.to == today) todayWord else v.to.format(startFmt), label)
         drawText(t, topLeft = Offset(size.width - t.size.width, size.height - 15.dp.toPx()))
     }
 }

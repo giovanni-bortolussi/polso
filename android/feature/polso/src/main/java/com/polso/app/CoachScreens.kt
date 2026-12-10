@@ -515,7 +515,7 @@ private fun MiniChart(key: String, days: List<Day>, today: LocalDate) {
     }
     val s = runCatching { Series.valueOf(key) }.getOrNull() ?: return
     val t = remember(days) { Trends.all(days, today).firstOrNull { it.series == s } }
-    Text(s.title + " · " + Trends.RANGE.lowercase(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Muted)
+    Text(seriesTitle(s) + " · " + stringResource(R.string.chart_last_days, Trends.DAYS), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Muted)
     TrendLine(Trends.points(days, s, today), s.normal(days, today), s, toneColor(t?.tone ?: Tone.FLAT), Modifier.fillMaxWidth().height(90.dp))
 }
 
@@ -546,8 +546,8 @@ fun TrendLine(values: List<Double?>, n: Normal?, s: Series, line: Color, modifie
             pts.lastOrNull()?.let { drawCircle(line, 4.5.dp.toPx(), it) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            Text(Trends.FROM, style = MaterialTheme.typography.labelSmall, color = label, modifier = Modifier.weight(1f))
-            Text(Trends.TO, style = MaterialTheme.typography.labelSmall, color = label)
+            Text(stringResource(R.string.chart_days_ago, Trends.DAYS), style = MaterialTheme.typography.labelSmall, color = label, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.day_today), style = MaterialTheme.typography.labelSmall, color = label)
         }
     }
 }

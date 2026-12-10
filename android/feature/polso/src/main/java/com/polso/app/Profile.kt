@@ -21,8 +21,8 @@ data class Profile(
     /** Age in whole years. With month and year only, it is counted from the 1st of that month. */
     fun age(today: LocalDate): Int? = (birthDate ?: birthMonth?.atDay(1))?.let { Period.between(it, today).years }
 
-    fun birthText(): String? = birthDate?.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH))
-        ?: birthMonth?.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH))
+    fun birthText(): String? = birthDate?.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.getDefault()))
+        ?: birthMonth?.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
 
     val isEmpty get() = birthDate == null && birthMonth == null && heightCm == null
 }

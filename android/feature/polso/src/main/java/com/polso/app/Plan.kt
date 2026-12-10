@@ -1,5 +1,7 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
 import com.polso.ui.*
 
 import android.content.Context
@@ -42,6 +44,7 @@ object PlanStore {
     private const val ITEMS = "coach_plan"
     private const val PROPOSALS = "coach_proposals"
     private val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+    private val uiDay get() = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
 
     fun all(c: Context): List<PlanItem> = runCatching {
         val a = JSONArray(Vault.get(c, ITEMS) ?: return emptyList())
@@ -78,7 +81,7 @@ object PlanStore {
     fun addYours(c: Context, date: LocalDate, what: String, km: Double?, time: String?, hard: Boolean) {
         val now = LocalDateTime.now()
         put(c, PlanItem(UUID.randomUUID().toString(), date, what.trim().ifEmpty { "My session" }, "", km, kindOf(what, km), PlanSource.YOU, hard,
-            PlanStatus.PLANNED, time?.trim()?.ifEmpty { null }, "Added by you", now, now))
+            PlanStatus.PLANNED, time?.trim()?.ifEmpty { null }, c.getString(R.string.origin_added), now, now))
     }
 
     fun move(c: Context, p: PlanItem, to: LocalDate) =
@@ -87,7 +90,7 @@ object PlanStore {
     fun skip(c: Context, p: PlanItem) = put(c, p.copy(status = if (p.status == PlanStatus.SKIPPED) PlanStatus.PLANNED else PlanStatus.SKIPPED, updated = LocalDateTime.now()))
 
     fun edit(c: Context, p: PlanItem, title: String, km: Double?, detail: String) = put(c, p.copy(title = title.trim().ifEmpty { p.title }, km = km,
-        detail = detail.trim(), kind = kindOf(title, km), origin = if (p.source == PlanSource.YOU) p.origin else "Edited by you", updated = LocalDateTime.now()))
+        detail = detail.trim(), kind = kindOf(title, km), origin = if (p.source == PlanSource.YOU) p.origin else c.getString(R.string.origin_edited), updated = LocalDateTime.now()))
 
     fun kindOf(title: String, km: Double?): PlanKind {
         val t = title.lowercase()
@@ -146,7 +149,7 @@ object PlanStore {
                 false, PlanStatus.PLANNED, ch.time, origin, now, now))
         }
         if (busy.isEmpty()) return null
-        return addProposal(c, "Change the plan for ${busy.joinToString(" and ") { it.date.format(dayFmt) }}?", "", busy)
+        return addProposal(c, c.getString(R.string.prop_change_for, busy.joinToString(c.getString(R.string.prop_and)) { it.date.format(uiDay) }), "", busy)
     }
 
     /** Reads [propose: question | why | YYYY-MM-DD=title,km,detail ; …] and stores it. A day may carry a start time: YYYY-MM-DD@HH:MM. Returns its id. */
@@ -164,16 +167,16 @@ object PlanStore {
             PlanChange(date, g.getOrNull(0)?.ifEmpty { null } ?: return@mapNotNull null, g.getOrNull(1)?.let { num(it) }, g.getOrNull(2) ?: "", time)
         } ?: emptyList()
         if (changes.isEmpty()) return null
-        return addProposal(c, f.getOrNull(0)?.ifEmpty { null } ?: "Change your plan?", f.getOrNull(1) ?: "", changes)
+        return addProposal(c, f.getOrNull(0)?.ifEmpty { null } ?: c.getString(R.string.prop_change_q), f.getOrNull(1) ?: "", changes)
     }
 
-    private fun summary(items: List<PlanItem>, dates: List<LocalDate>) = dates.distinct().joinToString("\n") { d ->
+    private fun summary(c: Context, items: List<PlanItem>, dates: List<LocalDate>) = dates.distinct().joinToString("\n") { d ->
         val t = items.filter { it.date == d && it.source == PlanSource.COACH && it.status == PlanStatus.PLANNED }.joinToString(", ") { it.title }
-        "${d.format(dayFmt)} · ${t.ifEmpty { "nothing" }}"
+        "${d.format(uiDay)} · ${t.ifEmpty { c.getString(R.string.prop_nothing) }}"
     }
 
     private fun addProposal(c: Context, q: String, why: String, changes: List<PlanChange>): String {
-        val p = Proposal(UUID.randomUUID().toString(), q, why, changes, summary(all(c), changes.map { it.date }), "pending", LocalDateTime.now())
+        val p = Proposal(UUID.randomUUID().toString(), q, why, changes, summary(c, all(c), changes.map { it.date }), "pending", LocalDateTime.now())
         saveProposals(c, proposals(c) + p)
         return p.id
     }
@@ -211,7 +214,7 @@ object PlanStore {
                 // A change without a time keeps the time the day had.
                 val time = ch.time ?: replaced.firstOrNull { it.date == ch.date }?.time
                 PlanItem(UUID.randomUUID().toString(), ch.date, ch.title, ch.detail, ch.km?.takeIf { it > 0 }, kindOf(ch.title, ch.km), PlanSource.COACH, false,
-                    PlanStatus.PLANNED, time, "Updated ${now.format(DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ENGLISH))}", now, now)
+                    PlanStatus.PLANNED, time, c.getString(R.string.origin_updated, now.format(DateTimeFormatter.ofPattern("EEE HH:mm", Locale.getDefault()))), now, now)
             }
             save(c, kept + added)
         }
@@ -246,14 +249,27 @@ object PlanStore {
     fun doneText(w: Workout): String = "Done · " + listOfNotNull(w.km?.takeIf { it > 0.2 }?.let { kmText(it) }, (PlanMatch.sportOf(w.name) ?: w.name.lowercase()).ifBlank { null }).joinToString(" ")
 
     /** How a planned item went, from that day's data and the other plans of that day. Null for today and the days ahead. */
-    fun outcome(p: PlanItem, day: Day?, today: LocalDate, dayPlans: List<PlanItem> = listOf(p)): String? {
+    /** In English for the coach; in the phone's language when [c] is given (for the screen). */
+    fun outcome(p: PlanItem, day: Day?, today: LocalDate, dayPlans: List<PlanItem> = listOf(p), c: Context? = null): String? {
         if (!p.date.isBefore(today)) return null
         val runs = day?.workouts?.filter { (it.km ?: 0.0) >= 1.0 } ?: emptyList()
+        fun s(id: Int, en: String, arg: String? = null) = c?.let { if (arg == null) it.getString(id) else it.getString(id, arg) } ?: en
         return when {
-            p.status == PlanStatus.SKIPPED -> "Skipped"
-            p.kind == PlanKind.REST -> if (runs.isEmpty()) "Rested ✓" else "Ran instead"
-            else -> done(dayPlans + p, day)[p.id]?.let { "Done ✓ (${kmText(it.km ?: 0.0).takeIf { _ -> (it.km ?: 0.0) > 0.2 } ?: it.name})" } ?: "Not done"
+            p.status == PlanStatus.SKIPPED -> s(R.string.out_skipped, "Skipped")
+            p.kind == PlanKind.REST -> if (runs.isEmpty()) s(R.string.out_rested, "Rested ✓") else s(R.string.out_ran_instead, "Ran instead")
+            else -> done(dayPlans + p, day)[p.id]?.let { w ->
+                val what = kmText(w.km ?: 0.0).takeIf { (w.km ?: 0.0) > 0.2 } ?: w.name
+                s(R.string.out_done, "Done ✓ ($what)", what)
+            } ?: s(R.string.out_not_done, "Not done")
         }
+    }
+
+    /** Where a plan item came from, as saved: older items saved it in English. */
+    fun originText(c: Context, origin: String): String = when {
+        origin == "Added by you" -> c.getString(R.string.origin_added)
+        origin == "Edited by you" -> c.getString(R.string.origin_edited)
+        origin == "Suggested in today's chat" -> c.getString(R.string.origin_chat)
+        else -> origin
     }
 
     /** " — forecast at 07:30 (usual time): 26°, feels 28°, rain 10%, wind 8 km/h, clear", or nothing when there is no forecast for it. */

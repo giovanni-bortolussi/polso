@@ -1,5 +1,9 @@
 package com.polso.app
 
+import com.polso.feature.polso.R
+
+import androidx.compose.ui.res.stringResource
+
 import com.polso.ui.*
 
 import android.content.Context
@@ -92,88 +96,89 @@ private val dayShort = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
 private val dm = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 private val hm = DateTimeFormatter.ofPattern("HH:mm")
 private val monthFmt = DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH)
-private val monthYearFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
+private val monthYearFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
 
 object Schedule {
     /** How far back the list goes, and how far ahead. */
     const val BACK = 56L
     const val AHEAD = 21L
 
-    private fun hMin(min: Int) = "${min / 60} h ${"%02d".format(min % 60)}"
-    private fun dur(sec: Long): String { val m = (sec / 60).toInt(); return if (m >= 60) "${m / 60} h ${"%02d".format(m % 60)} min" else "$m min" }
+    private fun hMin(c: Context, min: Int) = c.getString(R.string.unit_h_min, min / 60, min % 60)
+    private fun dur(c: Context, sec: Long): String { val m = (sec / 60).toInt(); return if (m >= 60) c.getString(R.string.unit_h_min_long, m / 60, m % 60) else c.getString(R.string.unit_min, m) }
 
-    private fun nightWord(s: Series, sp: Spot): Pair<String, Tone> = when (sp) {
-        Spot.BETTER -> (if (s.lowerIsBetter) "▼ low" else if (s == Series.SLEEP) "▲ more" else "▲ high") to Tone.GOOD
-        Spot.WORSE -> (if (s.lowerIsBetter) "▲ high" else if (s == Series.SLEEP) "▼ less" else "▼ low") to Tone.BAD
-        Spot.LOOK -> (if (s.lowerIsBetter) "▼ low" else "▲ more") to Tone.FLAT
-        Spot.NORMAL -> "normal" to Tone.FLAT
+    private fun nightWord(c: Context, s: Series, sp: Spot): Pair<String, Tone> = when (sp) {
+        Spot.BETTER -> c.getString(if (s.lowerIsBetter) R.string.w_low else if (s == Series.SLEEP) R.string.w_more else R.string.w_high) to Tone.GOOD
+        Spot.WORSE -> c.getString(if (s.lowerIsBetter) R.string.w_high else if (s == Series.SLEEP) R.string.w_less else R.string.w_low) to Tone.BAD
+        Spot.LOOK -> c.getString(if (s.lowerIsBetter) R.string.w_low else R.string.w_more) to Tone.FLAT
+        Spot.NORMAL -> c.getString(R.string.w_normal) to Tone.FLAT
         Spot.UNKNOWN -> "" to Tone.FLAT
     }
 
-    private fun body(d: Day, normals: Map<Series, Normal?>): Ev? {
+    private fun body(c: Context, d: Day, normals: Map<Series, Normal?>): Ev? {
         if (d.sleepMin == null && d.hrv == null && d.restingHr == null) return null
-        val rows = listOf(Series.HRV to "HRV", Series.RESTING_HR to "Resting HR", Series.SLEEP to "Sleep", Series.BREATHING to "Breathing").mapNotNull { (s, k) ->
+        val rows = listOf(Series.HRV to c.getString(R.string.m_hrv), Series.RESTING_HR to c.getString(R.string.m_rhr), Series.SLEEP to c.getString(R.string.m_sleep), Series.BREATHING to c.getString(R.string.m_breathing)).mapNotNull { (s, k) ->
             val v = s.of(d) ?: return@mapNotNull null
             val sp = spot(s, v, normals[s])
-            val (w, t) = nightWord(s, sp)
-            val text = when (s) { Series.HRV -> "${v.roundToInt()} ms"; Series.RESTING_HR -> "${v.roundToInt()}"; Series.SLEEP -> hMin(v.roundToInt()); else -> "%.1f".format(Locale.ENGLISH, v) }
+            val (w, t) = nightWord(c, s, sp)
+            val text = when (s) { Series.HRV -> "${v.roundToInt()} ms"; Series.RESTING_HR -> "${v.roundToInt()}"; Series.SLEEP -> hMin(c, v.roundToInt()); else -> "%.1f".format(Locale.getDefault(), v) }
             Triple(EvStat(k, text, w, t), sp, s)
         }
         val good = rows.count { it.third != Series.SLEEP && it.second == Spot.BETTER || it.third == Series.SLEEP && it.second == Spot.BETTER }
         val bad = rows.count { it.second == Spot.WORSE }
         val rec = d.recovery
-        val word = when { rec != null && rec >= 67 -> "ready"; rec != null && rec <= 33 -> "needs rest"; rec != null -> "recovering"; bad >= 2 -> "recovering"; good >= 2 -> "ready"; else -> "steady" }
-        val sub = listOfNotNull("WHOOP", rec?.let { "recovery $it%" }, d.sleepMin?.let { "sleep ${hMin(it)}" }).joinToString(" · ")
+        val word = c.getString(when { rec != null && rec >= 67 -> R.string.body_ready; rec != null && rec <= 33 -> R.string.body_needs_rest; rec != null -> R.string.body_recovering; bad >= 2 -> R.string.body_recovering; good >= 2 -> R.string.body_ready; else -> R.string.body_steady })
+        val sub = listOfNotNull("WHOOP", rec?.let { c.getString(R.string.body_recovery, it) }, d.sleepMin?.let { c.getString(R.string.body_sleep, hMin(c, it)) }).joinToString(" · ")
         val note = when {
-            bad >= 2 -> "Below your usual range. Keep today easy, or rest."
-            good >= 2 -> "Above your usual range. Good day to train."
-            bad == 1 -> "Mostly in your usual range, one number off."
-            else -> "In your usual range."
+            bad >= 2 -> c.getString(R.string.body_below)
+            good >= 2 -> c.getString(R.string.body_above)
+            bad == 1 -> c.getString(R.string.body_one_off)
+            else -> c.getString(R.string.body_in_range)
         }
-        return Ev("body-${d.date}", EvKind.BODY, "Body · $word", sub, rows.map { it.first }, note, "Ask coach",
-            "How did my body look on ${d.date.format(dayShort)}? ${rows.joinToString(", ") { "${it.first.k} ${it.first.v}" }}.")
+        return Ev("body-${d.date}", EvKind.BODY, c.getString(R.string.body_title, word), sub, rows.map { it.first }, note, c.getString(R.string.ask_coach),
+            c.getString(R.string.body_question, d.date.format(dayShort), rows.joinToString(", ") { "${it.first.k} ${it.first.v}" }))
     }
 
-    private fun runTitle(w: Workout): String {
+    private fun runTitle(c: Context, w: Workout): String {
         val km = w.km?.takeIf { it >= 0.5 }
-        val name = w.name.replaceFirstChar { it.uppercase() }.let { n -> if (n.equals("running", true) || n.equals("run", true)) "Run" else n }
-        val long = km != null && km >= 15 && name == "Run"
-        return (if (long) "Long run" else name) + (km?.let { " · ${"%.1f".format(Locale.ENGLISH, it)} km" } ?: "")
+        val run = w.name.equals("running", true) || w.name.equals("run", true)
+        val name = if (run) c.getString(R.string.run_run) else w.name.replaceFirstChar { it.uppercase() }
+        val long = km != null && km >= 15 && run
+        return (if (long) c.getString(R.string.run_long) else name) + (km?.let { " · ${"%.1f".format(Locale.getDefault(), it)} km" } ?: "")
     }
 
-    private fun training(w: Workout, i: Int, d: Day, paceNormal: Normal?, hrMean: Double?, plan: PlanItem?): Ev {
+    private fun training(c: Context, w: Workout, i: Int, d: Day, paceNormal: Normal?, hrMean: Double?, plan: PlanItem?): Ev {
         val zone = ZoneId.systemDefault()
         val secs = w.movingSec ?: Duration.between(w.start, w.end).seconds
-        val sub = listOf(w.start.atZone(zone).toLocalTime().format(hm), w.app, dur(secs)).joinToString(" · ")
+        val sub = listOf(w.start.atZone(zone).toLocalTime().format(hm), w.app, dur(c, secs)).joinToString(" · ")
         val stats = buildList {
             w.paceSec?.let { p ->
                 val sp = spot(Series.PACE, p.toDouble(), paceNormal)
-                val (word, tone) = when (sp) { Spot.BETTER, Spot.LOOK -> "▲ faster" to Tone.GOOD; Spot.WORSE -> "▼ slower" to Tone.BAD; Spot.NORMAL -> "normal" to Tone.FLAT; else -> "" to Tone.FLAT }
-                add(EvStat("Pace", pace(p), word, tone))
+                val (word, tone) = when (sp) { Spot.BETTER, Spot.LOOK -> c.getString(R.string.w_faster) to Tone.GOOD; Spot.WORSE -> c.getString(R.string.w_slower) to Tone.BAD; Spot.NORMAL -> c.getString(R.string.w_normal) to Tone.FLAT; else -> "" to Tone.FLAT }
+                add(EvStat(c.getString(R.string.s_pace), pace(p), word, tone))
             }
             w.avgHr?.let { hr ->
-                val (word, tone) = when { hrMean == null -> "" to Tone.FLAT; hr > hrMean + 4 -> "▲ high" to Tone.BAD; hr < hrMean - 4 -> "▼ low" to Tone.GOOD; else -> "normal" to Tone.FLAT }
-                add(EvStat("Avg heart rate", "$hr", word, tone))
+                val (word, tone) = when { hrMean == null -> "" to Tone.FLAT; hr > hrMean + 4 -> c.getString(R.string.w_high) to Tone.BAD; hr < hrMean - 4 -> c.getString(R.string.w_low) to Tone.GOOD; else -> c.getString(R.string.w_normal) to Tone.FLAT }
+                add(EvStat(c.getString(R.string.s_avg_hr), "$hr", word, tone))
             }
-            w.climbM?.let { add(EvStat("Elevation", "$it m")) }
-            w.effect?.let { add(EvStat("Training effect", "%.1f".format(Locale.ENGLISH, it), w.effectLabel?.lowercase() ?: "")) }
-                ?: w.cadence?.let { add(EvStat("Cadence", "$it spm")) }
-            if (w.effect == null && w.cadence == null) w.strain?.let { add(EvStat("Strain", "%.1f".format(Locale.ENGLISH, it))) }
+            w.climbM?.let { add(EvStat(c.getString(R.string.s_elevation), "$it m")) }
+            w.effect?.let { add(EvStat(c.getString(R.string.s_effect), "%.1f".format(Locale.getDefault(), it), w.effectLabel?.lowercase() ?: "")) }
+                ?: w.cadence?.let { add(EvStat(c.getString(R.string.s_cadence), "$it spm")) }
+            if (w.effect == null && w.cadence == null) w.strain?.let { add(EvStat(c.getString(R.string.s_strain), "%.1f".format(Locale.getDefault(), it))) }
             w.wx?.let { x ->
                 val feels = x.feelsC ?: x.tempC
-                add(EvStat("Weather at start", "${x.tempC.roundToInt()}°", when { feels >= 25 -> "hot"; feels <= 2 -> "cold"; else -> x.sky ?: "" }, if (feels >= 25) Tone.BAD else Tone.FLAT))
-                x.windKmh?.takeIf { it >= 15 }?.let { add(EvStat("Wind", "$it km/h", if (it >= 25) "strong" else "", if (it >= 25) Tone.BAD else Tone.FLAT)) }
-                    ?: x.humidity?.let { add(EvStat("Humidity", "$it%")) }
+                add(EvStat(c.getString(R.string.s_weather_start), "${x.tempC.roundToInt()}°", when { feels >= 25 -> c.getString(R.string.wx_hot); feels <= 2 -> c.getString(R.string.wx_cold); else -> x.sky ?: "" }, if (feels >= 25) Tone.BAD else Tone.FLAT))
+                x.windKmh?.takeIf { it >= 15 }?.let { add(EvStat(c.getString(R.string.s_wind), "$it km/h", if (it >= 25) c.getString(R.string.wx_strong) else "", if (it >= 25) Tone.BAD else Tone.FLAT)) }
+                    ?: x.humidity?.let { add(EvStat(c.getString(R.string.s_humidity), "$it%")) }
             }
         }
         // The plan this workout did: its pill is gone, so what was planned shows here.
         val note = when {
-            plan != null -> "Planned: ${planTitle(plan)}." + (plan.detail.takeIf { it.isNotBlank() }?.let { "\n${if (plan.source == PlanSource.YOU) "Your note" else "Coach's note"}: $it" } ?: "")
-            w.effectLabel != null -> "Garmin calls it ${w.effectLabel.lowercase()}."
+            plan != null -> c.getString(R.string.run_planned, planTitle(plan)) + (plan.detail.takeIf { it.isNotBlank() }?.let { "\n" + c.getString(if (plan.source == PlanSource.YOU) R.string.run_your_note else R.string.run_coach_note, it) } ?: "")
+            w.effectLabel != null -> c.getString(R.string.run_garmin_calls, w.effectLabel.lowercase())
             else -> ""
         }
-        return Ev("run-${d.date}-$i", EvKind.TRAINING, runTitle(w), sub, stats, note, "Ask coach about this run",
-            "Tell me about my run on ${d.date.format(dayShort)}: ${runTitle(w)}${w.paceSec?.let { " at ${pace(it)}" } ?: ""}.", wx = w.wx?.badge)
+        return Ev("run-${d.date}-$i", EvKind.TRAINING, runTitle(c, w), sub, stats, note, c.getString(R.string.ask_coach_run),
+            c.getString(R.string.run_question, d.date.format(dayShort), w.paceSec?.let { c.getString(R.string.run_question_pace, runTitle(c, w), pace(it)) } ?: runTitle(c, w)), wx = w.wx?.badge)
     }
 
     private fun planTitle(p: PlanItem) = p.title + (p.km?.takeIf { it > 0 && p.kind != PlanKind.REST && !p.title.contains("km") }?.let { " · ${kmText(it).replace(".0 km", " km")}" } ?: "")
@@ -191,12 +196,12 @@ object Schedule {
         val rain = o.optDouble("rain_pct").takeIf { !it.isNaN() }?.roundToInt()
         val wind = o.optDouble("wind_kmh").takeIf { !it.isNaN() }?.roundToInt()
         val feels = o.optDouble("feels_like_c").takeIf { !it.isNaN() }?.roundToInt()
-        val rest = com.polso.core.Weather.badge(o)?.substringAfter(" · ", "")?.takeIf { it.isNotBlank() } ?: if ((rain ?: 0) < 20) "dry" else null
-        val badge = (if (far) "About $t°" else "$t°") + (rest?.let { " · $it" } ?: "") + (if (given == null) " at $time" else "") + (if (far) " · rough" else "")
+        val rest = com.polso.core.Weather.badge(o)?.substringAfter(" · ", "")?.takeIf { it.isNotBlank() } ?: if ((rain ?: 0) < 20) c.getString(R.string.wx_dry) else null
+        val badge = (if (far) c.getString(R.string.wx_about, t) else "$t°") + (rest?.let { " · $it" } ?: "") + (if (given == null) c.getString(R.string.wx_at_time, time) else "") + (if (far) c.getString(R.string.wx_rough_suffix) else "")
         val stats = buildList {
-            add(EvStat("At $time", "$t°", if (far) "rough" else feels?.takeIf { it != t }?.let { "feels $it°" } ?: "", if ((feels ?: t) >= 25) Tone.BAD else Tone.FLAT))
-            rain?.let { add(EvStat("Rain", "$it%", if (it >= 60) "likely" else "", if (it >= 60) Tone.BAD else Tone.FLAT)) }
-            wind?.let { add(EvStat("Wind", "$it km/h", if (it >= 30) "strong" else "", if (it >= 30) Tone.BAD else Tone.FLAT)) }
+            add(EvStat(c.getString(R.string.wx_at, time), "$t°", if (far) c.getString(R.string.wx_rough) else feels?.takeIf { it != t }?.let { c.getString(R.string.wx_feels, it) } ?: "", if ((feels ?: t) >= 25) Tone.BAD else Tone.FLAT))
+            rain?.let { add(EvStat(c.getString(R.string.s_rain), "$it%", if (it >= 60) c.getString(R.string.wx_likely) else "", if (it >= 60) Tone.BAD else Tone.FLAT)) }
+            wind?.let { add(EvStat(c.getString(R.string.s_wind), "$it km/h", if (it >= 30) c.getString(R.string.wx_strong) else "", if (it >= 30) Tone.BAD else Tone.FLAT)) }
         }
         // Three hours either side of the run's hour, across midnight too (a midnight run shows 21 to 03).
         val at = p.date.atTime(time.take(2).toInt(), 0).plusHours(if (time.drop(3).take(2).toInt() >= 30) 1 else 0)
@@ -204,30 +209,30 @@ object Schedule {
             WeatherStore.hourAt(c, t.toLocalDate(), "%02d:00".format(t.hour))?.optDouble("temp_c")?.takeIf { !it.isNaN() }?.let { HourCell("%02d".format(t.hour), it.roundToInt(), t == at) }
         }
         val note = when {
-            far -> "More than 5 days away: a rough guide, updated every day."
-            com.polso.core.Weather.notable(o) -> "The weather may matter for this one. Ask the coach for a better time."
+            far -> c.getString(R.string.wx_far)
+            com.polso.core.Weather.notable(o) -> c.getString(R.string.wx_notable)
             else -> null
         }
         return PlanWx(badge, stats, hours, note)
     }
 
     /** A planned session. [missed]: its day is over and no workout did it. */
-    private fun planEv(p: PlanItem, missed: Boolean = false, wx: PlanWx? = null): Ev {
+    private fun planEv(c: Context, p: PlanItem, missed: Boolean = false, wx: PlanWx? = null): Ev {
         val title = planTitle(p)
-        val who = if (p.source == PlanSource.YOU) "Added by you" else p.origin.ifBlank { "Planned with coach" }
-        val sub = if (missed) listOfNotNull(if (p.status == PlanStatus.SKIPPED) "Skipped" else "Not done", who).joinToString(" · ")
-            else listOfNotNull(p.time, who, if (p.status == PlanStatus.SKIPPED) "skipped" else null).joinToString(" · ")
+        val who = if (p.source == PlanSource.YOU) c.getString(R.string.plan_by_you) else PlanStore.originText(c, p.origin).ifBlank { c.getString(R.string.plan_with_coach) }
+        val sub = if (missed) listOfNotNull(c.getString(if (p.status == PlanStatus.SKIPPED) R.string.plan_skipped else R.string.plan_not_done), who).joinToString(" · ")
+            else listOfNotNull(p.time, who, if (p.status == PlanStatus.SKIPPED) c.getString(R.string.plan_skipped_low) else null).joinToString(" · ")
         val stats = buildList {
-            p.km?.takeIf { it > 0 }?.let { add(EvStat("Distance", kmText(it))) }
-            p.time?.let { add(EvStat("Time", it)) }
-            add(EvStat("From", if (p.source == PlanSource.YOU) "You" else "Coach"))
-            if (p.hard) add(EvStat("Effort", "Hard", "next day easy"))
+            p.km?.takeIf { it > 0 }?.let { add(EvStat(c.getString(R.string.s_distance), kmText(it))) }
+            p.time?.let { add(EvStat(c.getString(R.string.s_time), it)) }
+            add(EvStat(c.getString(R.string.s_from), c.getString(if (p.source == PlanSource.YOU) R.string.plan_you else R.string.plan_coach)))
+            if (p.hard) add(EvStat(c.getString(R.string.s_effort), c.getString(R.string.plan_hard), c.getString(R.string.plan_next_easy)))
         }
-        if (missed) return Ev("plan-${p.id}", EvKind.MISSED, title, sub, stats, p.detail, "Ask coach about it",
-            "I didn't do ${p.title} on ${p.date.format(dayShort)}. Should I change the coming days?")
-        val detail = p.detail.ifBlank { if (p.source == PlanSource.YOU) "Your own session. The coach plans around it." else "No more detail yet." }
-        return Ev("plan-${p.id}", EvKind.PLAN, title, sub, if (wx != null) wx.stats + stats.filter { it.k != "Time" && it.k != "From" } else stats,
-            listOfNotNull(detail, wx?.note).joinToString("\n"), "Change with coach", "Can we change ${p.title} on ${p.date.format(dayShort)}?", wx = wx?.badge, hours = wx?.hours ?: emptyList())
+        if (missed) return Ev("plan-${p.id}", EvKind.MISSED, title, sub, stats, p.detail, c.getString(R.string.ask_coach_it),
+            c.getString(R.string.plan_missed_q, p.title, p.date.format(dayShort)))
+        val detail = p.detail.ifBlank { c.getString(if (p.source == PlanSource.YOU) R.string.plan_own else R.string.plan_no_detail) }
+        return Ev("plan-${p.id}", EvKind.PLAN, title, sub, if (wx != null) wx.stats + stats.filter { it.k != c.getString(R.string.s_time) && it.k != c.getString(R.string.s_from) } else stats,
+            listOfNotNull(detail, wx?.note).joinToString("\n"), c.getString(R.string.plan_change), c.getString(R.string.plan_change_q, p.title, p.date.format(dayShort)), wx = wx?.badge, hours = wx?.hours ?: emptyList())
     }
 
     /** The rows of the list: a label for each week, then each day that has something. Today always shows. */
@@ -250,19 +255,19 @@ object Schedule {
             val doneBy = done.entries.mapNotNull { (id, w) -> plans.firstOrNull { it.id == id }?.let { w to it } }.toMap()
             if (day != null) {
                 val n = normals(d)
-                body(day, n)?.let { evs += it }
+                body(c, day, n)?.let { evs += it }
                 val runs = days.filter { it.date.isBefore(d) && !it.date.isBefore(d.minusDays(60)) }.flatMap { it.workouts }.mapNotNull { it.avgHr?.toDouble() }
                 val hrMean = runs.takeIf { it.size >= 3 }?.average()
-                day.workouts.forEachIndexed { i, w -> evs += training(w, i, day, n[Series.PACE], hrMean, doneBy[w]) }
+                day.workouts.forEachIndexed { i, w -> evs += training(c, w, i, day, n[Series.PACE], hrMean, doneBy[w]) }
             }
             // A planned training a workout did is shown only as that workout. Ahead and today: the plan. Behind: what wasn't done.
             shownPlans.filter { it.date == d && it.status != PlanStatus.DONE && it.id !in done }.forEach { p ->
-                if (!d.isBefore(today)) evs += planEv(p, wx = planWx(c, p, today, usual))
-                else if (p.kind != PlanKind.REST) evs += planEv(p, missed = true)
+                if (!d.isBefore(today)) evs += planEv(c, p, wx = planWx(c, p, today, usual))
+                else if (p.kind != PlanKind.REST) evs += planEv(c, p, missed = true)
             }
             if (evs.isNotEmpty() || d == today) {
                 val mon = d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-                if (mon != weekStart) { weekStart = mon; out += SchedRow.Week(weekLabel(mon, today), mon) }
+                if (mon != weekStart) { weekStart = mon; out += SchedRow.Week(weekLabel(c, mon, today), mon) }
                 out += SchedRow.DayRow(d, evs)
             }
             d = d.plusDays(1)
@@ -270,14 +275,14 @@ object Schedule {
         return out
     }
 
-    private fun weekLabel(mon: LocalDate, today: LocalDate): String {
+    private fun weekLabel(c: Context, mon: LocalDate, today: LocalDate): String {
         val sun = mon.plusDays(6)
         val thisMon = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val span = if (mon.month == sun.month) "${mon.dayOfMonth} – ${sun.format(dm)}" else "${mon.format(dm)} – ${sun.format(dm)}"
         return when (mon) {
-            thisMon -> "This week · $span"
-            thisMon.plusWeeks(1) -> "Next week · $span"
-            thisMon.minusWeeks(1) -> "Last week · $span"
+            thisMon -> c.getString(R.string.week_this, span)
+            thisMon.plusWeeks(1) -> c.getString(R.string.week_next, span)
+            thisMon.minusWeeks(1) -> c.getString(R.string.week_last, span)
             else -> span
         }
     }
@@ -323,12 +328,12 @@ fun ScheduleTab(days: List<Day>, today: LocalDate, onSettings: () -> Unit, onAsk
                     modifier = Modifier.height(40.dp), shapes = androidx.compose.material3.ButtonDefaults.shapes(),
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
-                    Text("Today", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.day_today), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
                 AvatarButton(onSettings)
             }
             Legend()
-            if (!hasGoal) Text("Add a goal in Memory and the coach plans your coming days.", fontSize = 12.sp, color = Muted,
+            if (!hasGoal) Text(stringResource(R.string.sched_add_goal_hint), fontSize = 12.sp, color = Muted,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp))
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(start = 8.dp, end = 12.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -342,9 +347,9 @@ fun ScheduleTab(days: List<Day>, today: LocalDate, onSettings: () -> Unit, onAsk
             }
         }
         ExtendedFloatingActionButton(
-            onClick = { if (hasGoal) onAsk("Plan my coming days with me.") else onMemory() }, containerColor = ClaudeOrange, contentColor = Color.White,
+            onClick = { if (hasGoal) onAsk(context.getString(R.string.sched_plan_q)) else onMemory() }, containerColor = ClaudeOrange, contentColor = Color.White,
             icon = { Icon(if (hasGoal) ChatIcon else PlusIcon, contentDescription = null, modifier = Modifier.size(20.dp)) },
-            text = { Text(if (hasGoal) "Plan with coach" else "Add a goal", fontWeight = FontWeight.SemiBold) },
+            text = { Text(stringResource(if (hasGoal) R.string.sched_plan_with else R.string.sched_add_goal), fontWeight = FontWeight.SemiBold) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
         )
     }
@@ -362,9 +367,9 @@ private fun Legend() {
                 Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = evInk(kind))
             }
         }
-        one("Training", EvKind.TRAINING, if (isDark()) Color(0xFF8FB0FF) else Color(0xFF2F62C9))
-        one("Body", EvKind.BODY, cs.onSurfaceVariant)
-        one("Plan", EvKind.PLAN, null)
+        one(stringResource(R.string.legend_training), EvKind.TRAINING, if (isDark()) Color(0xFF8FB0FF) else Color(0xFF2F62C9))
+        one(stringResource(R.string.legend_body), EvKind.BODY, cs.onSurfaceVariant)
+        one(stringResource(R.string.legend_plan), EvKind.PLAN, null)
     }
 }
 
@@ -388,7 +393,7 @@ private fun DayLine(r: SchedRow.DayRow, today: LocalDate, open: String?, onToggl
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (r.events.isEmpty()) Text("Nothing yet today", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 12.dp))
+            if (r.events.isEmpty()) Text(stringResource(R.string.sched_nothing_today), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 12.dp))
             r.events.forEach { e -> Pill(e, open == e.id, { onToggle(e.id) }, onAsk) }
         }
     }
@@ -404,7 +409,7 @@ private fun Pill(e: Ev, expanded: Boolean, onToggle: () -> Unit, onAsk: (String)
     val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(Modifier.fillMaxWidth().clip(shape).background(evBg(e.kind)).let { when (e.kind) { EvKind.PLAN -> it.dashed(ClaudeOrange, 18.dp, 1.5.dp); EvKind.MISSED -> it.dashed(MaterialTheme.colorScheme.outlineVariant, 18.dp, 1.5.dp); else -> it } }
         .indication(press, androidx.compose.material3.ripple()).animateContentSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(press, indication = null, role = Role.Button, onClickLabel = if (expanded) "Close" else "Open", onClick = onToggle)
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(press, indication = null, role = Role.Button, onClickLabel = stringResource(if (expanded) R.string.a11y_close else R.string.a11y_open), onClick = onToggle)
             .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(e.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)

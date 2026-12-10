@@ -43,7 +43,7 @@
         </receiver>
 
         <!-- Home screen widget: Ritmo (the day: phase, birthdays, events), from :feature:ritmo. -->
-        <receiver android:name="com.polso.ritmo.RitmoWidgetReceiver" android:exported="true" android:label="@string/ritmo_widget_name">
+        <receiver android:name="com.polso.ritmo.RitmoWidgetReceiver" android:enabled="@bool/agenda_available" android:exported="true" android:label="@string/ritmo_widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -53,6 +53,7 @@
         <!-- The Ritmo widget's "Reconfigure": opens Settings › Agenda. -->
         <activity
             android:name="com.polso.ritmo.AgendaConfigureActivity"
+            android:enabled="@bool/agenda_available"
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"

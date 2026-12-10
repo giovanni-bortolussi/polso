@@ -15,7 +15,8 @@ import com.polso.ui.LocalPageOnTop
 
 /** Ritmo's agenda in Polso's screens: the app joins the two features here, so neither depends on the other. */
 object RitmoAgenda : AgendaSlot() {
-    override fun isOn(context: Context) = SettingsStore.load(context).enabled
+    override fun isAvailable(context: Context) = context.resources.getBoolean(R.bool.agenda_available)
+    override fun isOn(context: Context) = isAvailable(context) && SettingsStore.load(context).enabled
 
     @Composable override fun Card(container: Color) {
         val context = LocalContext.current

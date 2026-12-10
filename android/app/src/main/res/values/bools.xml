@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The agenda (Today card, Settings › Agenda, Ritmo widget) is still a prototype with made-up data: off in releases until it reads the real calendars. -->
+    <bool name="agenda_available">false</bool>
+</resources>

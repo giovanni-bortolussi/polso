@@ -10,6 +10,9 @@ import androidx.compose.ui.graphics.Color
  * The app module fills it in from :feature:ritmo, so this module never depends on the agenda, and the agenda never on the coach.
  */
 open class AgendaSlot {
+    /** Whether this build has the agenda at all (releases leave it out while it is a prototype). */
+    open fun isAvailable(context: Context): Boolean = false
+
     /** Whether the agenda is turned on. Read again each time Today or Settings is back on top. */
     open fun isOn(context: Context): Boolean = false
 

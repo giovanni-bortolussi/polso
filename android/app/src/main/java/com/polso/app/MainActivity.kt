@@ -225,7 +225,7 @@ private fun PolsoApp(launch: Intent?) {
     LifecycleResumeEffect(Unit) {
         val job = scope.launch {
             quietly { WidgetData.publishPreview(context) }
-            quietly { com.polso.ritmo.RitmoWidget.publishPreview(context) }
+            if (RitmoAgenda.isAvailable(context)) quietly { com.polso.ritmo.RitmoWidget.publishPreview(context) }
             if (!demo) MorningBrief.schedule(context)
             reload()
             // An answer that failed while you were away is asked again, once (after the reload, so it has your days).

@@ -28,7 +28,7 @@ object FakeAndroidKeyStore {
         if (Security.getProvider("AndroidKeyStore") == null) Security.insertProviderAt(TheProvider(), 1)
     }
 
-    private class TheProvider : Provider("AndroidKeyStore", "1.0", "Fake Android Keystore for tests") {
+    private class TheProvider : Provider("AndroidKeyStore", 1.0, "Fake Android Keystore for tests") {
         init {
             put("KeyStore.AndroidKeyStore", Store::class.java.name)
             put("KeyGenerator.AES", Generator::class.java.name)

@@ -63,6 +63,9 @@ android {
         warningsAsErrors = true
         abortOnError = true
         checkDependencies = true
+        // Every finding in the build log too, so it can be read without downloading the report.
+        textReport = true
+        textOutput = file("stdout")
         // Newer versions are Dependabot's job, so a build never fails because a library was released overnight.
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
     }

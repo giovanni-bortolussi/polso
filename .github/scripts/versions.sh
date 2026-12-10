@@ -7,7 +7,9 @@ cd "$(dirname "$0")/../.."
 GOOGLE=https://dl.google.com/dl/android/maven2
 CENTRAL=https://repo1.maven.org/maven2
 PORTAL=https://plugins.gradle.org/m2
-out=${GITHUB_STEP_SUMMARY:-/dev/stdout}
+out=$(mktemp)
+# Printed to the log and, on GitHub, to the job summary.
+trap 'cat "$out"; [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$out" >> "$GITHUB_STEP_SUMMARY"' EXIT
 
 latest() { # repo path -> newest stable version
   curl -fsSL "$1/$2/maven-metadata.xml" | grep -oE '<version>[^<]+' | sed 's/<version>//' \

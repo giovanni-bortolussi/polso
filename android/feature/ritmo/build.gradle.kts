@@ -25,9 +25,13 @@ android {
 dependencies {
     api(project(":core:ui"))
     implementation(libs.lifecycle.compose)
+    // Asking for the calendar and contacts permissions from Settings › Agenda.
+    implementation(libs.activity.compose)
     implementation(libs.core.ktx)
     // Home screen widget.
     implementation(libs.glance.appwidget)
+    // Keeps the widget current: a check every 15 minutes and a watch on the calendars.
+    implementation(libs.work)
 }
 
 kotlin {

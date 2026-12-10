@@ -18,8 +18,13 @@ object ContactsSource {
     fun birthdays(c: Context, day: LocalDate): Int? {
         if (!granted(c)) return null
         val cols = arrayOf(ContactsContract.CommonDataKinds.Event.CONTACT_ID, ContactsContract.CommonDataKinds.Event.START_DATE)
-        val where = "${ContactsContract.Data.MIMETYPE} = ? AND ${ContactsContract.CommonDataKinds.Event.TYPE} = ?"
-        val args = arrayOf(ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE, ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString())
+        // Only birthdays that can fall on [day] are read: "...MM-DD" (with or without a year) or "...MMDD", and Feb 29 on Feb 28 in other years.
+        val days = listOf(MonthDay.from(day)) + if (day.monthValue == 2 && day.dayOfMonth == 28 && !day.isLeapYear) listOf(MonthDay.of(2, 29)) else emptyList()
+        val likes = days.flatMap { listOf("%%-%02d-%02d".format(java.util.Locale.ROOT, it.monthValue, it.dayOfMonth), "%%%02d%02d".format(java.util.Locale.ROOT, it.monthValue, it.dayOfMonth)) }
+        val start = ContactsContract.CommonDataKinds.Event.START_DATE
+        val where = "${ContactsContract.Data.MIMETYPE} = ? AND ${ContactsContract.CommonDataKinds.Event.TYPE} = ? AND (" +
+            likes.joinToString(" OR ") { "$start LIKE ?" } + ")"
+        val args = arrayOf(ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE, ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString()) + likes
         val people = mutableSetOf<Long>()
         runCatching {
             c.contentResolver.query(ContactsContract.Data.CONTENT_URI, cols, where, args, null)?.use { k ->

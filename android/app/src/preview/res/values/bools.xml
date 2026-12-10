@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- The preview APK shows the agenda prototype. -->
-    <bool name="agenda_available">true</bool>
-</resources>

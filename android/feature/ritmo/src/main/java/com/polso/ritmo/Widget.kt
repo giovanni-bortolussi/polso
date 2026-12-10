@@ -8,7 +8,14 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import android.appwidget.AppWidgetManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,6 +59,17 @@ import androidx.compose.ui.graphics.Color
 class RitmoWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = RitmoWidget()
 
+    /** A widget was added, or the system asks for a redraw: make sure the alarms and the calendar watch are running. */
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+        Updates.ensure(context)
+    }
+
+    /** The last Ritmo widget was removed: nothing left to keep current. */
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        Updates.stop(context)
+    }
 }
 
 /**
@@ -62,10 +80,13 @@ class RitmoWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        // The calendars are read off the main thread, first before drawing, then again whenever the tick is bumped
+        // (an alarm, a change in the calendars, a new choice in Settings › Agenda).
+        val first = withContext(Dispatchers.IO) { AgendaSource.today(context) }
         provideContent {
-            // Read again whenever the app bumps the tick (a new choice in Settings › Agenda).
             val tick = currentState(TICK)
-            val a = remember(tick) { AgendaSource.today(context) }
+            var a by remember { mutableStateOf(first) }
+            LaunchedEffect(tick) { if (tick != null) a = withContext(Dispatchers.IO) { AgendaSource.today(context) } }
             GlanceTheme { Frame(a) }
         }
     }
@@ -79,14 +100,8 @@ class RitmoWidget : GlanceAppWidget() {
         /** Bumping it makes an open widget session read the agenda again. */
         val TICK = longPreferencesKey("tick")
 
-        /** Redraws every Agenda widget on the home screen. */
-        suspend fun redraw(c: Context) {
-            val widget = RitmoWidget()
-            runCatching { GlanceAppWidgetManager(c).getGlanceIds(RitmoWidget::class.java) }.getOrDefault(emptyList()).forEach { id ->
-                updateAppWidgetState(c, id) { it[TICK] = System.currentTimeMillis() }
-                widget.update(c, id)
-            }
-        }
+        /** Redraws every Ritmo widget on the home screen and sets the next alarm. */
+        suspend fun redraw(c: Context) { Updates.refresh(c) }
 
         /**
          * Android 15+: the widget picker shows the real widget with a sample day. The system limits how often this may be called,

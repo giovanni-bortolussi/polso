@@ -20,6 +20,8 @@ data class Prefs(
     val enabled: Boolean = false,
     /** Whether the coach (Claude) may read today's agenda. Off unless you turn it on: calendars and birthdays never leave the phone otherwise. */
     val coachCanRead: Boolean = false,
+    /** Demo mode and screenshots: made-up calendars and day instead of the phone's. Never set by the settings page. */
+    val sample: Boolean = false,
 ) {
     /**
      * The one question to ask before anything from the agenda is given to the coach: its own switch is on and the agenda
@@ -42,7 +44,7 @@ object SettingsStore {
         return Prefs(
             eventCals = ids("eventCals"), allDayCals = ids("allDayCals"), phaseCal = id("phaseCal"),
             birthdaySource = id("birthdayCal"), showPast = p.getBoolean("past", false),
-            enabled = p.getBoolean("enabled", false), coachCanRead = p.getBoolean("coach", false),
+            enabled = p.getBoolean("enabled", false), coachCanRead = p.getBoolean("coach", false), sample = p.getBoolean("sample", false),
         )
     }
 
@@ -55,6 +57,7 @@ object SettingsStore {
             putBoolean("past", s.showPast)
             putBoolean("enabled", s.enabled)
             putBoolean("coach", s.coachCanRead)
+            putBoolean("sample", s.sample)
         }
     }
 

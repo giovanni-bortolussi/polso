@@ -81,7 +81,18 @@ Everything stays on your phone, and nothing is sent anywhere unless the coach is
   <tr>
     <td colspan="2" align="center"><img src="docs/images/widget.png" width="300" alt="Polso widget"></td>
   </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <b>Your day: the Agenda (from the Ritmo app)</b><br>
+      Turn it on in Settings → Agenda and choose a calendar for each part: the phase of the day (with the time left),
+      birthdays (from Google Contacts), all-day events and your events. You get a card on Today and a second widget,
+      <i>Ritmo</i>, that updates by itself when your calendar changes. Off by default.
+    </td>
+  </tr>
 </table>
+
+Polso speaks English, and Italian when your phone is set to Italian (the coach too). You can also pick the language for
+Polso alone in the phone's settings (Apps → Polso → Language).
 
 > The images use sample data, not a real person's data.
 
@@ -96,6 +107,9 @@ Everything stays on your phone, and nothing is sent anywhere unless the coach is
   Settings → Privacy shows what the AI sees, what it looked up and your recent requests.
 - **Your own keys.** The coach is Claude, with your own Anthropic API key: your data goes only to Anthropic, never to anyone else.
   WHOOP and Garmin are read with your own WHOOP developer app and your own Garmin key: nothing goes through a Polso server.
+- **Your calendars stay on the phone.** The Agenda asks to read your calendars only when you turn it on (and your contacts
+  only if you choose birthdays from them); turning it off gives the permissions back. Events are read each time and never
+  saved. The coach sees today's agenda only if you turn on "Coach can read my agenda" (off by default).
 - Polso only **reads** from WHOOP and Garmin: it never writes or changes anything there. Where you ran is not kept.
 
 ## Install in 3 steps

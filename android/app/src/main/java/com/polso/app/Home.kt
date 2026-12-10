@@ -51,7 +51,7 @@ import java.time.LocalDate
 
 /* ---------------- the home: five tabs (Today, Coach, Schedule, Trends, Memory) with a bottom bar ---------------- */
 
-enum class HomeTab(val label: String) { TODAY("Today"), COACH("Coach"), SCHEDULE("Schedule"), TRENDS("Trends"), MEMORY("Memory") }
+enum class HomeTab(val label: String) { TODAY("Today"), COACH("Coach"), SCHEDULE("Schedule"), TRENDS("Trends") }
 
 /** Claude's terracotta, for the coach's pill, the send button, today in Schedule and the plan's dashed edge. */
 internal val ClaudeOrange = Color(0xFFC15F3C)
@@ -157,7 +157,7 @@ fun HomeScreen(
     tab: HomeTab, onTab: (HomeTab) -> Unit, draft: MutableState<String?>,
     days: List<Day>, today: LocalDate, claudeOn: Boolean, askFocus: Boolean, autoNote: Boolean,
     onSettings: () -> Unit, onClaude: () -> Unit, onTrend: (String) -> Unit,
-    trendRange: TrendRange, onTrendRange: (TrendRange) -> Unit, onAgenda: () -> Unit = {},
+    trendRange: TrendRange, onTrendRange: (TrendRange) -> Unit, onAgenda: () -> Unit = {}, onMemory: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     // Back on any other tab goes to Today first, then leaves the app.
@@ -168,9 +168,8 @@ fun HomeScreen(
             when (tab) {
                 HomeTab.TODAY -> TodayTab(days, today, claudeOn, autoNote, onSettings = onSettings, onClaude = onClaude, onAsk = { ask("") }, onAgenda = onAgenda)
                 HomeTab.COACH -> CoachTab(days, today, claudeOn, askFocus, draft, onSettings = onSettings, onClaude = onClaude, onToday = { onTab(HomeTab.TODAY) })
-                HomeTab.SCHEDULE -> ScheduleTab(days, today, onSettings = onSettings, onAsk = ::ask, onMemory = { onTab(HomeTab.MEMORY) })
+                HomeTab.SCHEDULE -> ScheduleTab(days, today, onSettings = onSettings, onAsk = ::ask, onMemory = onMemory)
                 HomeTab.TRENDS -> TrendsTab(days, today, trendRange, onTrendRange, onSettings = onSettings, onOpen = onTrend)
-                HomeTab.MEMORY -> MemoryTab(today, onSettings = onSettings)
             }
         }
         // The bar steps aside while the keyboard is up, so the Ask field sits right on the keyboard.
@@ -179,7 +178,7 @@ fun HomeScreen(
                 val on = t == tab
                 NavigationBarItem(
                     selected = on, onClick = { onTab(t) },
-                    icon = { Icon(when (t) { HomeTab.TODAY -> SunIcon; HomeTab.COACH -> ChatIcon; HomeTab.SCHEDULE -> CalendarIcon; HomeTab.TRENDS -> TrendLineIcon; HomeTab.MEMORY -> BookmarkIcon }, contentDescription = null, modifier = Modifier.size(22.dp)) },
+                    icon = { Icon(when (t) { HomeTab.TODAY -> SunIcon; HomeTab.COACH -> ChatIcon; HomeTab.SCHEDULE -> CalendarIcon; HomeTab.TRENDS -> TrendLineIcon }, contentDescription = null, modifier = Modifier.size(22.dp)) },
                     label = { Text(t.label, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium) },
                     colors = NavigationBarItemDefaults.colors(
                         indicatorColor = cs.primary, selectedIconColor = cs.onPrimary, selectedTextColor = cs.onSurface,

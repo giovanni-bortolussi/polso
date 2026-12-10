@@ -135,7 +135,7 @@ enum class Tab(val label: String) { TODAY("Today"), COACH("Coach") }
 /** What the tabs share across pages: the tab shown, a question for the coach, and the Trends range. */
 class HomeState(val tab: HomeTab, val onTab: (HomeTab) -> Unit, val draft: androidx.compose.runtime.MutableState<String?>, val range: TrendRange, val onRange: (TrendRange) -> Unit)
 
-/** The tab an intent asks for ("tab" extra: TODAY, COACH, SCHEDULE, TRENDS or MEMORY). */
+/** The tab an intent asks for ("tab" extra: TODAY, COACH, SCHEDULE or TRENDS; MEMORY, the old tab, opens Settings › What the coach remembers). */
 private fun tabFrom(i: Intent?): HomeTab? = i?.getStringExtra("tab")?.let { t -> HomeTab.entries.firstOrNull { it.name.equals(t, true) } }
 
 /* ---------------- moving between pages ---------------- */
@@ -152,8 +152,9 @@ private fun startStack(launch: Intent?): List<String> = buildList {
     when {
         page == null -> {}
         page == "settings" -> add("settings")
-        page in setOf("claude", "profile", "whoop", "garmin", "weather", "agenda") -> { add("settings"); add(page) }
+        page in setOf("claude", "profile", "whoop", "garmin", "weather", "agenda", "memory") -> { add("settings"); add(page) }
         page == "data" -> { add("settings"); add("privacy"); add("data") }
+        launch?.getStringExtra("tab").equals("MEMORY", ignoreCase = true) -> { add("settings"); add("memory") }
     }
     // Back from signing in to WHOOP in the browser.
     if (Whoop.isCallback(launch?.data)) { add("settings"); add("whoop") }
@@ -191,7 +192,7 @@ private fun PolsoApp(launch: Intent?) {
     var tab by rememberSaveable { mutableStateOf(tabFrom(launch) ?: HomeTab.TODAY) }
     /** A question another tab put in the Coach's Ask field. */
     val draft = remember { mutableStateOf<String?>(null) }
-    var trendRange by rememberSaveable { mutableStateOf(TrendRange.M1) }
+    var trendRange by rememberSaveable { mutableStateOf(TrendRange.LAST_14) }
     // Opened again from the widget or a notification while Polso is open: go where that intent asks (a plain launcher tap keeps your place).
     androidx.compose.runtime.LaunchedEffect(launch) {
         if (launch !== first && launch != null && (launch.hasExtra("tab") || launch.hasExtra("page") || launch.hasExtra("ask") || launch.hasExtra("brief") || Whoop.isCallback(launch.data))) {
@@ -438,7 +439,7 @@ private fun Page(
             home.tab, home.onTab, home.draft, days, today, claudeOn, askFocus, autoNote,
             onSettings = { go("settings") }, onClaude = { go("settings", "claude") },
             onTrend = { go("trend:" + it) }, trendRange = home.range, onTrendRange = home.onRange,
-            onAgenda = { go("settings", "agenda") },
+            onAgenda = { go("settings", "agenda") }, onMemory = { go("settings", "memory") },
         )
         "coach" -> CoachScreen(
             days, today, claudeOn, askFocus, autoNote,
@@ -450,7 +451,7 @@ private fun Page(
         "settings" -> SettingsScreen(
             today, profile,
             onBack = back, onProfile = { go("profile") }, onCoach = { go("claude") }, onNotifications = { go("notifications") },
-            onWhoop = { go("whoop") }, onGarmin = { go("garmin") }, onWeather = { go("weather") }, onAgenda = { go("agenda") },
+            onWhoop = { go("whoop") }, onGarmin = { go("garmin") }, onWeather = { go("weather") }, onAgenda = { go("agenda") }, onMemory = { go("memory") },
             updated = updated, refreshing = loading, onRefresh = onRefresh, onPrivacy = { go("privacy") },
         )
         "claude" -> CoachAiScreen(days, today, onBack = back, onChanged = onCoachChanged, onAdvanced = { go("advanced") })
@@ -461,6 +462,7 @@ private fun Page(
         "garmin" -> GarminScreen(onBack = back)
         "weather" -> WeatherScreen(onBack = back)
         "agenda" -> AgendaScreen(onBack = back)
+        "memory" -> MemoryScreen(today, onBack = back)
         "sees" -> AiSeesScreen(days, today, onBack = back)
         "requests" -> RequestsScreen(onBack = back)
         "advanced" -> CoachAdvancedScreen(onBack = back)

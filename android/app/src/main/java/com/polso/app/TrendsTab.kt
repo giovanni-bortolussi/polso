@@ -26,6 +26,8 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,25 +58,47 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-/* ---------------- Trends: every line Polso has, from 14 days to everything since January 2025, against the period before ---------------- */
+/* ---------------- Trends: every line Polso has, over the last 14 days or the dates you pick, against the period before ---------------- */
 
-/** [fixed] days back from today; null for "All", which runs from [com.polso.core.History.START] to today. */
-enum class TrendRange(val label: String, private val fixed: Long?, val caption: String, val words: String) {
-    D14("14D", 14, "Last 14 days, average, vs the 14 before", "last 14 days"),
-    M1("1M", 30, "Last month, average, vs the month before", "last month"),
-    M3("3M", 90, "Last 3 months, average, vs the 3 before", "last 3 months"),
-    M9("9M", 270, "Last 9 months, average, vs the 9 before", "last 9 months"),
-    ALL("All", null, "Everything since January 2025, average", "whole time since January 2025");
+/**
+ * The days Trends shows: the last 14 days (the default, [from] and [to] null), or the dates you picked, both included.
+ * Serializable, so the choice survives turning the phone.
+ */
+data class TrendRange(val from: LocalDate? = null, val to: LocalDate? = null) : java.io.Serializable {
+    val custom: Boolean get() = from != null && to != null
+    fun start(today: LocalDate): LocalDate = from ?: today.minusDays(LAST - 1)
+    fun end(today: LocalDate): LocalDate = to ?: today
+    /** How many days the range covers, both ends included. */
+    fun days(today: LocalDate): Long = java.time.temporal.ChronoUnit.DAYS.between(start(today), end(today)) + 1
 
-    /** How many days the range covers, today included. */
-    val days: Long get() = fixed ?: (java.time.temporal.ChronoUnit.DAYS.between(com.polso.core.History.START, LocalDate.now()) + 1).coerceAtLeast(1)
+    /** "Last 14 days, average, vs the 14 before" or "3 Dec – 9 Dec, average, vs the 7 days before". */
+    fun caption(today: LocalDate): String =
+        if (!custom) "Last $LAST days, average, vs the $LAST before" else "${label(today)}, average, vs the ${days(today)} days before"
+
+    /** "3 Dec – 9 Dec" (one date when both ends are the same day). */
+    fun label(today: LocalDate): String =
+        if (start(today) == end(today)) start(today).format(startFmt) else "${start(today).format(startFmt)} – ${end(today).format(startFmt)}"
+
+    /** For the coach: "last 14 days" or "days from 3 Dec to 9 Dec". */
+    fun words(today: LocalDate): String = if (!custom) "last $LAST days" else "days from ${start(today).format(startFmt)} to ${end(today).format(startFmt)}"
+
+    companion object {
+        /** The default: the last 14 days, today included. */
+        const val LAST = 14L
+        val LAST_14 = TrendRange()
+    }
 }
 
 /** One trend over one range: its points, average, the period before, and your normal band. */
 data class TrendView(
     val def: TrendCatalog.Def, val range: TrendRange, val points: List<TrendCatalog.Point>, val avg: Double?, val before: Double?,
     val low: Double?, val high: Double?, val tone: Tone, val delta: String,
+    /** The first and last day shown. */
+    val from: LocalDate, val to: LocalDate,
 ) {
+    /** How many days are shown, both ends included. */
+    val days: Long get() = java.time.temporal.ChronoUnit.DAYS.between(from, to) + 1
+
     val stages: Boolean get() = def.kind == TrendCatalog.Kind.STAGES
 }
 
@@ -92,13 +116,13 @@ object TrendMath {
         TrendCatalog.byId(id)?.let { view(Data.db(c), it, range, today) }
 
     fun view(db: Sql, m: TrendCatalog.Def, r: TrendRange, today: LocalDate): TrendView {
-        val from = today.minusDays(r.days - 1)
-        val pts = TrendCatalog.points(db, m, from, today)
-        val prev = TrendCatalog.points(db, m, from.minusDays(r.days), from.minusDays(1))
+        val from = r.start(today); val to = r.end(today); val n = r.days(today)
+        val pts = TrendCatalog.points(db, m, from, to)
+        val prev = TrendCatalog.points(db, m, from.minusDays(n), from.minusDays(1))
         val avg = pts.map { it.value }.takeIf { it.isNotEmpty() }?.average()
         val before = prev.map { it.value }.takeIf { it.isNotEmpty() }?.average()
         // Your normal: average ± one spread over the 90 days before this period (and at least the period itself).
-        val base = TrendCatalog.points(db, m, from.minusDays(maxOf(90L, r.days)), today).map { it.value }
+        val base = TrendCatalog.points(db, m, from.minusDays(maxOf(90L, n)), to).map { it.value }
         val (low, high) = if (base.size >= 3) {
             val mean = base.average(); val sd = sqrt(base.sumOf { (it - mean) * (it - mean) } / base.size).coerceAtLeast(m.same / 2)
             (mean - sd) to (mean + sd)
@@ -124,7 +148,7 @@ object TrendMath {
                 delta = "$arrow $size"
             }
         }
-        return TrendView(m, r, pts, avg, before, low, high, tone, delta)
+        return TrendView(m, r, pts, avg, before, low, high, tone, delta, from, to)
     }
 }
 
@@ -136,18 +160,57 @@ internal val StageColors @Composable get() = if (isDark())
 
 @Composable internal fun toneLine(t: Tone): Color = when (t) { Tone.GOOD -> GoodColor; Tone.BAD -> BadColor; Tone.FLAT -> MaterialTheme.colorScheme.onSurfaceVariant }
 
-/** 14D / 1M / 3M / 9M / All as one connected Material 3 Expressive button group. */
+/**
+ * "Last 14 days" and "Choose dates" as one connected Material 3 Expressive button group. "Choose dates" opens Material's
+ * date range picker, from January 2025 to today; once picked, the button shows the dates.
+ */
 @Composable
 internal fun RangeSwitch(range: TrendRange, onRange: (TrendRange) -> Unit, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
+    val today = LocalDate.now()
+    var picking by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val colors = ToggleButtonDefaults.colors(containerColor = cs.surfaceContainerHigh, contentColor = cs.onSurface, checkedContainerColor = cs.primary, checkedContentColor = cs.onPrimary)
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-        TrendRange.entries.forEachIndexed { i, r ->
-            ToggleButton(
-                checked = r == range, onCheckedChange = { onRange(r) }, modifier = Modifier.weight(1f).height(44.dp).semantics { role = Role.RadioButton },
-                shapes = when (i) { 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes(); TrendRange.entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes(); else -> ButtonGroupDefaults.connectedMiddleButtonShapes() },
-                colors = ToggleButtonDefaults.colors(containerColor = cs.surfaceContainerHigh, contentColor = cs.onSurface, checkedContainerColor = cs.primary, checkedContentColor = cs.onPrimary),
-            ) { Text(r.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-        }
+        ToggleButton(
+            checked = !range.custom, onCheckedChange = { onRange(TrendRange.LAST_14) }, modifier = Modifier.weight(1f).height(44.dp).semantics { role = Role.RadioButton },
+            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(), colors = colors,
+        ) { Text("Last ${TrendRange.LAST} days", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        ToggleButton(
+            checked = range.custom, onCheckedChange = { picking = true }, modifier = Modifier.weight(1f).height(44.dp).semantics { role = Role.RadioButton },
+            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(), colors = colors,
+        ) { Text(if (range.custom) range.label(today) else "Choose dates", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    }
+    if (picking) DatesDialog(range, today, onDismiss = { picking = false }) { onRange(it); picking = false }
+}
+
+/** Material's date range picker in a dialog: any days from January 2025 (where Polso's history starts) to today. */
+@Composable
+private fun DatesDialog(range: TrendRange, today: LocalDate, onDismiss: () -> Unit, onPick: (TrendRange) -> Unit) {
+    val zone = java.time.ZoneOffset.UTC
+    fun millis(d: LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
+    fun date(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+    val first = com.polso.core.History.START
+    val state = androidx.compose.material3.rememberDateRangePickerState(
+        initialSelectedStartDateMillis = millis(range.start(today)), initialSelectedEndDateMillis = millis(range.end(today)),
+        yearRange = first.year..today.year,
+        selectableDates = object : androidx.compose.material3.SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = date(utcTimeMillis).let { !it.isBefore(first) && !it.isAfter(today) }
+            override fun isSelectableYear(year: Int) = year in first.year..today.year
+        },
+    )
+    val start = state.selectedStartDateMillis?.let(::date)
+    val end = (state.selectedEndDateMillis ?: state.selectedStartDateMillis)?.let(::date)
+    androidx.compose.material3.DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { if (start != null && end != null) onPick(TrendRange(start, end)) }, enabled = start != null) { Text("Show") }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
+    ) {
+        androidx.compose.material3.DateRangePicker(
+            state, modifier = Modifier.weight(1f),
+            title = { Text("Choose dates", Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
+        )
     }
 }
 
@@ -165,7 +228,7 @@ private fun rememberTrends(days: List<Day>, today: LocalDate, range: TrendRange)
 fun TrendsTab(days: List<Day>, today: LocalDate, range: TrendRange, onRange: (TrendRange) -> Unit, onSettings: () -> Unit, onOpen: (String) -> Unit) {
     val views = rememberTrends(days, today, range)
     Column(Modifier.fillMaxSize()) {
-        TabHeader("Trends", range.caption) { AvatarButton(onSettings) }
+        TabHeader("Trends", range.caption(today)) { AvatarButton(onSettings) }
         RangeSwitch(range, onRange, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp))
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (views == null) item(key = "loading") { Text("Reading your data…", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp)) }
@@ -241,10 +304,10 @@ private fun StageBars(v: TrendView, modifier: Modifier, small: Boolean, today: L
         val gutter = if (small) 0f else 30.dp.toPx(); val bottom = if (small) 0f else 20.dp.toPx(); val top = if (small) 2.dp.toPx() else 8.dp.toPx()
         val chartH = size.height - bottom - top
         val maxTotal = pts.maxOf { it.parts!!.sum() }.coerceAtLeast(60.0)
-        val slots = v.range.days.toInt()
+        val slots = v.days.toInt()
         val slotW = (size.width - gutter) / slots
         val barW = (slotW * 0.7f).coerceAtLeast(1f)
-        val first = today.minusDays(v.range.days - 1)
+        val first = v.from
         if (!small) {
             // Hour lines, every 2 hours.
             var h = 2
@@ -267,7 +330,7 @@ private fun StageBars(v: TrendView, modifier: Modifier, small: Boolean, today: L
         }
         if (!small) {
             drawText(measurer, first.format(startFmt), Offset(gutter, size.height - 15.dp.toPx()), label)
-            val t = measurer.measure("Today", label)
+            val t = measurer.measure(if (v.to == today) "Today" else v.to.format(startFmt), label)
             drawText(t, topLeft = Offset(size.width - t.size.width, size.height - 15.dp.toPx()))
         }
     }
@@ -350,7 +413,7 @@ fun TrendDetailPage(id: String, days: List<Day>, today: LocalDate, range: TrendR
             }
             item(key = "ask") {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardColor)
-                    .clickable(role = Role.Button) { onAsk("What does my ${metric.long.lowercase()} over the ${range.words} mean? Average ${f(v?.avg)}, ${v?.delta ?: "–"} versus the period before.") }
+                    .clickable(role = Role.Button) { onAsk("What does my ${metric.long.lowercase()} over the ${range.words(today)} mean? Average ${f(v?.avg)}, ${v?.delta ?: "–"} versus the period before.") }
                     .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ClaudePill()
                     Text("Ask the coach what this means", fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
@@ -382,7 +445,7 @@ private fun BigChart(v: TrendView, modifier: Modifier) {
     val label = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = 11.sp, color = ink)
     val m = v.def
     val today = LocalDate.now()
-    val startLabel = today.minusDays(v.range.days - 1).format(startFmt)
+    val startLabel = v.from.format(startFmt)
     Canvas(modifier) {
         val vals = v.points.map { it.value }
         val gutter = 34.dp.toPx(); val bottom = 20.dp.toPx(); val top = 8.dp.toPx(); val right = 6.dp.toPx()
@@ -396,9 +459,9 @@ private fun BigChart(v: TrendView, modifier: Modifier) {
         val invert = m.invert
         fun y(x: Double): Float { val f = ((x - lo) / (hi - lo)).toFloat(); return top + (if (invert) f else 1f - f) * chartH }
         // Points spread by date over the whole range, so gaps (no run that day) show as gaps.
-        val first = today.minusDays(v.range.days - 1)
-        val total = (v.range.days - 1).coerceAtLeast(1).toFloat()
-        fun x(d: LocalDate) = gutter + java.time.temporal.ChronoUnit.DAYS.between(first, d).coerceIn(0, v.range.days - 1) / total * (size.width - gutter - right)
+        val first = v.from
+        val total = (v.days - 1).coerceAtLeast(1).toFloat()
+        fun x(d: LocalDate) = gutter + java.time.temporal.ChronoUnit.DAYS.between(first, d).coerceIn(0, v.days - 1) / total * (size.width - gutter - right)
         if (v.low != null && v.high != null) {
             val a = y(v.high); val b = y(v.low)
             drawRoundRect(band, Offset(gutter, minOf(a, b)), Size(size.width - gutter, abs(b - a)), CornerRadius(6.dp.toPx()))
@@ -417,7 +480,7 @@ private fun BigChart(v: TrendView, modifier: Modifier) {
         pts.forEach { drawCircle(color, r, it) }
         pts.last().let { drawCircle(ring, 6.dp.toPx(), it); drawCircle(color, 6.dp.toPx(), it, style = Stroke(3.dp.toPx())) }
         drawText(measurer, startLabel, Offset(gutter, size.height - 15.dp.toPx()), label)
-        val t = measurer.measure("Today", label)
+        val t = measurer.measure(if (v.to == today) "Today" else v.to.format(startFmt), label)
         drawText(t, topLeft = Offset(size.width - t.size.width, size.height - 15.dp.toPx()))
     }
 }

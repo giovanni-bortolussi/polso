@@ -79,7 +79,7 @@ object Facts {
         log(c, FactChange(LocalDateTime.now(), "edited", t, old.text, FactSource.YOU))
     }
 
-    /** Moves a fact to another group on the Memory tab. */
+    /** Moves a fact to another group in What the coach remembers. */
     fun regroup(c: Context, id: String, group: String) {
         val list = all(c); if (list.none { it.id == id }) return
         save(c, list.map { if (it.id == id) it.copy(group = group) else it })

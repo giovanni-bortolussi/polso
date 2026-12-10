@@ -51,7 +51,7 @@ object Goals {
     }
 
     /**
-     * Your goals now live as notes in the Memory tab's "Goals" group, in your own words and for any sport.
+     * Your goals now live as notes in the "Goals" group of Settings › What the coach remembers, in your own words and for any sport.
      * These are the notes the coach plans for.
      */
     fun notes(c: Context): List<Fact> = Facts.all(c).filter { MemoryGroups.of(it) == MemoryGroup.GOALS }

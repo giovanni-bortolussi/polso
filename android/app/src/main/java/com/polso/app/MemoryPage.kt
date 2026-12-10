@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -62,11 +64,11 @@ object MemoryGroups {
 private val addedFmt = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
 /**
- * The Memory tab: what the coach remembers about you, in three groups. Your goals sit here too, in your own words
+ * Settings › You › What the coach remembers: what the coach remembers about you, in three groups. Your goals sit here too, in your own words
  * and for any sport: with at least one, the coach keeps a plan for your coming days.
  */
 @Composable
-fun MemoryTab(today: LocalDate, onSettings: () -> Unit) {
+fun MemoryScreen(today: LocalDate, onBack: () -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var version by remember { mutableIntStateOf(0) }
@@ -79,7 +81,7 @@ fun MemoryTab(today: LocalDate, onSettings: () -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TabHeader("Memory", "What the coach remembers") { AvatarButton(onSettings) }
+            Box(Modifier.statusBarsPadding().padding(horizontal = 4.dp)) { PageTitle("What the coach remembers", onBack) }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 item(key = "title") {
@@ -118,7 +120,7 @@ fun MemoryTab(today: LocalDate, onSettings: () -> Unit) {
         ExtendedFloatingActionButton(
             onClick = { addFor = null; adding = true }, containerColor = cs.tertiaryContainer, contentColor = cs.onTertiaryContainer,
             icon = { Icon(PlusIcon, contentDescription = null, modifier = Modifier.size(20.dp)) }, text = { Text("Add a note", fontWeight = FontWeight.SemiBold) },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 16.dp),
         )
     }
 

@@ -86,7 +86,7 @@ private fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n =
 fun SettingsScreen(
     today: LocalDate, profile: Profile,
     onBack: () -> Unit, onProfile: () -> Unit, onCoach: () -> Unit, onNotifications: () -> Unit,
-    onWhoop: () -> Unit, onGarmin: () -> Unit, onWeather: () -> Unit, onAgenda: () -> Unit,
+    onWhoop: () -> Unit, onGarmin: () -> Unit, onWeather: () -> Unit, onAgenda: () -> Unit, onMemory: () -> Unit,
     updated: String?, refreshing: Boolean, onRefresh: () -> Unit, onPrivacy: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -98,10 +98,19 @@ fun SettingsScreen(
     }
     val about = listOfNotNull(profile.age(today)?.toString(), profile.heightCm?.let { "$it cm" })
 
-    // Goals and what the coach remembers live on the Memory tab; what is on this phone and the coach's lookups under Privacy.
+    // Goals and what the coach remembers live under You; what is on this phone and the coach's lookups under Privacy.
     SubPage("Settings", onBack) {
         item { GroupLabel("You") }
-        item { ListGroup { ListRow("About you", value = about.joinToString(" · ").ifEmpty { "Not set" }, onClick = onProfile) } }
+        item {
+            // What the coach remembers (goals, body, how you like to train) lives here, next to About you.
+            val onTop = LocalPageOnTop.current
+            val notes = remember(onTop) { Facts.all(context).size }
+            ListGroup {
+                ListRow("About you", value = about.joinToString(" · ").ifEmpty { "Not set" }, onClick = onProfile)
+                RowDivider()
+                ListRow("What the coach remembers", "Your goals, your body and how you like to train", value = if (notes == 0) null else "$notes", onClick = onMemory)
+            }
+        }
         item { GroupLabel("Coach") }
         item {
             ListGroup {

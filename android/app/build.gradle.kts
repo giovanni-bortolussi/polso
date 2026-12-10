@@ -66,8 +66,6 @@ android {
         warningsAsErrors = true
         abortOnError = true
         checkDependencies = true
-        // Also as plain text (build/reports/lint-results-*.txt), which CI prints in the log when lint fails.
-        textReport = true
         // Newer versions are Dependabot's job, so a build never fails because a library was released overnight.
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
     }

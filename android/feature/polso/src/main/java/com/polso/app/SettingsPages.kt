@@ -64,15 +64,7 @@ private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
 private val dayFmt = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 private val whenFmt = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
 
-    CollapsingPage(title, onBack) { m ->
-        LazyColumn(m.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, endPadding(32.dp)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            content()
-        }
-    }
-}
 
-    Text(text, style = MaterialTheme.typography.labelMedium, lineHeight = 18.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
-}
 
 /* ---------------- Settings ---------------- */
 

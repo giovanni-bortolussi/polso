@@ -35,3 +35,13 @@ val DarkColors = darkColorScheme(
  */
 @Composable
 fun PolsoTheme(dark: Boolean, wallpaper: Boolean = true, content: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val scheme = when {
+        wallpaper -> if (dark) androidx.compose.material3.dynamicDarkColorScheme(ctx) else androidx.compose.material3.dynamicLightColorScheme(ctx)
+        else -> if (dark) DarkColors else LightColors
+    }
+    androidx.compose.material3.MaterialExpressiveTheme(
+        colorScheme = scheme, typography = PolsoType, shapes = PolsoShapes,
+        motionScheme = androidx.compose.material3.MotionScheme.expressive(), content = content,
+    )
+}

@@ -297,19 +297,6 @@ fun ToggleRow(title: String, sub: String?, on: Boolean, onChange: (Boolean) -> U
     }
 }
 
-    // Notes written before Polso was Claude only keep the name of the AI that wrote them.
-    val claude = model != OLD_NANO
-    val bg = if (claude) Color(0xFFC15F3C) else Color(0xFF1A73E8)
-    Text(if (!claude || model.startsWith("Claude")) model else "Claude $model", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false,
-        modifier = modifier.clip(androidx.compose.foundation.shape.CircleShape).background(bg).padding(horizontal = 9.dp, vertical = 3.dp))
-}
-
-    val parts = listOfNotNull(at?.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
-        model?.let { "by " + (if (it == OLD_NANO) it else "Claude") })
-    if (parts.isEmpty()) return
-    Text(parts.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = Muted, maxLines = 1,
-        modifier = modifier.padding(start = if (end) 0.dp else 6.dp, end = if (end) 6.dp else 0.dp, top = 4.dp))
-}
 
 /**
  * A Material 3 progress bar as Pixel apps draw it: rounded, with a small gap between the filled part and the track,
@@ -328,7 +315,15 @@ val Muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 /** The page frame every settings sub-page uses: title with a back arrow, then the rows. */
 @Composable
 fun SubPage(title: String, onBack: () -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    CollapsingPage(title, onBack) { m ->
+        LazyColumn(m.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, endPadding(32.dp)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            content()
+        }
+    }
+}
 
 /** A grey line of explanation under a group. */
 @Composable
 fun Hint(text: String) {
+    Text(text, style = MaterialTheme.typography.labelMedium, lineHeight = 18.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+}

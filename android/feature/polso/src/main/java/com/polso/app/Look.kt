@@ -64,6 +64,12 @@ fun toneColor(t: Tone) = when (t) { Tone.GOOD -> GoodColor; Tone.BAD -> BadColor
  */
 @Composable
 fun ModelPill(model: String, modifier: Modifier = Modifier) {
+    // Notes written before Polso was Claude only keep the name of the AI that wrote them.
+    val claude = model != OLD_NANO
+    val bg = if (claude) Color(0xFFC15F3C) else Color(0xFF1A73E8)
+    Text(if (!claude || model.startsWith("Claude")) model else "Claude $model", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false,
+        modifier = modifier.clip(androidx.compose.foundation.shape.CircleShape).background(bg).padding(horizontal = 9.dp, vertical = 3.dp))
+}
 
 /**
  * A quiet grey line under a message: when it was sent or arrived, and for the coach's, which AI wrote it.
@@ -71,6 +77,12 @@ fun ModelPill(model: String, modifier: Modifier = Modifier) {
  */
 @Composable
 fun ModelBy(model: String?, modifier: Modifier = Modifier, at: java.time.LocalDateTime? = null, end: Boolean = false) {
+    val parts = listOfNotNull(at?.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
+        model?.let { "by " + (if (it == OLD_NANO) it else "Claude") })
+    if (parts.isEmpty()) return
+    Text(parts.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = Muted, maxLines = 1,
+        modifier = modifier.padding(start = if (end) 0.dp else 6.dp, end = if (end) 6.dp else 0.dp, top = 4.dp))
+}
 
 /** Polso's one screen. It lives in the app module, so notifications and the widget open it by name. */
 const val MAIN_SCREEN = "com.polso.app.MainActivity"

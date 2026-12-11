@@ -53,8 +53,8 @@ fun AgendaCard(a: Agenda, container: Color, onOpen: () -> Unit, modifier: Modifi
     ) {
         Text(stringResource(R.string.ritmo_card_title).uppercase(LocalConfiguration.current.locales[0]),
             fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant)
-        // "☀ Oggi · venerdì 11 dicembre", or "☾ Domani · sabato 12 dicembre" in the evening, as on the widget.
-        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) { DayTitle(a, 17) }
+        // In the evening "☾ Domani · sabato 12 dicembre", as on the widget. By day the Today page's own title already says it.
+        if (a.tomorrow) Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) { DayTitle(a, 17) }
         if (top) {
             Row(Modifier.fillMaxWidth().height((7f + 20f * fs + 5f + 16f * fs + 8f + 8f).dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (a.phases) MockPhaseTile(a, Modifier.weight(1f))

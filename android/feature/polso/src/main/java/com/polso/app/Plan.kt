@@ -308,8 +308,17 @@ object PlanStore {
         ahead.forEach { p ->
             val did = doneToday[p.id]?.let { " [DONE today: ${doneText(it).removePrefix("Done · ")}; don't change it]" } ?: ""
             appendLine("- ${p.date} (${p.date.format(dayFmt)}): ${p.title}${p.km?.let { " · ${kmText(it)}" } ?: ""}${p.time?.let { " at $it" } ?: ""}" +
+                (if (p.detail.isNotBlank()) " (${p.detail.trim().replace('\n', ' ')})" else "") +
                 (if (p.source == PlanSource.YOU) " [YOU]" else " [coach]") + (if (p.hard) " [hard]" else "") + (if (p.status == PlanStatus.SKIPPED) " [skipped]" else "") + did +
                 (if (did.isEmpty() && p.kind != PlanKind.REST && p.status == PlanStatus.PLANNED) forecastText(c, p, usual) else ""))
+        }
+        // Days without anything are named, so the coach does not read a gap as "free to fill": the next session is the next one in the list.
+        val free = (0..7L).map { today.plusDays(it) }.filter { d -> ahead.none { it.date == d } }
+        if (ahead.isNotEmpty() && free.isNotEmpty()) {
+            appendLine("Nothing planned on: ${free.joinToString(", ") { it.format(dayFmt) }}.")
+            appendLine("This plan is what the person expects to do. Days with nothing planned before the next session are free on purpose (travel, work, rest): " +
+                "do not advise a run or a workout on them. Say what comes next in the plan and on which day. " +
+                "If you think an extra session would really help, ask it as a question, never as the day's advice.")
         }
         if (usual != null || WeatherStore.forecast(c).isNotEmpty()) {
             appendLine("Planned sessions happen in the home city${WeatherSettings.home(c)?.let { " (${it.name})" } ?: ""}, at the time given or else at the person's usual start time${usual?.let { " ($it)" } ?: ""}. " +
@@ -323,5 +332,11 @@ object PlanStore {
         }
         val pend = proposals(c).filter { it.status == "pending" }
         if (pend.isNotEmpty()) appendLine("Proposals still waiting for the person's answer: " + pend.joinToString("; ") { it.question })
+        // Why the plan looks the way it does: the changes the person accepted lately, with the coach's own reason (e.g. travelling until Saturday).
+        val used = proposals(c).filter { it.status == "used" && it.created.toLocalDate().isAfter(today.minusDays(14)) }.takeLast(3)
+        if (used.isNotEmpty()) {
+            appendLine("Plan changes the person accepted lately (the reasons still hold unless they say otherwise):")
+            used.forEach { appendLine("- ${it.created.toLocalDate().format(dayFmt)}: ${it.question.replace('\n', ' ')}" + if (it.why.isNotBlank()) " Why: ${it.why.replace('\n', ' ')}" else "") }
+        }
     }.trim()
 }

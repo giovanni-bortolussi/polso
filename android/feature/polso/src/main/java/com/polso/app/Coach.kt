@@ -203,7 +203,7 @@ Only remember what the person says about their life, body or wishes, never data.
 
     private fun planRules(today: LocalDate) = """
 You also keep the person's training plan for the coming days (it is listed below). Today is $today (${today.dayOfWeek.name.lowercase()}).
-When the person asks for a plan, or the coming days of this week have nothing planned, add one line per day you plan, at the end:
+When the person asks for a plan, or nothing at all is planned from today on, add one line per day you plan, at the end:
 [plan: YYYY-MM-DD | short title | km, or 0 | one short line on how]
 When a session has a set start time (an event, a race, or a time the person gave), write the day as YYYY-MM-DD@HH:MM. A start at midnight belongs to the new day: Saturday night at midnight is Sunday@00:00.
 Use the title "Rest day" with 0 km for rest days. Plan for the goal and around the person's own sessions marked YOU; the day after a session marked hard is easy or rest.
@@ -242,13 +242,14 @@ The person decides; nothing changes until they accept. Never plan or change a da
         appendLine()
         appendLine("What you know about this person from earlier chats:")
         if (notes.isEmpty()) appendLine("- nothing yet") else notes.forEach { appendLine("- $it") }
-        val recent = CoachStore.days(c).filter { it.date.isBefore(today) && it.date.isAfter(today.minusDays(4)) }
+        // Today counts too: what the person said in the chat this morning (travelling, a sore calf) must reach a brief written later in the day.
+        val recent = CoachStore.days(c).filter { !it.date.isAfter(today) && it.date.isAfter(today.minusDays(4)) }
         if (recent.isNotEmpty()) {
             appendLine()
             appendLine("Your notes and chats from the last days:")
             recent.forEach { d ->
                 val n = d.note?.let { "\"${it.title}\" ${it.today}" } ?: "no note"
-                val said = d.chat.filter { it.fromMe }.joinToString(" / ") { it.text.take(120) }
+                val said = d.chat.filter { it.fromMe }.joinToString(" / ") { it.text.take(200) }
                 appendLine("- ${d.date.format(dayFmt)}: $n" + if (said.isNotEmpty()) " The person said: $said" else "")
             }
         }

@@ -5,8 +5,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
+import android.text.format.DateFormat
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /** The phase of the day now in progress, or the next one today. */
 data class PhaseNow(val title: String, val start: Long, val end: Long, val current: Boolean) {
@@ -61,20 +61,24 @@ fun durText(c: Context, ms: Long): String {
 /** "25 min left", "ancora 25 min". */
 fun leftText(c: Context, ms: Long) = c.getString(R.string.ritmo_left, durText(c, ms))
 
-/** "Thursday, December 10, 2026" or "Giovedì 10 dicembre 2026", in the phone's language. */
-fun dateText(c: Context, d: LocalDate): String {
+/** "venerdì 11 dicembre" or "Friday, December 11": the day without the year, for beside "Today" / "Tomorrow". */
+fun shortDateText(c: Context, d: LocalDate): String {
     val locale = c.resources.configuration.locales[0]
-    return d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale)).replaceFirstChar { it.titlecase(locale) }
+    return d.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale))
 }
+
+/** "Today" or "Tomorrow", the title above the agenda, with a sun or a moon beside it. */
+fun dayTitle(c: Context, a: Agenda): String = c.getString(if (a.tomorrow) R.string.ritmo_tomorrow else R.string.ritmo_today)
+fun dayIcon(a: Agenda): Int = if (a.tomorrow) R.drawable.ritmo_ic_moon else R.drawable.ritmo_ic_sun
 
 /** "+3 more events". */
 fun moreText(c: Context, n: Int): String = c.resources.getQuantityString(R.plurals.ritmo_more_events, n, n)
 
-/** The second line of the phase tile when no phase is running: "Next phase · in 40 min", "First phase tomorrow", or nothing. */
+/** The second line of the phase tile when no phase is running: "Next phase · in 40 min", in the evening "in 9 h 40", or nothing. */
 fun phaseSecondLine(c: Context, a: Agenda): String {
     val p = a.phase ?: return ""
     return when {
-        a.tomorrow -> c.getString(R.string.ritmo_first_phase_tomorrow)
+        a.tomorrow -> c.getString(R.string.ritmo_in, durText(c, p.start - a.now))
         p.current -> ""
         else -> c.getString(R.string.ritmo_next_phase_in, durText(c, p.start - a.now))
     }
@@ -83,8 +87,14 @@ fun phaseSecondLine(c: Context, a: Agenda): String {
 /** The phase tile's title when there is no phase left. */
 fun noPhaseText(c: Context, a: Agenda): String = c.getString(if (a.tomorrow) R.string.ritmo_no_phase_tomorrow else R.string.ritmo_day_over)
 
-/** "No events today" or, once some have ended, "No more events today". */
-fun noEventsText(c: Context, a: Agenda): String = c.getString(if (a.endedToday > 0) R.string.ritmo_no_more_events else R.string.ritmo_no_events)
+/** "No events today", "No more events today" once some have ended, or in the evening "No events tomorrow". */
+fun noEventsText(c: Context, a: Agenda): String = c.getString(
+    when {
+        a.tomorrow -> R.string.ritmo_no_events_tomorrow
+        a.endedToday > 0 -> R.string.ritmo_no_more_events
+        else -> R.string.ritmo_no_events
+    },
+)
 
 /** The time beside an event: "now" while it runs, 00:00 when it began the day before. */
 fun eventTime(c: Context, e: Ev, a: Agenda): String = when {

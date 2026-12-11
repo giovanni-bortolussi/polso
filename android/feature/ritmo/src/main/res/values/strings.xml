@@ -3,16 +3,18 @@
     <!-- The widget -->
     <string name="ritmo_widget_name" translatable="false">Ritmo</string>
     <string name="ritmo_widget_description">Today\'s phase of the day, birthdays and events</string>
+    <string name="ritmo_today">Today</string>
     <string name="ritmo_tomorrow">Tomorrow</string>
     <string name="ritmo_no_access">Tap to let Polso read your calendars</string>
     <string name="ritmo_now">now</string>
     <string name="ritmo_left">%1$s left</string>
     <string name="ritmo_next_phase_in">Next phase · in %1$s</string>
-    <string name="ritmo_first_phase_tomorrow">First phase tomorrow</string>
+    <string name="ritmo_in">in %1$s</string>
     <string name="ritmo_no_phase_tomorrow">No phase tomorrow</string>
     <string name="ritmo_day_over">Day is over</string>
     <string name="ritmo_no_events">No events today</string>
     <string name="ritmo_no_more_events">No more events today</string>
+    <string name="ritmo_no_events_tomorrow">No events tomorrow</string>
     <plurals name="ritmo_more_events">
         <item quantity="one">+%d more event</item>
         <item quantity="other">+%d more events</item>

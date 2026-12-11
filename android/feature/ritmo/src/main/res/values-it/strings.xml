@@ -1,16 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ritmo_widget_description">Fase della giornata, compleanni ed eventi di oggi</string>
+    <string name="ritmo_today">Oggi</string>
     <string name="ritmo_tomorrow">Domani</string>
     <string name="ritmo_no_access">Tocca per consentire a Polso di leggere i calendari</string>
     <string name="ritmo_now">ora</string>
     <string name="ritmo_left">ancora %1$s</string>
     <string name="ritmo_next_phase_in">Prossima fase · tra %1$s</string>
-    <string name="ritmo_first_phase_tomorrow">Prima fase di domani</string>
+    <string name="ritmo_in">tra %1$s</string>
     <string name="ritmo_no_phase_tomorrow">Nessuna fase domani</string>
     <string name="ritmo_day_over">Giornata conclusa</string>
     <string name="ritmo_no_events">Nessun evento oggi</string>
     <string name="ritmo_no_more_events">Nessun altro evento oggi</string>
+    <string name="ritmo_no_events_tomorrow">Nessun evento domani</string>
     <plurals name="ritmo_more_events">
         <item quantity="one">+%d altro evento</item>
         <item quantity="many">+%d altri eventi</item>

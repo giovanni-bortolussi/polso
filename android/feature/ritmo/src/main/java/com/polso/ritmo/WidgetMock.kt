@@ -33,7 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 
 /**
  * The widget as the settings screen shows it, with the same layout as the real one and a made-up day
@@ -58,16 +57,11 @@ private fun Mock(a: Agenda) {
     val top = a.phases || bd != null || allDay.isNotEmpty()
     val innerH = 162f
     val tileH = 7f + 20f * fs + 5f + 16f * fs + 8f
-    val used = 20f * fs + 6f + (if (top) tileH + 6f else 0f) + 2f
+    val used = 22f * fs + 6f + (if (top) tileH + 6f else 0f) + 2f
     val rows = ((innerH - used) / (19f * fs)).toInt().coerceIn(1, 8)
     Column(Modifier.fillMaxWidth().height(186.dp).clip(RoundedCornerShape(24.dp)).background(bg).padding(12.dp)) {
-        Row(Modifier.fillMaxWidth().height((20f * fs).dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (a.tomorrow) {
-                Text(stringResource(R.string.ritmo_tomorrow), Modifier.background(cs.primary, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 1.dp),
-                    fontSize = 11.sp, fontWeight = FontWeight.Bold, color = cs.onPrimary)
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(dateText(ctx, a.day), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = cs.onSurface, maxLines = 1)
+        Row(Modifier.fillMaxWidth().height((22f * fs).dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            DayTitle(a, 15)
         }
         Spacer(Modifier.height(6.dp))
         if (top) {
@@ -155,4 +149,16 @@ internal fun MockCountTile(icon: Int, n: Int, bg: Color, fg: Color) {
         Spacer(Modifier.height(3.dp))
         Text("$n", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = fg)
     }
+}
+
+/** A sun and "Oggi · venerdì 11 dicembre", or a moon and "Domani · sabato 12 dicembre" in the evening; as on the widget. */
+@Composable
+internal fun DayTitle(a: Agenda, size: Int) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    Icon(painterResource(dayIcon(a)), contentDescription = null, tint = cs.primary, modifier = Modifier.size(size.dp))
+    Spacer(Modifier.width(6.dp))
+    Text(dayTitle(ctx, a), fontSize = size.sp, fontWeight = FontWeight.Bold, color = cs.onSurface, maxLines = 1)
+    Text(" · " + shortDateText(ctx, a.day), fontSize = (size - 3).sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
+        maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

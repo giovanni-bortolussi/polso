@@ -150,7 +150,7 @@ private fun NoAccess() {
 }
 
 /*
- * On top, the date (and "Domani" from 21:00, when the widget shows tomorrow). Below it, the phase of the day in a tile in the
+ * On top, a sun and "Oggi · venerdì 11 dicembre", or from 21:00, when the widget shows tomorrow, a moon and "Domani · sabato 12 dicembre". Below it, the phase of the day in a tile in the
  * wallpaper's primary colour: its time and title on the first line, the bar and the time left on the second; beside it a
  * small tile with a cake and the number of birthdays, and one with a calendar and the number of all-day events, each only
  * when there are any. Then the day's events with the colour of their calendar, as many as fit, and "+n altri eventi".
@@ -158,7 +158,7 @@ private fun NoAccess() {
  */
 
 /** Heights in dp, grown with the phone's text size. */
-private fun headerHeight(fs: Float) = 20f * fs
+private fun headerHeight(fs: Float) = 22f * fs
 private fun tileHeight(fs: Float) = 7f + 20f * fs + 5f + 16f * fs + 8f
 
 @Composable
@@ -197,18 +197,17 @@ private fun AgendaView(a: Agenda, size: DpSize) {
     }
 }
 
-/** "Martedì 8 dicembre 2026", or "[Domani] Mercoledì 9 dicembre 2026" in the evening. */
+/** "☀ Oggi · venerdì 11 dicembre", or "☾ Domani · sabato 12 dicembre" in the evening. */
 @Composable
 private fun Header(a: Agenda, fs: Float) {
     val c = GlanceTheme.colors
+    val ctx = LocalContext.current
     Row(GlanceModifier.fillMaxWidth().height(headerHeight(fs).dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (a.tomorrow) {
-            Box(GlanceModifier.background(c.primary).cornerRadius(10.dp).padding(horizontal = 8.dp, vertical = 1.dp)) {
-                Text(LocalContext.current.getString(R.string.ritmo_tomorrow), maxLines = 1, style = TextStyle(color = c.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold))
-            }
-            Spacer(GlanceModifier.width(8.dp))
-        }
-        Text(dateText(LocalContext.current, a.day), maxLines = 1, style = TextStyle(color = c.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold))
+        Icon(dayIcon(a), c.primary, 15)
+        Spacer(GlanceModifier.width(6.dp))
+        Text(dayTitle(ctx, a), maxLines = 1, style = TextStyle(color = c.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold))
+        Text(" · " + shortDateText(ctx, a.day), maxLines = 1,
+            style = TextStyle(color = c.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium))
     }
 }
 
